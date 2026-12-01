@@ -117,7 +117,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 01/12 · Estilo: Prettier con comillas simples y 100 columnas, sin formatear Markdown ni `docs/`. ESLint suma `no-floating-promises` y `no-misused-promises` con información de tipos. `.gitattributes` fija finales de línea LF. `allowBuilds` deja `esbuild: false`: su script solo verifica un binario que pnpm ya instala.
 - **Pendiente desde el 05/12:** `pnpm audit` informa una vulnerabilidad crítica en `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m, solo Windows al ejecutar archivos `.bat`). La trae ESLint, solo en desarrollo, y no entra en la imagen de producción, así que no bloquea el despliegue. La corrección (7.1.x) se publicó el 28/11: actualizar el archivo de bloqueo cuando cumpla 7 días. Next.js trae otra copia interna que solo usan sus comandos de desarrollo y compilación.
 - Observación: npm marca `eslint` 9.39.5 como obsoleta. Se mantiene porque `docs/07` exige ESLint 9.
-- Por decidir: `AGENTS.md` lo crea `next dev` al detectar un agente de programación. Quedó fuera del commit de T0.1 hasta que la persona decida si se sube o se ignora.
 
 ## Bitácora de sesiones
 

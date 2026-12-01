@@ -129,6 +129,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Next.js 16 | Turbopack es el compilador por defecto |
 | Next.js 16 | No usar `use cache`, Cache Components ni el optimizador de imágenes remotas |
 | Next.js 16 | `next dev`, `next build` y `next typegen` instalan por su cuenta `typescript`, `@types/react` o `@types/node` si faltan en `package.json`. Revisar `package.json` después de ejecutarlos |
+| Next.js 16 | `next dev` escribe un bloque en `AGENTS.md` cuando detecta un agente de programación, y lo repone si se quita. El archivo se sube al repositorio: si `next dev` lo cambia, revisar el cambio y subirlo |
 | Next.js 16 | Si `register()` de `instrumentation.ts` lanza un error, el servidor lo registra y sigue corriendo. Para que no inicie hay que terminar el proceso (`src/server/arranque.ts`) |
 | Next.js 16 | Las acciones de servidor tienen un límite de tamaño de cuerpo. Para subir archivos de 10 MB hay que configurarlo o usar una ruta API. Revisar la documentación vigente |
 | Prisma 7 | Necesita `prisma.config.ts`. El generador es `prisma-client` y exige `output` |
@@ -147,6 +148,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 ```
 .
 ├── CLAUDE.md                  Instrucciones para Claude Code
+├── AGENTS.md                  Aviso para agentes de programación (lo escribe next dev)
 ├── PROGRESO.md                Estado del proyecto
 ├── docs/                      Especificación (estos archivos)
 │   ├── operacion/             Procedimientos: despliegue, respaldo, recuperación, mantención
