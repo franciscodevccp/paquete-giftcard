@@ -20,7 +20,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | Grupo | Total | Pendiente | Construido | Verificado o documentado |
 |---|---|---|---|---|
-| A. Requisitos generales | 3 | 3 | 0 | 0 |
+| A. Requisitos generales | 3 | 2 | 1 | 0 |
 | B. Administración de usuarios y seguridad | 8 | 8 | 0 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 9 | 0 | 0 |
 | D. Asignación y entrega | 6 | 6 | 0 | 0 |
@@ -32,14 +32,14 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 13 | 0 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
 | L. Implementación y capacitación | 18 | 18 | 0 | 0 |
-| **Obligatorios** | **130** | **130** | **0** | **0** |
+| **Obligatorios** | **130** | **129** | **1** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| A.1 | La plataforma opera íntegramente en modalidad web | Funcional | T0.1, T0.3 | 0 | Pendiente | | |
+| A.1 | La plataforma opera íntegramente en modalidad web | Funcional | T0.1, T0.3 | 0 | Construido | | |
 | A.2 | La plataforma proporciona trazabilidad completa del ciclo de vida de las tarjetas Gift Card, desde su adquisición hasta la rendición y cierre definitivo | Funcional | T2.4, T3.1, T3.5, T6.4 | 5 | Pendiente | | |
 | A.3 | La plataforma opera bajo modalidad de servicio (SaaS) | Mixto | T0.5 | 0 | Pendiente | | |
 

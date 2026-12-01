@@ -1,0 +1,142 @@
+/**
+ * Parámetros de los listados (docs/06-modulos-y-pantallas.md, regla 3).
+ *
+ * La búsqueda, la página, el tamaño, el orden y los filtros viajan en la URL, para poder compartir
+ * el enlace. El servidor los valida contra una lista cerrada: un valor desconocido vuelve al valor
+ * por defecto y nunca llega a la consulta.
+ */
+
+export const TAMANOS_DE_PAGINA = [10, 25, 50] as const;
+export const TAMANO_DE_PAGINA_POR_DEFECTO = 25;
+export const LARGO_MAXIMO_DE_BUSQUEDA = 100;
+
+export type Direccion = 'asc' | 'desc';
+
+/** Parámetros de búsqueda tal como los entrega Next.js a una página. */
+export type ParametrosDeBusqueda = Record<string, string | string[] | undefined>;
+
+export type ConfiguracionDeListado<O extends string, F extends string> = {
+  /** Columnas por las que se puede ordenar. */
+  ordenes: readonly [O, ...O[]];
+  ordenPorDefecto: O;
+  direccionPorDefecto?: Direccion;
+  /** Valores permitidos de cada filtro. */
+  filtros?: Readonly<Record<F, readonly string[]>>;
+};
+
+export type ParametrosDeListado<O extends string, F extends string> = {
+  busqueda: string;
+  pagina: number;
+  tamano: number;
+  orden: O;
+  direccion: Direccion;
+  filtros: Partial<Record<F, string>>;
+};
+
+function primerValor(valor: string | string[] | undefined): string | undefined {
+  return Array.isArray(valor) ? valor[0] : valor;
+}
+
+/** Lee y valida los parámetros de un listado. Lo desconocido o inválido toma el valor por defecto. */
+export function leerParametrosDeListado<O extends string, F extends string = never>(
+  parametros: ParametrosDeBusqueda,
+  configuracion: ConfiguracionDeListado<O, F>,
+): ParametrosDeListado<O, F> {
+  const busqueda = (primerValor(parametros.q) ?? '').trim().slice(0, LARGO_MAXIMO_DE_BUSQUEDA);
+
+  const paginaPedida = Number(primerValor(parametros.pagina));
+  const pagina = Number.isSafeInteger(paginaPedida) && paginaPedida >= 1 ? paginaPedida : 1;
+
+  const tamanoPedido = Number(primerValor(parametros.tamano));
+  const tamano = TAMANOS_DE_PAGINA.find((permitido) => permitido === tamanoPedido);
+
+  const ordenPedido = primerValor(parametros.orden);
+  const orden = configuracion.ordenes.find((permitido) => permitido === ordenPedido);
+
+  const direccionPedida = primerValor(parametros.dir);
+  const direccion =
+    direccionPedida === 'asc' || direccionPedida === 'desc'
+      ? direccionPedida
+      : (configuracion.direccionPorDefecto ?? 'asc');
+
+  const filtros: Partial<Record<F, string>> = {};
+  const permitidos = (configuracion.filtros ?? {}) as Readonly<Record<F, readonly string[]>>;
+  for (const clave of Object.keys(permitidos) as F[]) {
+    const valor = primerValor(parametros[clave]);
+    if (valor !== undefined && permitidos[clave].includes(valor)) filtros[clave] = valor;
+  }
+
+  return {
+    busqueda,
+    pagina,
+    tamano: tamano ?? TAMANO_DE_PAGINA_POR_DEFECTO,
+    orden: orden ?? configuracion.ordenPorDefecto,
+    direccion,
+    filtros,
+  };
+}
+
+export type Paginacion = {
+  total: number;
+  totalDePaginas: number;
+  /** Página que se muestra: la pedida, dentro del rango que existe. */
+  pagina: number;
+  /** Posición del primer y del último resultado de la página (0 si no hay resultados). */
+  desde: number;
+  hasta: number;
+  anterior: number | null;
+  siguiente: number | null;
+  /** Números de página que se ofrecen; `null` marca un salto («…»). */
+  paginas: (number | null)[];
+};
+
+/** Calcula los datos de la paginación de un listado. */
+export function calcularPaginacion(total: number, pagina: number, tamano: number): Paginacion {
+  const totalDePaginas = Math.max(1, Math.ceil(total / tamano));
+  const actual = Math.min(Math.max(1, pagina), totalDePaginas);
+
+  // La primera, la última, la actual y sus vecinas; un salto entre las que no son consecutivas.
+  const visibles = [...new Set([1, actual - 1, actual, actual + 1, totalDePaginas])]
+    .filter((numero) => numero >= 1 && numero <= totalDePaginas)
+    .sort((a, b) => a - b);
+  const paginas: (number | null)[] = [];
+  let anteriorVisible = 0;
+  for (const numero of visibles) {
+    if (anteriorVisible > 0 && numero - anteriorVisible > 1) paginas.push(null);
+    paginas.push(numero);
+    anteriorVisible = numero;
+  }
+
+  return {
+    total,
+    totalDePaginas,
+    pagina: actual,
+    desde: total === 0 ? 0 : (actual - 1) * tamano + 1,
+    hasta: Math.min(actual * tamano, total),
+    anterior: actual > 1 ? actual - 1 : null,
+    siguiente: actual < totalDePaginas ? actual + 1 : null,
+    paginas,
+  };
+}
+
+/**
+ * Enlace del listado con los parámetros actuales y los cambios pedidos. Un cambio nulo o vacío
+ * quita el parámetro de la URL.
+ */
+export function enlaceDeListado(
+  ruta: string,
+  parametros: ParametrosDeBusqueda,
+  cambios: Record<string, string | number | null>,
+): string {
+  const consulta = new URLSearchParams();
+  for (const [clave, valor] of Object.entries(parametros)) {
+    const texto = primerValor(valor);
+    if (texto) consulta.set(clave, texto);
+  }
+  for (const [clave, valor] of Object.entries(cambios)) {
+    if (valor === null || valor === '') consulta.delete(clave);
+    else consulta.set(clave, String(valor));
+  }
+  const texto = consulta.toString();
+  return texto ? `${ruta}?${texto}` : ruta;
+}

@@ -28,7 +28,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unitarias',
-          include: ['tests/unitarias/**/*.test.ts'],
+          include: ['tests/unitarias/**/*.test.{ts,tsx}'],
         },
       },
       {

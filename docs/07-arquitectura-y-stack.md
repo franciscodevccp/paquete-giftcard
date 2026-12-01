@@ -35,7 +35,7 @@ Por qué esta forma:
 
 ## Versiones
 
-Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable.
+Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable, y por la misma regla de antigüedad `shadcn`, `lucide-react` y `@hookform/resolvers` pasaron a la 4.23.0, la 1.79.0 y la 7.0.9. Para la estructura visual (T0.3) se agregaron `@tailwindcss/postcss`, `cn`, `class-variance-authority` y `tw-animate-css`, que Tailwind 4 y shadcn exigen, y `@types/react-dom`, para los tipos de React DOM.
 
 ### Base
 
@@ -68,12 +68,15 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 
 | Paquete | Versión | Para qué |
 |---|---|---|
-| `tailwindcss` | 4.3.5 | Estilos |
-| `shadcn` (CLI, solo desarrollo) | 4.23.1 | Componentes copiados al repositorio |
+| `tailwindcss`, `@tailwindcss/postcss` (solo desarrollo) | 4.3.5 | Estilos. `@tailwindcss/postcss` integra Tailwind con Next.js |
+| `shadcn` (CLI, solo desarrollo) | 4.23.0 | Componentes copiados al repositorio |
 | `radix-ui` | 1.8.1 | Base accesible de los componentes |
-| `lucide-react` | 1.84.0 | Iconos |
-| `@tanstack/react-table` | 9.3.1 | Tablas |
-| `react-hook-form`, `@hookform/resolvers` | 7.92.0, 7.0.10 | Formularios |
+| `cn` | 0.5.2 | Combinar clases con `cn()`. Es el paquete oficial de shadcn y reemplaza a `clsx` y `tailwind-merge` |
+| `class-variance-authority` | 0.7.1 | Variantes de los componentes de shadcn |
+| `tw-animate-css` (solo desarrollo) | 1.4.0 | Animaciones de los componentes de shadcn |
+| `lucide-react` | 1.79.0 | Iconos |
+| `@tanstack/react-table` | 9.3.1 | Tablas. Aún no se usa: las tablas paginadas se arman en el servidor |
+| `react-hook-form`, `@hookform/resolvers` | 7.92.0, 7.0.9 | Formularios |
 | `recharts` | 3.11.3 | Gráficos (O.11) |
 | `nuqs` | 2.10.3 | Filtros en la URL |
 | `sonner` | 2.0.8 | Mensajes de confirmación |
@@ -106,7 +109,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `@playwright/test` | 1.65.1 |
 | `tsx` | 4.23.15 |
 | `dotenv` | 18.0.10 |
-| `@types/node`, `@types/react` | 26.6.7, 19.3.1 |
+| `@types/node`, `@types/react`, `@types/react-dom` | 26.6.7, 19.3.1, 19.3.0 |
 
 ### Descartados
 
@@ -145,6 +148,8 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Better Auth | Sin registro público. Las tablas las genera su herramienta y no se renombran |
 | Better Auth SSO | Por defecto cualquier usuario autenticado puede registrar proveedores. Hay que limitarlo |
 | `sharp` | La versión precompilada no decodifica HEIC |
+| shadcn 4.23 | Los componentes de `src/components/ui/` se adaptaron: textos en español, controles de 44 píxeles en pantallas angostas, `SidebarInset` como `<div>`, `PaginationLink` con el `Link` de Next.js, `use-mobile` con `useSyncExternalStore` y `sonner` sin `next-themes`. No usar `shadcn add --overwrite` sobre ellos |
+| shadcn 4.23 | La CLI (solo desarrollo) arrastra `minimatch` con dos avisos moderados de `pnpm audit`. No entra en la imagen de producción |
 | Node.js 26 | Instalar pnpm de forma explícita en el Dockerfile |
 
 **Antes de usar una API de Next.js 16, Prisma 7, Better Auth, pg-boss o FirmaGob, leer su documentación oficial vigente. No programar de memoria:** estas versiones cambiaron respecto de las anteriores.
@@ -173,9 +178,11 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 │   │   │                      administracion, mi-cuenta, ayuda
 │   │   └── api/               auth, salud, documentos (descarga), indicadores, exportaciones
 │   ├── components/
-│   │   ├── ui/                Componentes de shadcn
+│   │   ├── ui/                Componentes de shadcn (adaptados: ver «Trampas conocidas»)
 │   │   ├── comunes/           Tabla paginada, formulario, diálogo con motivo, estado vacío
+│   │   ├── estructura/        Menú lateral, barra superior, pie, franjas y páginas de estado
 │   │   └── <modulo>/          Componentes propios de cada módulo
+│   ├── hooks/                 Hooks de React (use-mobile, de shadcn)
 │   ├── server/
 │   │   ├── db.ts              Cliente de Prisma (único punto de creación)
 │   │   ├── auth.ts            Configuración de Better Auth

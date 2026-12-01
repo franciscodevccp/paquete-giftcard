@@ -8,7 +8,7 @@ import { parse } from 'dotenv';
  *
  * Por defecto levantan `pnpm dev` con los valores falsos de `.env.example`, para que corran igual en
  * cualquier equipo. Con `E2E_URL` se prueban contra un servidor ya levantado, por ejemplo la DEMO.
- * Los perfiles de Android e iPhone se agregan en la tarea T0.3.
+ * Corren en tres perfiles: escritorio, un teléfono Android y un iPhone (O.7).
  */
 const urlExterna = process.env.E2E_URL;
 const urlLocal = 'http://localhost:3000';
@@ -25,7 +25,11 @@ export default defineConfig({
     timezoneId: 'America/Santiago',
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'escritorio', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'escritorio', use: { ...devices['Desktop Chrome'] } },
+    { name: 'android', use: { ...devices['Pixel 7'] } },
+    { name: 'iphone', use: { ...devices['iPhone 15'] } },
+  ],
   webServer: urlExterna
     ? undefined
     : {

@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 0. Base del proyecto
-- **Próxima tarea:** T0.3
+- **Próxima tarea:** T0.4
 - **Último despliegue en la DEMO:** ninguno
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -17,7 +17,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 ### Fase 0. Base del proyecto (mar 1/12)
 - [x] T0.1 Repositorio y herramientas · A.1
 - [x] T0.2 Base de datos · J.13
-- [ ] T0.3 Estructura visual · A.1, O.7
+- [x] T0.3 Estructura visual · A.1, O.7
 - [ ] T0.4 Piezas transversales · B.4, B.6
 - [ ] T0.5 Despliegue de la DEMO · A.3, B.6, K.14, L.7 · ambos
 - [ ] T0.6 Colas y tareas programadas · I.1
@@ -121,6 +121,14 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T0.5: la imagen que aplica migraciones debe traer el motor de Prisma.
   - T0.6: pg-boss crea su esquema al iniciar, y el usuario de la aplicación no puede crear tablas. Hay que instalar ese esquema con el usuario de migraciones (revisar la documentación de pg-boss 12).
   - T1.6: los permisos por defecto incluyen `UPDATE`; la migración de la bitácora debe quitarlo en `evento_auditoria` y `registro_acceso`. Si además bloquea `TRUNCATE`, `limpiarBase()` debe seguir pudiendo vaciar la base de pruebas.
+- 01/12 · El motivo de una acción que no se puede deshacer pide al menos 10 caracteres (`src/lib/validaciones.ts`). Las bases no fijan un largo: es un supuesto, y cada diálogo puede pedir otro.
+- 01/12 · Avisos para tareas siguientes, derivados de la estructura de T0.3:
+  - T1.1: ninguna tarea construye `/inicio`, adonde llevan el menú y las páginas de estado; crearla con el inicio de sesión. La barra superior espera la unidad del usuario y el menú de la cuenta.
+  - T1.4: el menú (`src/components/estructura/menu-principal.ts`) trae el permiso de cada entrada, pero todavía no se filtra.
+  - T7.2: la campana de notificaciones de la barra superior.
+  - T10.3: la franja de mantención y la hora estimada de término en `/mantencion`.
+  - T14.2: la franja de la DEMO ya aparece con `ENTORNO=demo` dentro de la plataforma; faltan `noindex` y las páginas públicas.
+  - O.7 sigue «Pendiente» en la matriz: su criterio exige que los 13 flujos del video pasen en los perfiles de teléfono (T15.3).
 
 ## Bitácora de sesiones
 

@@ -1,8 +1,15 @@
 import type { Metadata } from 'next';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 
+import { Toaster } from '@/components/ui/sonner';
+
+import './globals.css';
+
+const NOMBRE = 'Plataforma de gestión de tarjetas Gift Card';
+
 export const metadata: Metadata = {
-  title: 'Plataforma de gestión de tarjetas Gift Card',
+  title: { default: NOMBRE, template: `%s · ${NOMBRE}` },
   description:
     'Registro, asignación, rendición de gastos, revisión, saldos, reportes y auditoría de las tarjetas Gift Card.',
 };
@@ -10,7 +17,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="es-CL">
-      <body>{children}</body>
+      <body className="min-h-svh antialiased">
+        {/* Los filtros de los listados viven en la URL (nuqs). */}
+        <NuqsAdapter>{children}</NuqsAdapter>
+        <Toaster />
+      </body>
     </html>
   );
 }

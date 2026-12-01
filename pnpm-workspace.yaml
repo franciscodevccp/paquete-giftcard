@@ -1,5 +1,8 @@
 # Opciones de seguridad de la cadena de suministro (docs/08-seguridad.md, sección 10).
 
+# Toda dependencia se guarda con su versión exacta, sin ^ ni ~ (docs/08, sección 10).
+saveExact: true
+
 # No se instala nada publicado hace menos de 7 días (10.080 minutos).
 # Si una versión fijada no cumple la antigüedad, la instalación falla.
 minimumReleaseAge: 10080
