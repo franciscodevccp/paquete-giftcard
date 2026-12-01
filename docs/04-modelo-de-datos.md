@@ -1,0 +1,436 @@
+# Modelo de datos
+
+Este documento define las entidades, sus campos principales y sus relaciones. El esquema de Prisma (`prisma/schema.prisma`) se escribe a partir de aquí. Si al programar hace falta un campo que no está, se agrega al esquema y a este documento en el mismo commit.
+
+Las reglas de comportamiento (transiciones, cálculos, validaciones) están en `docs/05-reglas-de-negocio.md`.
+
+## Convenciones
+
+| Tema | Regla |
+|---|---|
+| Nombres | Modelos en singular y sin tildes (`Tarjeta`, `Rendicion`). Campos en `camelCase`. Tablas y columnas en `snake_case` con `@@map` y `@map` |
+| Identificadores | UUID versión 7: `String @id @default(uuid(7)) @db.Uuid` |
+| Folios visibles | Texto legible con secuencia de PostgreSQL: `ASG-2026-000123`. Nunca se muestra el UUID al usuario |
+| Dinero | `Int`, pesos chilenos sin decimales. Nunca `Float` ni `Decimal` |
+| Fecha y hora | `DateTime @db.Timestamptz(3)`, guardada en UTC y mostrada en `America/Santiago` |
+| Fecha sin hora | `DateTime @db.Date` (fecha de adquisición, de utilización, de vencimiento) |
+| Enumeraciones | `enum` de Prisma para estados con lógica. Catálogo en tabla para listas que el administrador edita |
+| Borrado | No existe borrado físico en entidades de negocio. Se usa estado `ANULADO` o `activo = false`, con motivo, usuario y fecha |
+| Auditoría de fila | Toda entidad de negocio lleva `creadoEn`, `creadoPorId`, `actualizadoEn` |
+| Concurrencia | Entidades con estado llevan `version Int`. Cada cambio de estado compara y aumenta la versión dentro de la transacción |
+| Integridad | Claves foráneas reales, sin relaciones «sueltas». Restricciones `CHECK` en SQL para montos mayores o iguales a cero |
+| Índices | Uno por cada clave foránea usada en filtros y por cada combinación de filtros de listados y reportes |
+
+Las tablas de Better Auth (`user`, `session`, `account`, `verification`, `twoFactor`, `ssoProvider`) se generan con su herramienta y **no se renombran**. Las entidades de negocio referencian `user.id`. Los datos propios del usuario (cargo, estado, unidad principal) van como campos adicionales de `user`.
+
+## Mapa de entidades
+
+```
+UnidadOrganizacional ─┬─ CentroResponsabilidad
+                      ├─ UsuarioRol ── Rol ── RolPermiso ── Permiso
+                      └─ Beneficiario
+
+Proveedor ─┐
+OrigenAdquisicion ─┤
+ImputacionPresupuestaria ─┼─ Tarjeta ─┬─ MovimientoTarjeta
+CuentaContable ─┤                    ├─ AsignacionTarjeta ── Asignacion
+LoteCarga ─┘                         ├─ TraspasoTarjeta ── Traspaso
+                                     ├─ Rendicion ─┬─ Gasto ── RevisionGasto
+                                     │             ├─ RendicionNivel
+                                     │             └─ RevisionRendicion ── SolicitudFirma
+                                     ├─ MovimientoSaldo
+                                     └─ Documento (también de Rendicion, Gasto, Asignacion, Ticket)
+
+FlujoAprobacion ── NivelFlujo
+ReglaAlerta ── Alerta ── Notificacion ── CorreoEnviado
+Ticket ── TicketEvento          AvisoMantencion          InformeDisponibilidad
+EventoAuditoria                 RegistroAcceso
+Catalogo ── ItemCatalogo        Parametro                Feriado
+ReportePersonalizado            ParametrosGuardados      PanelUsuario     BusquedaGuardada
+```
+
+---
+
+## 1. Organización y acceso
+
+### UnidadOrganizacional
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `tipo` | enum | `NACIONAL`, `DIRECCION_REGIONAL`, `RESIDENCIA_FAMILIAR`, `PROGRAMA_FAE`, `OTRA` |
+| `codigo` | texto único | Código corto, usado en cargas masivas |
+| `nombre` | texto | |
+| `padreId` | FK a sí misma | Nulo solo en la unidad nacional |
+| `regionCodigo` | texto | Código de una de las 16 regiones. Nulo en la nacional |
+| `ruta` | texto | Ruta materializada del árbol (`/nac/r08/rf-012/`), para filtrar descendientes con un índice |
+| `activa` | booleano | |
+
+### CentroResponsabilidad
+
+`codigo` único, `nombre`, `unidadId`, `activo`. Requisito D.1.
+
+### Rol, Permiso, RolPermiso, UsuarioRol
+
+| Entidad | Campos |
+|---|---|
+| `Rol` | `nombre` único, `descripcion`, `esSistema`, `activo` |
+| `Permiso` | `clave` única, `modulo`, `descripcion`. Se sincroniza desde el catálogo del código al desplegar |
+| `RolPermiso` | `rolId`, `permisoId` |
+| `UsuarioRol` | `usuarioId`, `rolId`, `unidadId` (alcance), `vigenteDesde`, `vigenteHasta` |
+
+### Campos adicionales de `user`
+
+`cargo`, `unidadPrincipalId`, `estado` (`ACTIVO`, `BLOQUEADO`, `INACTIVO`), `debeCambiarClave`, `intentosFallidos`, `bloqueadoHasta`, `ultimoAccesoEn`, `esCuentaDemo`.
+
+El RUN del funcionario **no se guarda**, salvo que la firma electrónica atendida lo requiera. En ese caso se agrega `runFirma`, visible solo para el propio usuario y el administrador.
+
+### Beneficiario
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `codigo` | texto único | Identificador interno, por ejemplo `NNA-000123` |
+| `unidadId` | FK | Residencia o programa |
+| `activo` | booleano | |
+
+Por defecto **no se guardan nombres, RUN ni otros datos personales** de niños, niñas y adolescentes (supuesto S-02). El parámetro `beneficiario.modo` permite ampliar esto si el Servicio lo pide.
+
+---
+
+## 2. Tarjetas
+
+### Proveedor
+
+`rut`, `razonSocial`, `nombreFantasia`, `activo`. Es el emisor de la tarjeta. Requisito C.4.
+
+### OrigenAdquisicion
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `tipo` | enum | `ORDEN_COMPRA`, `CONVENIO`, `PROYECTO` |
+| `numero` | texto | Único por tipo |
+| `descripcion`, `fecha`, `proveedorId`, `montoTotal` | | Opcionales |
+
+Requisito C.3.
+
+### ImputacionPresupuestaria y CuentaContable
+
+- `ImputacionPresupuestaria`: `codigo` único, `subtitulo`, `item`, `asignacion`, `denominacion`, `activa`.
+- `CuentaContable`: `codigo` único, `nombre`, `activa`.
+
+Requisito C.6. Los valores reales los define el Servicio en la implementación. La demo usa valores ficticios.
+
+### LoteCarga
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `tipo` | enum | `TARJETAS`, `USUARIOS`, `UNIDADES` |
+| `archivoDocumentoId` | FK | Archivo original, guardado en el repositorio |
+| `totalFilas`, `filasValidas`, `filasConError` | enteros | |
+| `errores` | JSON | Fila, columna y mensaje |
+| `estado` | enum | `VALIDADO`, `CONFIRMADO`, `ANULADO` |
+
+Requisitos C.2 y L.5.
+
+### Tarjeta
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `identificador` | texto único | Número de serie o código del emisor. Requisito C.7 |
+| `proveedorId` | FK | C.4 |
+| `origenId` | FK | C.3 |
+| `imputacionId`, `cuentaContableId` | FK | C.6 |
+| `montoInicial` | entero | Monto asignado a la tarjeta. C.5 |
+| `fechaAdquisicion` | fecha | |
+| `fechaVencimiento` | fecha | Opcional |
+| `estado` | enum | Ver abajo. C.8 |
+| `estadoPrevio` | enum | Para volver desde `BLOQUEADA` |
+| `subestadoId` | FK a catálogo | Clasificación adicional parametrizable. L.4 |
+| `unidadCustodiaId` | FK | Unidad que la custodia hoy |
+| `responsableCustodiaId` | FK a `user` | Persona que la tiene hoy. Nulo si está en bóveda de la unidad |
+| `loteCargaId` | FK | Nulo en el registro individual |
+| `tarjetaOrigenId` | FK a sí misma | Tarjeta que reemplaza, en una reemisión |
+| `montoTraspasadoReemision` | entero | Saldo que pasó a la tarjeta nueva |
+| `asignadaEn`, `entregadaEn`, `rendidaEn`, `saldoExigibleDesde`, `cerradaEn` | fecha y hora | Hitos del ciclo de vida, para reportes y alertas |
+| `fechaLimiteRendicion` | fecha | Fecha de entrega más el plazo vigente |
+| `totalGastado`, `totalEnRevision`, `totalAceptado`, `totalRechazado`, `totalReintegrado`, `totalDevuelto` | enteros | Totales derivados. Ver la regla de recálculo |
+| `version` | entero | Control de concurrencia |
+
+`estado`: `DISPONIBLE`, `ASIGNADA`, `RENDIDA`, `ANULADA`, `BLOQUEADA`, `REINTEGRADA`, `VENCIDA`, `REEMITIDA`, `CERRADA`.
+
+**Nunca existe un campo para la clave, el PIN o el código de canje.**
+
+**Regla de recálculo.** Los totales derivados no se suman ni se restan a mano. Una sola función, `recalcularTotalesTarjeta(tarjetaId)`, los vuelve a calcular desde las filas de `Gasto` y `MovimientoSaldo` dentro de la misma transacción que hizo el cambio. Una tarea diaria compara los totales guardados con el cálculo desde cero y avisa si difieren.
+
+### MovimientoTarjeta
+
+Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `tarjetaId` | FK | |
+| `tipo` | enum | `REGISTRO`, `CAMBIO_ESTADO`, `TRASPASO_CUSTODIA`, `ASIGNACION`, `ENTREGA`, `RECEPCION`, `ANULACION_ASIGNACION`, `GASTO`, `RENDICION_ENVIADA`, `RENDICION_RESUELTA`, `REINTEGRO`, `DEVOLUCION`, `REEMISION`, `AJUSTE_MONTO`, `VENCIMIENTO`, `CIERRE` |
+| `estadoAnterior`, `estadoNuevo` | enum | |
+| `unidadOrigenId`, `unidadDestinoId` | FK | Para custodia |
+| `responsableOrigenId`, `responsableDestinoId` | FK | Para custodia |
+| `monto` | entero | Cuando aplica |
+| `motivoId`, `detalle` | | Motivo de catálogo y texto libre |
+| `referenciaTipo`, `referenciaId` | | Registro que originó el movimiento |
+| `documentoId` | FK | Comprobante asociado |
+| `usuarioId`, `fecha` | | |
+
+---
+
+## 3. Asignación y entrega
+
+### Traspaso y TraspasoTarjeta
+
+Mueve tarjetas disponibles entre unidades (por ejemplo, de la Dirección Nacional a una Dirección Regional).
+
+`folio`, `unidadOrigenId`, `unidadDestinoId`, `entregadoPorId`, `recibidoPorId`, `fecha`, `observacion`, `estado` (`EMITIDO`, `RECIBIDO`, `ANULADO`), `comprobanteDocumentoId`. La tabla `TraspasoTarjeta` relaciona el traspaso con sus tarjetas.
+
+### Asignacion
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `folio` | texto único | `ASG-AAAA-NNNNNN` |
+| `centroResponsabilidadId` | FK | D.1 |
+| `unidadOrigenId`, `unidadDestinoId` | FK | |
+| `responsableId` | FK a `user` | Usuario responsable. D.2 |
+| `finalidadId` | FK a catálogo | D.4 |
+| `finalidadDetalle` | texto | |
+| `estado` | enum | `EMITIDA`, `ENTREGADA`, `RECIBIDA`, `ANULADA` |
+| `fechaAsignacion` | fecha y hora | |
+| `fechaEntrega` | fecha y hora | D.3 |
+| `entregadoPorId`, `recibidoPorId` | FK a `user` | D.3 |
+| `recepcionConfirmadaEn` | fecha y hora | |
+| `comprobanteDocumentoId`, `actaEntregaDocumentoId` | FK | D.5 |
+| `motivoAnulacionId`, `anuladaEn`, `anuladaPorId` | | |
+
+### AsignacionTarjeta
+
+`asignacionId`, `tarjetaId`, `beneficiarioId` (opcional, D.2), `activa`. Una tarjeta tiene como máximo una fila activa. Se asegura con un índice único parcial en SQL.
+
+---
+
+## 4. Rendición y revisión
+
+### Rendicion
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `folio` | texto único | `REN-AAAA-NNNNNN` |
+| `tarjetaId`, `asignacionId` | FK | |
+| `unidadId`, `responsableId` | FK | |
+| `tipo` | enum | `PARCIAL`, `FINAL` |
+| `estado` | enum | `BORRADOR`, `EN_REVISION`, `OBSERVADA`, `ACEPTADA`, `RECHAZADA`, `ANULADA`. E.9 |
+| `nivelActual` | entero | Nivel del flujo en que está |
+| `flujoId` | FK | Flujo que se aplicó al enviar |
+| `numeroEnvio` | entero | Aumenta en cada reenvío |
+| `enviadaEn`, `observadaEn`, `resueltaEn` | fecha y hora | |
+| `totalDeclarado`, `totalAceptado`, `totalObservado`, `totalRechazado` | enteros | Derivados de sus gastos |
+| `saldoNoUtilizadoDeclarado` | entero | Solo en rendición final |
+| `observacionGeneral` | texto | |
+| `actaDocumentoId` | FK | Acta de aprobación |
+| `version` | entero | |
+
+Una tarjeta tiene como máximo una rendición abierta (`BORRADOR`, `EN_REVISION` u `OBSERVADA`). Se asegura con un índice único parcial.
+
+### Gasto
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `rendicionId`, `tarjetaId` | FK | E.1 |
+| `fechaUtilizacion` | fecha | E.3 |
+| `descripcion` | texto | E.2 |
+| `categoriaId` | FK a catálogo | Alimentación, vestuario, calzado, aseo personal, otro |
+| `monto` | entero | Mayor que cero |
+| `tipoDocumento` | enum | `BOLETA`, `FACTURA`, `COMPROBANTE`, `OTRO`. E.5 |
+| `numeroDocumento`, `rutEmisor`, `nombreEmisor` | texto | Opcionales; los propone el OCR |
+| `beneficiarioId` | FK | Opcional |
+| `estado` | enum | `REGISTRADO`, `EN_REVISION`, `ACEPTADO`, `OBSERVADO`, `RECHAZADO`, `ANULADO` |
+| `montoLeidoOcr` | entero | Para advertir diferencias |
+| `posibleDuplicadoDeId` | FK a `Gasto` | Aviso de duplicado |
+
+### FlujoAprobacion y NivelFlujo
+
+| Entidad | Campos |
+|---|---|
+| `FlujoAprobacion` | `nombre`, `activo`, `prioridad`, `tipoUnidad` (opcional), `regionCodigo` (opcional), `montoDesde`, `montoHasta` |
+| `NivelFlujo` | `flujoId`, `orden`, `nombre`, `rolId`, `alcance` (`MISMA_UNIDAD`, `DIRECCION_REGIONAL`, `NACIONAL`), `plazoDiasHabiles`, `requiereFirma` |
+
+Requisitos G.1, L.3 y J.12.
+
+### RendicionNivel
+
+Copia de los niveles del flujo tomada al enviar la rendición: `rendicionId`, `orden`, `nombre`, `rolId`, `alcance`, `requiereFirma`, `estado` (`PENDIENTE`, `APROBADO`, `DEVUELTO`, `RECHAZADO`). Así un cambio posterior en la configuración no altera las revisiones en curso.
+
+### RevisionRendicion
+
+Evidencia de aprobación (G.7) e historial del proceso (G.8). Solo se inserta.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `rendicionId`, `nivel`, `numeroEnvio` | | |
+| `accion` | enum | `ENVIO`, `APROBACION_NIVEL`, `APROBACION_FINAL`, `DEVOLUCION`, `RECHAZO`, `REENVIO`, `ANULACION` |
+| `usuarioId`, `usuarioNombre`, `cargo`, `rolNombre` | | Copia de los datos al momento del hecho |
+| `comentario` | texto | |
+| `fecha`, `ip` | | |
+| `hashContenido` | texto | SHA-256 del contenido revisado |
+
+### RevisionGasto
+
+`revisionId`, `gastoId`, `decision` (`ACEPTADO`, `OBSERVADO`, `RECHAZADO`), `motivoId`, `comentario`, `respuestaResponsable`, `subsanadoEn`.
+
+### SolicitudFirma
+
+`documentoId`, `revisionId`, `firmanteId`, `proveedor` (`FIRMAGOB`), `ambiente` (`PRUEBAS`, `PRODUCCION`), `modo` (`ATENDIDA`, `DESATENDIDA`), `estado` (`PENDIENTE`, `FIRMADO`, `ERROR`), `documentoFirmadoId`, `detalleError`, `creadoEn`, `firmadoEn`. No guarda secretos ni códigos.
+
+---
+
+## 5. Saldos
+
+### MovimientoSaldo
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `folio` | texto único | `MOV-AAAA-NNNNNN` |
+| `tarjetaId` | FK | |
+| `tipo` | enum | `REINTEGRO`, `DEVOLUCION`. F.3 y F.4 |
+| `monto` | entero | Mayor que cero |
+| `fecha` | fecha | |
+| `motivoId` | FK a catálogo | |
+| `medioId` | FK a catálogo | Depósito, transferencia, devolución de tarjeta, otro |
+| `numeroComprobante` | texto | |
+| `documentoId` | FK | Respaldo |
+| `comprobanteDocumentoId` | FK | Comprobante generado |
+| `estado` | enum | `REGISTRADO`, `ANULADO` |
+| `motivoAnulacion`, `anuladoPorId`, `anuladoEn` | | |
+
+La reemisión (F.5) no es un movimiento de saldo: se registra con la tarjeta nueva (`tarjetaOrigenId`), el campo `montoTraspasadoReemision` de la original y un `MovimientoTarjeta` de tipo `REEMISION` en cada una.
+
+---
+
+## 6. Documentos
+
+### Documento
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `tipoDocumentalId` | FK a catálogo | Boleta, factura, comprobante, acta, archivo de carga y otros |
+| `origen` | enum | `CARGA`, `CAMARA`, `GENERADO`, `FIRMADO` |
+| `nombreOriginal`, `mime`, `tamanoBytes` | | |
+| `sha256` | texto | Huella del archivo guardado |
+| `claveAlmacen` | texto | Ruta dentro del bucket. Aleatoria, sin datos personales |
+| `raizId`, `numeroVersion`, `esVersionVigente` | | Todas las versiones comparten `raizId`. I.8 |
+| `estado` | enum | `VIGENTE`, `REEMPLAZADO`, `ANULADO` |
+| `rendicionId`, `gastoId`, `asignacionId`, `tarjetaId`, `movimientoSaldoId`, `ticketId`, `loteCargaId` | FK opcionales | Al menos uno debe tener valor (`CHECK`). I.7 |
+| `unidadId` | FK | Para el alcance |
+| `numeroDocumento`, `fechaDocumento`, `rutEmisor`, `nombreEmisor`, `monto` | | Metadatos |
+| `etiquetas` | lista de texto | |
+| `ocrEstado` | enum | `NO_APLICA`, `PENDIENTE`, `LISTO`, `ERROR` |
+| `ocrTexto` | texto | Texto leído |
+| `ocrDatos` | JSON | Campos extraídos y confianza |
+| `busqueda` | `tsvector` | Columna generada en SQL, con índice GIN |
+| `codigoVerificacion` | texto único | En documentos generados |
+| `subidoPorId`, `subidoEn` | | |
+
+Las consultas y descargas de cada documento se registran en `EventoAuditoria`.
+
+---
+
+## 7. Alertas y correo
+
+| Entidad | Campos principales |
+|---|---|
+| `ReglaAlerta` | `tipo` único, `activa`, `diasUmbral`, `diasAnticipacion`, `recordatorioCadaDias`, `canalPlataforma`, `canalCorreo`, `rolesDestino` |
+| `Alerta` | `tipo`, `severidad`, `tarjetaId`, `rendicionId`, `unidadId`, `titulo`, `detalle`, `estado` (`ACTIVA`, `RESUELTA`), `clave` única para no duplicar, `generadaEn`, `resueltaEn`, `ultimoRecordatorioEn` |
+| `Notificacion` | `usuarioId`, `alertaId` (opcional), `titulo`, `cuerpo`, `url`, `leidaEn`, `creadaEn` |
+| `PreferenciaNotificacion` | `usuarioId`, `tipoAlerta`, `plataforma`, `correo`, `modoCorreo` (`INMEDIATO`, `RESUMEN_DIARIO`) |
+| `CorreoEnviado` | `destinatario`, `asunto`, `plantilla`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `alertaId`, `creadoEn`, `enviadoEn` |
+
+Tipos de alerta: `RENDICION_PENDIENTE`, `PLAZO_POR_VENCER`, `PLAZO_VENCIDO`, `SALDO_POR_RECUPERAR`, `SALDO_PENDIENTE_DEVOLUCION`, `OBSERVACION_SIN_SUBSANAR`, `TARJETA_POR_VENCER`, `REVISION_PENDIENTE`.
+
+---
+
+## 8. Auditoría
+
+### EventoAuditoria
+
+Bitácora (B.4). **Solo inserción.** Un disparador de PostgreSQL rechaza `UPDATE` y `DELETE` sobre la tabla, y el usuario de base de datos de la aplicación no tiene esos permisos.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | `BigInt` autoincremental | Orden total |
+| `fecha` | fecha y hora | |
+| `usuarioId`, `usuarioNombre`, `rolNombre` | | Copia al momento del hecho. Nulo si es el sistema |
+| `modulo`, `accion` | texto | Por ejemplo `tarjetas`, `CAMBIO_ESTADO` |
+| `entidadTipo`, `entidadId`, `entidadFolio` | texto | |
+| `descripcion` | texto | Frase legible |
+| `datosAntes`, `datosDespues` | JSON | Solo los campos que cambiaron. Sin contraseñas ni secretos |
+| `resultado` | enum | `OK`, `DENEGADO`, `ERROR` |
+| `ip`, `agenteUsuario` | texto | |
+| `hashAnterior`, `hash` | texto | Cadena de huellas: cada evento incluye la huella del anterior |
+
+### RegistroAcceso
+
+Registro y control de accesos (B.3). Solo inserción.
+
+`fecha`, `usuarioId` (opcional), `correoIntentado`, `evento` (`INGRESO_OK`, `INGRESO_FALLIDO`, `CIERRE_SESION`, `SESION_EXPIRADA`, `BLOQUEO_AUTOMATICO`, `BLOQUEO_MANUAL`, `DESBLOQUEO`, `RECUPERACION_SOLICITADA`, `CLAVE_CAMBIADA`, `MFA_OK`, `MFA_FALLIDO`, `SSO_OK`, `SSO_RECHAZADO`, `SESIONES_REVOCADAS`), `metodo` (`CLAVE`, `SSO`), `ip`, `agenteUsuario`, `detalle`.
+
+---
+
+## 9. Soporte
+
+| Entidad | Campos principales |
+|---|---|
+| `Ticket` | `folio` (`TKT-AAAA-NNNNNN`), `titulo`, `descripcion`, `nivel` (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`), `categoriaId`, `estado` (`ABIERTO`, `EN_ATENCION`, `EN_ESPERA_USUARIO`, `RESUELTO`, `CERRADO`), `creadoPorId`, `unidadId`, `responsableId`, `creadoEn`, `respuestaVenceEn`, `solucionVenceEn`, `primeraRespuestaEn`, `resueltoEn`, `cerradoEn`, `cumplioRespuesta`, `cumplioSolucion` |
+| `TicketEvento` | `ticketId`, `tipo` (`CREACION`, `COMENTARIO`, `CAMBIO_ESTADO`, `ASIGNACION`, `CAMBIO_NIVEL`, `RESOLUCION`, `CIERRE`, `REAPERTURA`), `autorId`, `contenido`, `valorAnterior`, `valorNuevo`, `fecha` |
+| `SlaNivel` | `nivel`, `respuestaCantidad`, `respuestaUnidad` (`HORAS_HABILES`, `DIAS_HABILES`), `solucionCantidad`, `solucionUnidad` |
+| `Feriado` | `fecha` única, `nombre` |
+| `AvisoMantencion` | `titulo`, `mensaje`, `inicio`, `fin`, `publicadoEn`, `publicadoPorId`, `estado` (`PROGRAMADO`, `EN_CURSO`, `FINALIZADO`, `CANCELADO`), `autorizadoPor` |
+| `InformeDisponibilidad` | `anio`, `mes`, `porcentaje`, `minutosCaida`, `minutosMantencion`, `documentoId`, `publicadoEn` |
+
+Requisitos K.3 a K.16.
+
+---
+
+## 10. Configuración
+
+| Entidad | Campos principales | Para qué |
+|---|---|---|
+| `Catalogo` | `clave` única, `nombre`, `esSistema` | Agrupa listas editables |
+| `ItemCatalogo` | `catalogoId`, `codigo`, `nombre`, `orden`, `activo`, `datos` (JSON) | Valores de cada lista |
+| `Parametro` | `clave` única, `valor` (JSON), `tipo`, `modulo`, `descripcion`, `actualizadoPorId` | Reglas de negocio numéricas o de sí/no |
+| `EstadoConfig` | `entidad`, `codigo`, `etiqueta`, `color`, `descripcion` | Etiqueta y color de cada estado |
+| `TransicionConfig` | `entidad`, `desde`, `hacia`, `permisoClave`, `requiereMotivo`, `activa` | Qué transiciones están habilitadas |
+| `ReportePersonalizado` | `nombre`, `descripcion`, `propietarioId`, `rolesCompartidos`, `definicion` (JSON) | O.13 |
+| `ParametrosGuardados` | `usuarioId`, `reporteClave`, `nombre`, `valores` (JSON) | O.12 |
+| `PanelUsuario` | `usuarioId` único, `disposicion` (JSON) | O.9 |
+| `PanelRol` | `rolId` único, `disposicion` (JSON) | Panel por defecto |
+| `BusquedaGuardada` | `usuarioId`, `nombre`, `criterios` (JSON) | O.16 |
+
+Catálogos iniciales (`Catalogo.clave`): `FINALIDAD_ASIGNACION`, `CATEGORIA_GASTO`, `MOTIVO_OBSERVACION`, `MOTIVO_RECHAZO`, `MOTIVO_REINTEGRO`, `MOTIVO_DEVOLUCION`, `MOTIVO_REEMISION`, `MOTIVO_ANULACION`, `MOTIVO_BLOQUEO`, `MEDIO_REINTEGRO`, `TIPO_DOCUMENTAL`, `SUBESTADO_TARJETA`, `CATEGORIA_TICKET`.
+
+Los parámetros y sus valores por defecto están en `docs/05-reglas-de-negocio.md`.
+
+---
+
+## Índices y restricciones que no se pueden olvidar
+
+| Tabla | Índice o restricción | Motivo |
+|---|---|---|
+| `tarjeta` | Único en `identificador` | C.7 |
+| `tarjeta` | (`estado`, `unidad_custodia_id`), (`proveedor_id`), (`origen_id`), (`fecha_adquisicion`), (`fecha_limite_rendicion`) | Listados, reportes y alertas |
+| `asignacion_tarjeta` | Único parcial en `tarjeta_id` donde `activa` | Una asignación activa por tarjeta |
+| `rendicion` | Único parcial en `tarjeta_id` donde el estado es abierto | Una rendición abierta por tarjeta |
+| `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes |
+| `gasto` | (`tarjeta_id`), (`rendicion_id`), (`rut_emisor`, `numero_documento`, `monto`) | Historial y duplicados |
+| `documento` | GIN en `busqueda`; (`sha256`); (`rendicion_id`); (`raiz_id`) | Búsqueda, duplicados y versiones |
+| `evento_auditoria` | (`fecha`), (`usuario_id`, `fecha`), (`entidad_tipo`, `entidad_id`) | Consulta de la bitácora |
+| `alerta` | Único en `clave`; (`estado`, `unidad_id`) | Sin duplicados; centro de alertas |
+| `unidad_organizacional` | (`ruta`) con operador de prefijo | Alcance por descendientes |
+| Montos | `CHECK (monto >= 0)` o `> 0` según el caso | Integridad |
+
+## Extensiones de PostgreSQL
+
+`unaccent` y `pg_trgm`, creadas en la primera migración. Se usan en la búsqueda de documentos y en los filtros de texto de los listados.

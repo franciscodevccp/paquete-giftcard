@@ -1,0 +1,411 @@
+# Reglas de negocio
+
+Este documento define cómo se comporta la plataforma: estados, transiciones, cálculos, validaciones y plazos. Cada regla lleva un código (`RN-nn`) para citarla en el código y en las pruebas.
+
+Las bases dicen **qué** debe permitir la plataforma. El **cómo** de este documento es nuestro diseño. Donde hay un supuesto sin confirmar por el Servicio se indica su código (`S-nn`), que remite a `docs/13-pendientes-foro.md`. Por eso casi todo es un parámetro o un catálogo y no una constante en el código.
+
+## 1. Ciclo de vida de una tarjeta
+
+```
+Adquisición → Registro → [Traspaso de custodia] → Asignación → Entrega → Gastos
+→ Rendición → Revisión → Aprobación → Reintegros y devoluciones → Cierre definitivo
+```
+
+Cada paso deja un `MovimientoTarjeta` y un evento en la bitácora. La ficha de la tarjeta muestra la secuencia completa (requisito A.2).
+
+### 1.1 Estados (C.8)
+
+| Estado | Significado | Origen |
+|---|---|---|
+| Disponible | Registrada y en custodia de una unidad, sin asignar | Bases |
+| Asignada | Asignada a un centro de responsabilidad y a un responsable | Bases |
+| Rendida | Su rendición final fue resuelta | Bases |
+| Anulada | Dejada sin efecto por error de registro u otro motivo | Bases |
+| Bloqueada | Suspendida temporalmente (extravío, robo, revisión) | Bases |
+| Reintegrada | Su saldo no utilizado fue reintegrado | Bases |
+| Vencida | Pasó su fecha de vencimiento | Bases |
+| Reemitida | Fue reemplazada por una tarjeta nueva | Nuestro («entre otros») |
+| Cerrada | Cierre definitivo: sin rendiciones abiertas ni saldos por recuperar | Nuestro («cierre definitivo», A.2) |
+
+Además, cada estado admite **subestados** que el administrador define en un catálogo (por ejemplo «En tránsito» o «Extraviada»). Los subestados clasifican; no cambian la lógica.
+
+### 1.2 Transiciones permitidas
+
+| RN | Desde | Hacia | Acción | Condiciones |
+|---|---|---|---|---|
+| RN-01 | (nueva) | Disponible | Registro individual o carga masiva | Identificador único |
+| RN-02 | Disponible | Asignada | Crear asignación | Sin vencer; en custodia de una unidad del alcance del usuario |
+| RN-03 | Disponible | Anulada | Anular | Motivo obligatorio |
+| RN-04 | Disponible, Asignada | Bloqueada | Bloquear | Motivo obligatorio. Guarda el estado previo |
+| RN-05 | Bloqueada | Estado previo | Desbloquear | Motivo obligatorio |
+| RN-06 | Bloqueada | Anulada | Anular | Solo si no tiene gastos |
+| RN-07 | Disponible, Asignada, Bloqueada | Vencida | Tarea diaria | Fecha de vencimiento anterior a hoy |
+| RN-08 | Asignada | Disponible | Anular asignación | Sin gastos registrados. Motivo obligatorio |
+| RN-09 | Asignada, Vencida | Rendida | Resolución de la rendición final | Rendición final aceptada o rechazada |
+| RN-10 | Asignada, Bloqueada, Vencida | Reemitida | Registrar reemisión | Crea la tarjeta nueva con el saldo disponible |
+| RN-11 | Disponible, Asignada, Rendida, Vencida | Reintegrada | Registrar reintegro | Tras el reintegro, el saldo disponible queda en cero y la tarjeta no tiene rendiciones abiertas |
+| RN-12 | Rendida, Reintegrada, Reemitida | Cerrada | Cierre definitivo | Sin rendiciones abiertas y saldo por recuperar igual a cero |
+| RN-13 | Anulada, Cerrada | (ninguna) | | Estados finales |
+
+- Toda transición manual exige el permiso correspondiente y deja usuario, fecha, motivo y estado anterior.
+- Una transición que no está en la tabla se rechaza en el servicio, aunque la interfaz no la ofrezca.
+- La tabla vive en `TransicionConfig`. El administrador puede desactivar transiciones manuales o exigir motivo, pero no crear transiciones que rompan los cálculos de saldo.
+- El cambio de estado usa control de versión: si dos usuarios actúan a la vez sobre la misma tarjeta, el segundo recibe un aviso y debe recargar.
+
+### 1.3 Registro
+
+| RN | Regla |
+|---|---|
+| RN-14 | El identificador es obligatorio y único en toda la plataforma. Se normaliza quitando espacios y pasando a mayúsculas antes de comparar (C.7) |
+| RN-15 | Son obligatorios: proveedor, origen de la adquisición (orden de compra, convenio o proyecto), monto, imputación presupuestaria, cuenta contable y fecha de adquisición (C.3 a C.6) |
+| RN-16 | El monto es un entero mayor que cero. Después de la primera asignación solo cambia con un ajuste que exige motivo y permiso (C.5) |
+| RN-17 | Nunca se pide ni se guarda la clave, el PIN o el código de canje |
+| RN-18 | La tarjeta nace en custodia de la unidad indicada en el formulario o en el archivo |
+
+### 1.4 Carga masiva (C.2, L.5)
+
+| RN | Regla |
+|---|---|
+| RN-19 | Acepta `.xlsx` y `.csv` (separador coma o punto y coma, codificación UTF-8). La plantilla se descarga desde la misma pantalla |
+| RN-20 | Columnas: identificador, RUT del proveedor, tipo y número de origen, monto, código de imputación, código de cuenta contable, fecha de adquisición, fecha de vencimiento (opcional) y código de la unidad que custodia |
+| RN-21 | Primero se valida todo el archivo y se muestra una vista previa con los errores por fila y columna. No se guarda nada todavía |
+| RN-22 | Se confirma solo si no hay errores. La confirmación crea todas las tarjetas en una sola transacción: entran todas o ninguna |
+| RN-23 | Detecta duplicados dentro del archivo y contra la base |
+| RN-24 | Cada carga queda como un `LoteCarga`, con su archivo original guardado. Un lote se puede anular completo mientras ninguna de sus tarjetas haya sido asignada |
+| RN-25 | Límite de 5.000 filas por archivo (parámetro) |
+
+## 2. Custodia, asignación y entrega
+
+| RN | Regla |
+|---|---|
+| RN-26 | **Traspaso de custodia:** mueve tarjetas disponibles de una unidad a otra. Registra quién entrega, quién recibe y la fecha, y genera un comprobante. La tarjeta sigue disponible (D.6) |
+| RN-27 | **Asignación:** destina una o varias tarjetas disponibles a un centro de responsabilidad (D.1), con un usuario responsable y, si corresponde, un beneficiario por tarjeta (D.2) |
+| RN-28 | La finalidad se elige de un catálogo y admite detalle libre (D.4) |
+| RN-29 | Al asignar, la tarjeta pasa a Asignada y se genera el comprobante de asignación con su folio (D.5) |
+| RN-30 | **Entrega:** registra fecha, quién entrega y quién recibe (D.3). Desde ese momento el responsable tiene la custodia y empieza a correr el plazo de rendición |
+| RN-31 | **Recepción:** el responsable confirma en la plataforma que recibió las tarjetas. No bloquea el flujo; queda como evidencia en la cadena de custodia |
+| RN-32 | No se pueden registrar gastos en una tarjeta sin entrega registrada |
+| RN-33 | Una asignación se anula solo si ninguna de sus tarjetas tiene gastos. Las tarjetas vuelven a Disponible, en custodia de la unidad de origen |
+| RN-34 | La cadena de custodia no tiene vacíos: cada eslabón comienza donde terminó el anterior. Una prueba automática lo verifica para todas las tarjetas de la semilla |
+
+**Plazo de rendición (supuesto S-04).** `fechaLimiteRendicion` es la fecha de entrega más `rendicion.plazo_dias` días corridos. Las bases no fijan el plazo: es un parámetro.
+
+## 3. Rendición de gastos
+
+### 3.1 Estados de la rendición (E.9)
+
+```
+Borrador ──► En revisión ──► Aceptada
+                │   ▲  └───► Rechazada
+                ▼   │
+              Observada
+```
+
+| Estado | Significado | Quién actúa |
+|---|---|---|
+| Borrador | Se están registrando gastos y respaldos | Responsable |
+| En revisión | Enviada; la tiene el nivel indicado en `nivelActual` | Revisor o aprobador |
+| Observada | Devuelta para corrección | Responsable |
+| Aceptada | Aprobada en el último nivel | Nadie (final) |
+| Rechazada | Rechazada completa | Nadie (final) |
+| Anulada | Borrador descartado | Nadie (final) |
+
+Las bases nombran tres estados: aceptada, observada y rechazada. Borrador y En revisión son los pasos previos necesarios.
+
+### 3.2 Registro de gastos
+
+| RN | Regla |
+|---|---|
+| RN-35 | Un gasto pertenece a una tarjeta y a una rendición. Lleva fecha de utilización, descripción, monto, categoría y tipo de documento (E.1 a E.3, E.5) |
+| RN-36 | La fecha de utilización no puede ser futura, ni anterior a la entrega de la tarjeta, ni posterior a su vencimiento |
+| RN-37 | **Validación de saldo (E.8):** la suma de los gastos vigentes de la tarjeta no puede superar su saldo disponible. Si lo supera, el gasto no se guarda y el mensaje indica el saldo disponible |
+| RN-38 | El formulario muestra en todo momento el monto de la tarjeta, el total de gastos y el saldo disponible, calculados por el servidor |
+| RN-39 | Cada gasto admite varios respaldos y la rendición admite respaldos generales (E.4, E.6) |
+| RN-40 | Un gasto en borrador se puede editar o quitar. Quitar es una anulación lógica |
+| RN-41 | Si el OCR leyó un monto distinto al declarado, se guarda la diferencia y el revisor la ve como advertencia. No bloquea |
+| RN-42 | Si ya existe otro gasto con el mismo RUT de emisor, número de documento y monto, o un respaldo con la misma huella, se muestra una advertencia de posible duplicado. No bloquea |
+
+### 3.3 Envío
+
+| RN | Regla |
+|---|---|
+| RN-43 | Para enviar: al menos un gasto, y cada gasto con al menos un respaldo (parámetro `rendicion.exige_respaldo_por_gasto`) |
+| RN-44 | El responsable indica si la rendición es **parcial** o **final**. La final declara que no habrá más gastos con esa tarjeta (supuesto S-06) |
+| RN-45 | Al enviar se elige el flujo de aprobación que corresponde y se copian sus niveles a la rendición |
+| RN-46 | Al enviar, los gastos pasan a En revisión y la rendición deja de ser editable |
+| RN-47 | Una tarjeta tiene como máximo una rendición abierta a la vez |
+| RN-48 | El envío genera un comprobante de rendición enviada |
+
+## 4. Revisión y aprobación
+
+### 4.1 Flujos multinivel (G.1, L.3)
+
+| RN | Regla |
+|---|---|
+| RN-49 | Un flujo tiene dos o más niveles ordenados. Cada nivel indica el rol que lo resuelve, su alcance y si exige firma |
+| RN-50 | Cada flujo puede limitarse por tipo de unidad, región y rango de monto. Al enviar se aplica el flujo activo de mayor prioridad cuyas condiciones se cumplen. Debe existir siempre un flujo general sin condiciones |
+| RN-51 | Cambiar un flujo no afecta a las rendiciones ya enviadas |
+
+Flujos de la semilla (supuesto S-07):
+
+- **General:** nivel 1, Revisor de la Dirección Regional; nivel 2, Aprobador de la Dirección Regional.
+- **Monto alto:** para rendiciones sobre un monto configurable, agrega un nivel 3 con Aprobador nacional.
+
+### 4.2 Acciones de quien revisa
+
+| RN | Acción | Efecto | Requisito |
+|---|---|---|---|
+| RN-52 | Aceptar un gasto | El gasto queda aceptado en ese nivel | G.5 |
+| RN-53 | Observar un gasto | Exige motivo y comentario. El gasto queda observado | G.3 |
+| RN-54 | Rechazar un gasto | Exige motivo. El gasto queda rechazado y su monto pasa a saldo pendiente de devolución | G.4 |
+| RN-55 | Devolver para corrección | Requiere al menos un gasto observado o una observación general. La rendición pasa a Observada | G.6 |
+| RN-56 | Aprobar | Requiere que ningún gasto esté observado ni sin decisión. Pasa al nivel siguiente; si es el último, la rendición queda Aceptada | G.5 |
+| RN-57 | Rechazar la rendición | Exige motivo. Todos los gastos quedan rechazados y la rendición, Rechazada | G.4 |
+
+| RN | Regla |
+|---|---|
+| RN-58 | Un nivel superior puede cambiar la decisión que un nivel anterior tomó sobre un gasto. El cambio queda en el historial |
+| RN-59 | Una rendición puede quedar Aceptada con algunos gastos rechazados. El total aceptado y el total rechazado se muestran por separado |
+| RN-60 | Quien creó o envió la rendición no puede revisarla. Una misma persona no aprueba dos niveles |
+
+### 4.3 Corrección
+
+| RN | Regla |
+|---|---|
+| RN-61 | En una rendición Observada, el responsable puede editar los gastos observados, agregar o reemplazar respaldos y responder cada observación |
+| RN-62 | Los gastos ya aceptados no se pueden modificar durante la corrección |
+| RN-63 | Al reenviar, la rendición vuelve al nivel que la devolvió y aumenta su número de envío |
+
+### 4.4 Evidencia e historial
+
+| RN | Regla |
+|---|---|
+| RN-64 | Cada acción de revisión guarda usuario, nombre, cargo, rol, nivel, fecha y hora, IP, comentario y la huella SHA-256 del contenido revisado: gastos, montos y huellas de los respaldos (G.7) |
+| RN-65 | Al aprobarse el último nivel se genera el acta de aprobación en PDF, con todas las aprobaciones de todos los niveles |
+| RN-66 | El historial de revisión muestra cada envío, observación, respuesta, devolución, rechazo y aprobación en orden cronológico (G.8). No se edita ni se borra |
+
+### 4.5 Efecto sobre la tarjeta
+
+| RN | Regla |
+|---|---|
+| RN-67 | Al resolverse una rendición **final** (Aceptada o Rechazada), la tarjeta pasa a Rendida y su saldo no utilizado se vuelve exigible |
+| RN-68 | Al resolverse una rendición **parcial**, la tarjeta sigue Asignada y puede recibir nuevos gastos en otra rendición |
+
+## 5. Saldos
+
+Todos los montos se calculan en el servidor a partir de las filas de origen. Para una tarjeta:
+
+| Símbolo | Definición |
+|---|---|
+| M | Monto inicial de la tarjeta |
+| T | Monto traspasado a otra tarjeta por reemisión |
+| G | Suma de los gastos vigentes (todos menos los anulados) |
+| A | Suma de los gastos aceptados |
+| R | Suma de los gastos rechazados |
+| RI | Suma de los reintegros vigentes |
+| DV | Suma de las devoluciones de fondos vigentes |
+
+| RN | Concepto | Fórmula | Requisito |
+|---|---|---|---|
+| RN-69 | Saldo disponible | M − T − G − RI | E.8 |
+| RN-70 | Saldo no utilizado | Igual al saldo disponible. Se le llama así cuando la tarjeta ya no se va a usar | F.1 |
+| RN-71 | Saldo pendiente de rendición | M − T − (gastos incluidos en rendiciones enviadas). Vale cero si ya se envió la rendición final. Solo aplica a tarjetas con entrega registrada | F.2 |
+| RN-72 | Saldo por reintegrar | El saldo no utilizado, cuando es exigible. Si no lo es, cero | F.7 |
+| RN-73 | Saldo pendiente de devolución | R − DV | I.3 |
+| RN-74 | Saldo por recuperar | Saldo por reintegrar + saldo pendiente de devolución | F.7 |
+| RN-75 | Exigibilidad del saldo no utilizado | Es exigible desde que se resuelve la rendición final, desde que la tarjeta vence o desde que se anula su asignación después de la entrega. El momento queda en `saldoExigibleDesde` | F.1, F.7 |
+
+**Ejemplo.** Tarjeta de $50.000. Gastos: $18.990, $12.500 y $9.990, que suman $41.480. Saldo disponible: $8.520. En la rendición final, el revisor rechaza el gasto de $9.990.
+
+| Concepto | Monto |
+|---|---|
+| Total aceptado | $31.490 |
+| Total rechazado | $9.990 |
+| Saldo no utilizado (exigible) | $8.520 |
+| Saldo por reintegrar | $8.520 |
+| Saldo pendiente de devolución | $9.990 |
+| Saldo por recuperar | $18.510 |
+
+Se registra un reintegro por $8.520: la tarjeta pasa a Reintegrada. Se registra una devolución de fondos por $9.990: el saldo por recuperar queda en cero y la tarjeta se puede cerrar.
+
+Este ejemplo debe existir como prueba automática.
+
+### 5.1 Reintegros y devoluciones (F.3, F.4)
+
+Las bases piden registrar «reintegros» y «devoluciones de fondos» sin definirlos. Interpretación de trabajo (supuesto S-05):
+
+- **Reintegro:** recuperación del saldo que no se usó de la tarjeta.
+- **Devolución de fondos:** restitución en dinero de un gasto que fue rechazado.
+
+Los nombres visibles, los motivos y los medios son catálogos, por si el Servicio usa otra terminología.
+
+| RN | Regla |
+|---|---|
+| RN-76 | Un reintegro no puede superar el saldo disponible de la tarjeta |
+| RN-77 | Una devolución no puede superar el saldo pendiente de devolución |
+| RN-78 | Ambos exigen monto, fecha, motivo y medio. El respaldo es obligatorio según el parámetro `saldos.exige_respaldo` |
+| RN-79 | Cada movimiento genera su comprobante en PDF |
+| RN-80 | Un movimiento registrado por error se anula con motivo. No se edita ni se borra. Al anularlo, los saldos se recalculan |
+
+### 5.2 Reemisión (F.5)
+
+| RN | Regla |
+|---|---|
+| RN-81 | Se registra una tarjeta nueva, con identificador propio, que reemplaza a la original |
+| RN-82 | El monto de la nueva es el saldo disponible de la original en ese momento. Ese monto queda en la original como traspasado |
+| RN-83 | La original pasa a Reemitida y conserva sus gastos, rendiciones y documentos |
+| RN-84 | Si la original tenía una asignación activa, la nueva hereda el centro de responsabilidad, el responsable y la fecha límite, y queda Asignada. Si no, queda Disponible |
+| RN-85 | Ambas tarjetas quedan vinculadas y cada ficha muestra el enlace a la otra |
+| RN-86 | Exige motivo y genera un acta de reemisión |
+
+### 5.3 Cierre definitivo (A.2)
+
+| RN | Regla |
+|---|---|
+| RN-87 | Una tarjeta se puede cerrar cuando no tiene rendiciones abiertas y su saldo por recuperar es cero |
+| RN-88 | El cierre genera un acta con el resumen: monto, gastos aceptados, gastos rechazados, reintegros y devoluciones |
+| RN-89 | Una tarjeta cerrada no admite ningún movimiento más. Sigue disponible para consulta y reportes |
+| RN-90 | El cierre puede hacerse para varias tarjetas a la vez. Las que no cumplen se informan y no se cierran |
+
+## 6. Alertas (F.6, F.7, I.1 a I.4)
+
+Una tarea programada evalúa las reglas cada hora. No depende de que alguien entre a la plataforma.
+
+| Tipo | Se genera cuando | Parámetro (valor inicial) | Destinatarios | Requisito |
+|---|---|---|---|---|
+| Rendición pendiente | Hay una tarjeta entregada sin rendición enviada hace más de N días | `alerta.rendicion_pendiente_dias` (15) | Responsable y encargado regional | F.6, I.1 |
+| Plazo por vencer | Faltan N días o menos para la fecha límite y no se ha enviado la rendición final | `rendicion.aviso_anticipacion_dias` (5) | Responsable | I.2 |
+| Plazo vencido | Pasó la fecha límite sin rendición final enviada | | Responsable y encargado regional | I.2 |
+| Saldo por recuperar | El saldo por recuperar es mayor que cero hace más de N días | `alerta.saldo_por_recuperar_dias` (10) | Encargado regional y gestión nacional | F.7 |
+| Saldo pendiente de devolución | Un gasto rechazado lleva más de N días sin devolución | `alerta.devolucion_pendiente_dias` (10) | Responsable y encargado regional | I.3 |
+| Observación sin subsanar | Una rendición lleva más de N días Observada | `alerta.observacion_sin_subsanar_dias` (5) | Responsable | I.4 |
+| Tarjeta por vencer (adicional) | Faltan N días o menos para el vencimiento y queda saldo | `tarjeta.aviso_vencimiento_dias` (30) | Responsable y encargado regional | |
+| Revisión pendiente (adicional) | Una rendición lleva más de N días en un nivel | `alerta.revision_pendiente_dias` (5) | Revisores de ese nivel | |
+
+| RN | Regla |
+|---|---|
+| RN-91 | No se duplican: existe una sola alerta activa por tipo y registro |
+| RN-92 | Se resuelven solas cuando la condición deja de cumplirse. Nadie las cierra a mano |
+| RN-93 | Mientras siguen activas, se recuerdan cada `alerta.recordatorio_cada_dias` días (3) |
+| RN-94 | Cada alerta crea una notificación en la plataforma para sus destinatarios y, si el canal está activo, un correo |
+| RN-95 | Las reglas, los umbrales, los canales y los roles destinatarios se editan en `/administracion/alertas` |
+| RN-96 | El centro de alertas muestra solo las alertas del alcance del usuario |
+
+## 7. Documentos (I.5 a I.8)
+
+| RN | Regla |
+|---|---|
+| RN-97 | Formatos aceptados: JPEG, PNG, WebP y PDF. Tamaño máximo: `documento.tamano_max_mb` (10). El formato HEIC no se acepta porque la biblioteca de imágenes no lo decodifica; al tomar la foto desde el navegador, el teléfono entrega JPEG |
+| RN-98 | El tipo se valida por el contenido del archivo, no por su extensión ni por lo que declara el navegador |
+| RN-99 | Las imágenes se recomprimen y se les quitan los metadatos antes de guardarlas |
+| RN-100 | De cada archivo se guarda la huella SHA-256 |
+| RN-101 | No existe borrado físico. Un documento se anula con motivo o se reemplaza con una nueva versión; la anterior se conserva |
+| RN-102 | Todo documento queda vinculado al menos a un registro: rendición, gasto, asignación, tarjeta, movimiento de saldo, ticket o lote de carga |
+| RN-103 | Ver y descargar un documento exige permiso y alcance, y deja un evento en la bitácora |
+| RN-104 | La ficha del documento muestra quién lo subió, cuándo, sus versiones y quién lo ha consultado |
+| RN-105 | Los documentos de rendiciones resueltas no admiten nuevas versiones |
+
+## 8. Bitácora y accesos (B.3, B.4)
+
+| RN | Regla |
+|---|---|
+| RN-106 | Se registra toda acción que crea, modifica, cambia de estado, anula, exporta o descarga, y también los intentos denegados |
+| RN-107 | Cada evento guarda usuario, rol, fecha y hora, módulo, acción, registro afectado, valores anterior y nuevo de los campos que cambiaron, IP y resultado |
+| RN-108 | Nunca se guardan contraseñas, secretos, códigos de un solo uso ni el contenido de los archivos |
+| RN-109 | La bitácora solo admite inserciones, también a nivel de base de datos |
+| RN-110 | Cada evento lleva la huella del anterior. Una tarea diaria verifica que la cadena esté íntegra |
+| RN-111 | El registro de accesos guarda ingresos, intentos fallidos, cierres de sesión, bloqueos, desbloqueos y recuperaciones |
+| RN-112 | Tras `seguridad.intentos_fallidos_max` (5) intentos fallidos, la cuenta se bloquea por `seguridad.bloqueo_minutos` (15) |
+| RN-113 | La sesión expira tras `seguridad.sesion_inactividad_minutos` (30) de inactividad |
+| RN-114 | Las fichas de tarjeta, rendición y documento muestran su propio historial, tomado de la bitácora |
+
+## 9. Soporte y niveles de servicio (K.3 a K.16)
+
+| RN | Regla |
+|---|---|
+| RN-115 | Todo ticket tiene nivel: crítico, alto, medio o bajo. Lo propone quien lo crea y soporte puede reclasificarlo con motivo (K.9) |
+| RN-116 | Al crear el ticket se calculan los vencimientos de respuesta y de solución según la tabla de niveles (K.10 a K.13) |
+| RN-117 | Las horas hábiles van de `soporte.horario_inicio` (09:00) a `soporte.horario_fin` (18:00), de lunes a viernes, sin contar los días de la tabla `Feriado` (K.8, supuesto S-08) |
+| RN-118 | Un plazo en horas hábiles cuenta solo el tiempo dentro del horario. Un plazo en días hábiles vence a la misma hora, N días hábiles después. Si el ticket se crea fuera de horario, el plazo empieza al abrir el siguiente día hábil |
+| RN-119 | La primera respuesta de soporte fija `primeraRespuestaEn`. El paso a Resuelto fija `resueltoEn`. Con eso se calcula si se cumplió cada plazo |
+| RN-120 | Estados: Abierto, En atención, En espera del usuario, Resuelto y Cerrado. El usuario puede reabrir un ticket resuelto (K.5) |
+| RN-121 | Cada ticket muestra su responsable (K.6) y su historial completo (K.7) |
+| RN-122 | Un aviso de mantención debe publicarse al menos 48 horas antes de su inicio (K.16). Si se publica con menos plazo, queda marcado como «Fuera de plazo» |
+| RN-123 | El aviso vigente se muestra a todos los usuarios en una franja superior |
+
+Tabla de niveles de servicio (valores de las bases, editables en `SlaNivel`):
+
+| Nivel | Respuesta máxima | Solución máxima |
+|---|---|---|
+| Crítico | 4 horas hábiles | 24 horas hábiles |
+| Alto | 8 horas hábiles | 3 días hábiles |
+| Medio | 1 día hábil | 5 días hábiles |
+| Bajo | 2 días hábiles | 10 días hábiles |
+
+## 10. Reportes (H.1 a H.13)
+
+| RN | Regla |
+|---|---|
+| RN-124 | Los 11 reportes existen como entradas separadas del menú, con el nombre exacto de las bases |
+| RN-125 | Todos tienen filtros de período, región y unidad, y respetan el alcance del usuario |
+| RN-126 | Todos muestran totales y se exportan a Excel y a PDF con los mismos datos y filtros de la pantalla |
+| RN-127 | El archivo exportado indica título, filtros, fecha y hora de emisión y usuario |
+| RN-128 | Cada exportación deja un evento en la bitácora |
+| RN-129 | Las cifras de un reporte coinciden con las del listado equivalente. Hay pruebas que lo comparan |
+
+Definición de cada reporte:
+
+| Reporte | Incluye | Fecha de referencia |
+|---|---|---|
+| Reporte de tarjetas adquiridas | Todas las tarjetas registradas | Fecha de adquisición |
+| Reporte de tarjetas disponibles | Tarjetas en estado Disponible hoy | Sin período |
+| Reporte de tarjetas asignadas | Tarjetas con asignación | Fecha de asignación |
+| Reporte de tarjetas rendidas | Tarjetas con rendición final resuelta | Fecha de resolución |
+| Reporte de tarjetas pendientes de rendición | Tarjetas entregadas sin rendición final resuelta, con días de atraso | Fecha de entrega |
+| Reporte de saldos no utilizados | Tarjetas con saldo no utilizado mayor que cero | Fecha en que se hizo exigible |
+| Reporte de observaciones | Gastos y rendiciones observados o rechazados, con motivo y estado | Fecha de la observación |
+| Reporte por período | Resumen de cantidades y montos entre dos fechas, mes a mes | Según el movimiento |
+| Reporte por región | El mismo resumen, por cada una de las 16 regiones | Según el movimiento |
+| Reporte por residencia familiar o programa de familias de acogida | El mismo resumen, por unidad | Según el movimiento |
+| Reporte presupuestario contable | Montos adquiridos, asignados, rendidos, rechazados y reintegrados por imputación presupuestaria y cuenta contable | Según el movimiento |
+
+## 11. Parámetros iniciales
+
+Todos se editan en `/administracion/parametros`. Cada cambio queda en la bitácora.
+
+| Clave | Valor inicial | Descripción |
+|---|---|---|
+| `rendicion.plazo_dias` | 30 | Días corridos para rendir desde la entrega |
+| `rendicion.aviso_anticipacion_dias` | 5 | Días de anticipación de la alerta de plazo |
+| `rendicion.permite_parcial` | sí | Permite rendiciones parciales |
+| `rendicion.exige_respaldo_por_gasto` | sí | Cada gasto debe tener un respaldo |
+| `revision.permite_mismo_aprobador_en_niveles` | no | Una persona puede aprobar dos niveles |
+| `saldos.exige_respaldo` | sí | Reintegros y devoluciones exigen respaldo |
+| `alerta.rendicion_pendiente_dias` | 15 | |
+| `alerta.saldo_por_recuperar_dias` | 10 | |
+| `alerta.devolucion_pendiente_dias` | 10 | |
+| `alerta.observacion_sin_subsanar_dias` | 5 | |
+| `alerta.revision_pendiente_dias` | 5 | |
+| `alerta.recordatorio_cada_dias` | 3 | |
+| `tarjeta.aviso_vencimiento_dias` | 30 | |
+| `carga.max_filas` | 5000 | Filas por archivo de carga masiva |
+| `documento.tamano_max_mb` | 10 | |
+| `seguridad.intentos_fallidos_max` | 5 | |
+| `seguridad.bloqueo_minutos` | 15 | |
+| `seguridad.sesion_inactividad_minutos` | 30 | |
+| `seguridad.clave_largo_minimo` | 12 | |
+| `seguridad.mfa_obligatorio_roles` | (ninguno) | Roles que deben usar segundo factor |
+| `soporte.horario_inicio` | 09:00 | |
+| `soporte.horario_fin` | 18:00 | |
+| `panel.refresco_segundos` | 30 | |
+| `beneficiario.modo` | código | Qué datos del beneficiario se guardan |
+
+## 12. Formatos
+
+| Dato | Formato |
+|---|---|
+| Montos | `$1.234.567`, sin decimales |
+| Fechas | `dd-mm-aaaa` |
+| Fecha y hora | `dd-mm-aaaa hh:mm`, hora de Chile continental |
+| RUT | `12.345.678-5`, validado con dígito verificador |
+| Folios | `ASG`, `TRA`, `REN`, `MOV`, `TKT` y `DOC`, seguidos del año y un correlativo de seis dígitos |

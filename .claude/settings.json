@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm verificar)",
+      "Bash(pnpm lint *)",
+      "Bash(pnpm tipos *)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm test:e2e *)",
+      "Bash(pnpm requisitos)",
+      "Bash(pnpm build)",
+      "Bash(pnpm db:generar)",
+      "Bash(pnpm db:migrar *)",
+      "Bash(pnpm db:sembrar)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ],
+    "ask": [
+      "Bash(pnpm add *)",
+      "Bash(pnpm remove *)",
+      "Bash(pnpm update *)",
+      "Bash(pnpm dlx *)",
+      "Bash(npx *)",
+      "Bash(pnpm prisma migrate reset *)",
+      "Bash(pnpm exec prisma migrate reset *)",
+      "Bash(git push *)",
+      "Bash(ssh *)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Edit(.env)",
+      "Edit(.env.*)",
+      "Edit(!.env.example)",
+      "Bash(git push --force *)",
+      "Bash(git reset --hard *)"
+    ]
+  }
+}

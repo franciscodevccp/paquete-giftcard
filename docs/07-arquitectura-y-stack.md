@@ -1,0 +1,372 @@
+# Arquitectura y stack
+
+## Resumen
+
+Una sola aplicación Next.js (interfaz y servidor), una base PostgreSQL, un proceso aparte para tareas en segundo plano y un almacén de objetos para los documentos. Sin microservicios. Un solo cliente (el Servicio), sin multi-tenancy.
+
+```
+Navegador (escritorio y teléfono)
+        │ HTTPS
+   Cloudflare (DNS, TLS, protección)
+        │
+   Proxy inverso (TLS de origen)
+        │
+   ┌────┴──────────────────────────────┐
+   │ Aplicación Next.js                │      ┌──────────────────────────┐
+   │  · páginas (Server Components)    │      │ Proceso de trabajos      │
+   │  · acciones de servidor           │      │  · alertas (cada hora)   │
+   │  · rutas API (descargas, salud)   │      │  · correo, OCR           │
+   └────┬───────────────┬──────────────┘      │  · vencimientos, demo    │
+        │               │                     └───────────┬──────────────┘
+   PostgreSQL 18 ◄──────┼─────────────────────────────────┘
+   (datos, colas,       │
+    búsqueda)           ├── Almacén de documentos (bucket privado)
+                        ├── Google Cloud Vision (OCR)
+                        ├── Resend (correo)
+                        ├── Microsoft Entra ID (inicio de sesión único)
+                        └── FirmaGob (firma electrónica)
+```
+
+Por qué esta forma:
+
+- **Requisito A.3 (SaaS) y J.7 (escalar sin cambiar la arquitectura):** los documentos viven fuera del servidor, así que crecer en almacenamiento no toca el servidor. La base y la aplicación se amplían subiendo el plan del servidor.
+- **Un equipo de dos personas:** menos piezas, menos puntos de falla y un solo despliegue.
+- **PostgreSQL hace tres trabajos** (datos, colas con pg-boss y búsqueda de texto), lo que evita operar Redis o un motor de búsqueda.
+
+## Versiones
+
+Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.**
+
+### Base
+
+| Componente | Versión | Notas |
+|---|---|---|
+| Node.js | 26 LTS | LTS desde el 28/10/2026. No trae Corepack: en Docker, pnpm se instala aparte |
+| pnpm | 12.23.0 | Único gestor de paquetes del proyecto |
+| TypeScript | 6.0.3 | Modo estricto. No usar la 7: `typescript-eslint` aún no la admite |
+| PostgreSQL | 18.7 | No usar la 19 |
+
+### Aplicación
+
+| Paquete | Versión | Para qué |
+|---|---|---|
+| `next` | 16.4.6 | Framework. Mínimo seguro 16.4.5. Mantener siempre el último parche |
+| `react`, `react-dom` | 19.3.1 | |
+| `prisma` (solo desarrollo), `@prisma/client`, `@prisma/adapter-pg` | 7.10.1 | Acceso a datos. Instalar con la versión escrita: la etiqueta `latest` de `prisma` apunta a una versión candidata de la 8 |
+| `pg` | 8.23.1 | Controlador de PostgreSQL |
+| `pg-boss` | 12.40.0 | Colas y tareas programadas sobre PostgreSQL |
+| `zod` | 4.6.7 | Validación de toda entrada |
+| `better-auth` | 1.7.29 | Autenticación. Mínimo seguro 1.7.16. Plugins: `admin`, `twoFactor` |
+| `@better-auth/sso` | 1.7.29 | Inicio de sesión único (O.1) |
+| `@node-rs/argon2` | 2.2.2 | Hash de contraseñas con Argon2id |
+| `next-safe-action` | 8.7.4 | Acciones de servidor con validación y middleware |
+| `rate-limiter-flexible` | 11.6.2 | Límite de peticiones |
+| `pino` | 10.4.0 | Registros del servidor |
+| `date-fns` | 4.4.0 | Fechas |
+
+### Interfaz
+
+| Paquete | Versión | Para qué |
+|---|---|---|
+| `tailwindcss` | 4.3.5 | Estilos |
+| `shadcn` (CLI, solo desarrollo) | 4.23.1 | Componentes copiados al repositorio |
+| `radix-ui` | 1.8.1 | Base accesible de los componentes |
+| `lucide-react` | 1.84.0 | Iconos |
+| `@tanstack/react-table` | 9.3.1 | Tablas |
+| `react-hook-form`, `@hookform/resolvers` | 7.92.0, 7.0.10 | Formularios |
+| `recharts` | 3.11.3 | Gráficos (O.11) |
+| `nuqs` | 2.10.3 | Filtros en la URL |
+| `sonner` | 2.0.8 | Mensajes de confirmación |
+
+### Archivos y servicios
+
+| Paquete | Versión | Para qué |
+|---|---|---|
+| `file-type` | 22.3.0 | Detectar el tipo real de un archivo |
+| `sharp` | 0.35.6 | Recomprimir imágenes y quitar metadatos |
+| `read-excel-file`, `write-excel-file` | 9.3.20, 4.1.1 | Leer y escribir Excel |
+| `papaparse` | 5.7.1 | Leer y escribir CSV |
+| `pdfmake` | 0.3.15 | Generar PDF en el servidor |
+| `qrcode` | 1.5.4 | Códigos QR |
+| `fflate` | 0.8.3 | Archivos ZIP (expediente, exportación total) |
+| `@google-cloud/storage` | 9.0.0 | Almacén de documentos |
+| `@google-cloud/vision` | 6.2.0 | OCR |
+| `tesseract.js` | 7.0.0 | OCR local alternativo |
+| `resend` | 6.41.0 | Correo, con plantillas HTML propias |
+
+### Desarrollo
+
+| Paquete | Versión |
+|---|---|
+| `eslint` | 9.39.5 (no usar la 10: choca con los plugins de `eslint-config-next`) |
+| `eslint-config-next` | 16.4.6 |
+| `typescript-eslint` | 8.74.0 |
+| `prettier` | 3.10.1 |
+| `vitest` | 5.1.2 |
+| `@playwright/test` | 1.65.1 |
+| `tsx` | 4.23.15 |
+| `dotenv` | 18.0.10 |
+| `@types/node`, `@types/react` | 26.6.11, 19.3.3 |
+
+### Descartados
+
+| Paquete | Motivo |
+|---|---|
+| `xlsx` (npm) | Dos vulnerabilidades altas sin corrección publicada en npm |
+| `exceljs` | Sin mantención reciente y con una vulnerabilidad moderada |
+| NextAuth / Auth.js 5 | Sigue en beta |
+| `pdf-lib`, Puppeteer | Sin mantención, o demasiado pesado para generar comprobantes |
+| `@react-email/components` | Obsoleto |
+| TypeScript 7, Prisma 8, ESLint 10, PostgreSQL 19 | Demasiado nuevos o incompatibles con el resto |
+
+**Agregar una dependencia** exige consultarlo antes, verificar su versión y fecha en el registro de npm, pasar `pnpm audit` y anotarla en esta tabla.
+
+## Trampas conocidas de estas versiones
+
+| Tema | Qué hay que saber |
+|---|---|
+| Next.js 16 | El interceptor de peticiones es `src/proxy.ts`. El archivo `middleware.ts` ya no se usa |
+| Next.js 16 | Turbopack es el compilador por defecto |
+| Next.js 16 | No usar `use cache`, Cache Components ni el optimizador de imágenes remotas |
+| Next.js 16 | Las acciones de servidor tienen un límite de tamaño de cuerpo. Para subir archivos de 10 MB hay que configurarlo o usar una ruta API. Revisar la documentación vigente |
+| Prisma 7 | Necesita `prisma.config.ts`. El generador es `prisma-client` y exige `output` |
+| Prisma 7 | El cliente se crea con un adaptador (`@prisma/adapter-pg`) |
+| Prisma 7 | No carga `.env` solo: hay que cargarlo de forma explícita |
+| Prisma 7 | La CLI arrastra una dependencia con una vulnerabilidad conocida (`effect`). Se mantiene solo en desarrollo: la imagen de producción no la incluye. Alternativa: forzar `effect` 3.22.5 con `overrides` |
+| Better Auth | Sin registro público. Las tablas las genera su herramienta y no se renombran |
+| Better Auth SSO | Por defecto cualquier usuario autenticado puede registrar proveedores. Hay que limitarlo |
+| `sharp` | La versión precompilada no decodifica HEIC |
+| Node.js 26 | Instalar pnpm de forma explícita en el Dockerfile |
+
+**Antes de usar una API de Next.js 16, Prisma 7, Better Auth, pg-boss o FirmaGob, leer su documentación oficial vigente. No programar de memoria:** estas versiones cambiaron respecto de las anteriores.
+
+## Estructura de carpetas
+
+```
+.
+├── CLAUDE.md                  Instrucciones para Claude Code
+├── PROGRESO.md                Estado del proyecto
+├── docs/                      Especificación (estos archivos)
+│   ├── operacion/             Procedimientos: despliegue, respaldo, recuperación, mantención
+│   └── referencias/           Material externo guardado (manual de FirmaGob)
+├── .claude/                   Reglas, habilidades y permisos de Claude Code
+├── prisma/
+│   ├── schema.prisma
+│   ├── migrations/
+│   └── semilla/               Datos ficticios de la demo
+├── prisma.config.ts
+├── src/
+│   ├── app/
+│   │   ├── (publico)/         ingresar, recuperar-acceso, restablecer-clave, verificar
+│   │   ├── (plataforma)/      inicio, tarjetas, asignaciones, rendiciones, revision, saldos,
+│   │   │                      alertas, documentos, reportes, auditoria, soporte,
+│   │   │                      administracion, mi-cuenta, ayuda
+│   │   └── api/               auth, salud, documentos (descarga), indicadores, exportaciones
+│   ├── components/
+│   │   ├── ui/                Componentes de shadcn
+│   │   ├── comunes/           Tabla paginada, formulario, diálogo con motivo, estado vacío
+│   │   └── <modulo>/          Componentes propios de cada módulo
+│   ├── server/
+│   │   ├── db.ts              Cliente de Prisma (único punto de creación)
+│   │   ├── auth.ts            Configuración de Better Auth
+│   │   ├── sesion.ts          Contexto del usuario: identidad, permisos y alcance
+│   │   ├── permisos/          Catálogo y funciones de verificación
+│   │   ├── acciones/          Acciones de servidor por módulo, y `cliente.ts`
+│   │   ├── servicios/         Lógica de negocio por módulo
+│   │   ├── consultas/         Lecturas para las páginas, siempre con alcance
+│   │   ├── auditoria/         Registro de eventos
+│   │   ├── almacenamiento/    Interfaz y adaptadores: `gcs.ts`, `local.ts`
+│   │   ├── ocr/               Interfaz y adaptadores: `vision.ts`, `tesseract.ts`, extracción de datos
+│   │   ├── correo/            Interfaz y adaptadores: `resend.ts`, `consola.ts`, plantillas
+│   │   ├── firma/             Interfaz y adaptadores: `firmagob.ts`, `simulada.ts` (solo pruebas)
+│   │   ├── pdf/               Plantillas de comprobantes y actas
+│   │   ├── reportes/          Definición de cada reporte
+│   │   ├── alertas/           Reglas y motor
+│   │   ├── trabajos/          Colas y tareas programadas
+│   │   └── dias-habiles.ts    Cálculo de plazos hábiles
+│   ├── lib/                   Formato, validaciones compartidas, RUT, constantes
+│   ├── generated/prisma/      Cliente generado. No se edita
+│   ├── proxy.ts
+│   └── worker.ts              Punto de entrada del proceso de trabajos
+├── tests/
+│   ├── unitarias/
+│   ├── integracion/
+│   ├── e2e/
+│   └── datos/                 Boletas ficticias, archivos de carga de ejemplo
+├── scripts/                   Volumen, exportación total, respaldo, restauración, reinicio de demo
+└── docker/                    Dockerfile, compose y proxy
+```
+
+## Capas y reglas de dependencia
+
+```
+Página o componente  →  Acción de servidor  →  Servicio  →  Prisma
+        │                                         ↑
+        └────────────→  Consulta  ───────────────→┘ (solo lectura)
+```
+
+| Capa | Responsabilidad | No puede |
+|---|---|---|
+| Página (Server Component) | Pedir datos a una consulta y componer la pantalla | Importar Prisma ni escribir datos |
+| Componente de cliente | Interacción | Llamar servicios; solo llama acciones |
+| Acción (`src/server/acciones/`) | Recibir la entrada y devolver el resultado | Tener lógica de negocio |
+| Servicio (`src/server/servicios/`) | Reglas de negocio, transacciones y bitácora | Conocer React, cookies o peticiones |
+| Consulta (`src/server/consultas/`) | Lecturas con alcance aplicado | Escribir datos |
+| Adaptador | Hablar con un servicio externo detrás de una interfaz | Filtrar detalles del proveedor hacia arriba |
+
+### El cliente de acciones
+
+Todas las acciones se crean con `src/server/acciones/cliente.ts`, que aplica siempre, en este orden:
+
+1. **Sesión:** si no hay sesión válida, rechaza.
+2. **Permiso:** la acción declara la clave de permiso que exige.
+3. **Validación:** la entrada pasa por un esquema Zod.
+4. **Servicio:** recibe la entrada validada y el contexto del usuario. Dentro comprueba el alcance sobre el registro concreto.
+5. **Bitácora:** registra el resultado: correcto, denegado o error.
+6. **Respuesta:** datos, o un error tipificado con mensaje para el usuario. Nunca una traza técnica.
+
+No se escribe ninguna acción «a mano» fuera de este cliente.
+
+### Transacciones
+
+Toda operación que toca más de una tabla va en una transacción de Prisma. La escritura en la bitácora va **dentro** de la misma transacción: si la operación falla, no queda evento de éxito; si el evento no se puede escribir, la operación no se confirma.
+
+### Adaptadores
+
+Cada servicio externo tiene una interfaz y dos implementaciones: la real y una local para desarrollo y pruebas. La variable de entorno elige cuál se usa. Las pruebas nunca llaman a un servicio externo.
+
+| Interfaz | Real | Local |
+|---|---|---|
+| Almacenamiento | Google Cloud Storage | Carpeta en disco |
+| OCR | Google Cloud Vision | Tesseract, o ninguno |
+| Correo | Resend | Consola y tabla `CorreoEnviado` |
+| Firma | FirmaGob | Simulada (solo en pruebas; **nunca** en la DEMO) |
+
+## Tareas en segundo plano
+
+Las ejecuta `src/worker.ts` con pg-boss, en un contenedor aparte que usa la misma imagen.
+
+| Tarea | Cuándo | Qué hace |
+|---|---|---|
+| `alertas.evaluar` | Cada hora | Genera, recuerda y resuelve alertas |
+| `tarjetas.vencer` | Diaria, 00:10 | Pasa a Vencida las tarjetas con fecha cumplida |
+| `correo.enviar` | Cola | Envía un correo y actualiza su estado |
+| `correo.resumen_diario` | Diaria, 08:00 | Envía el resumen de alertas a quien lo eligió |
+| `ocr.procesar` | Cola | Lee un documento y guarda el texto y los datos |
+| `totales.verificar` | Diaria, 01:00 | Compara los totales guardados con el cálculo desde cero |
+| `auditoria.verificar_cadena` | Diaria, 01:30 | Verifica la cadena de huellas de la bitácora |
+| `respaldo.diario` | Diaria, 02:00 | Respaldo de la base hacia el bucket |
+| `disponibilidad.informe` | Día 1 de cada mes | Genera el informe mensual |
+| `demo.reiniciar` | Diaria, 03:00, solo en DEMO | Restaura los datos ficticios |
+
+Las horas son de Chile continental. Toda tarea debe poder ejecutarse dos veces sin duplicar efectos.
+
+## Variables de entorno
+
+Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inicia. El archivo `.env.example` las documenta todas con valores de ejemplo falsos. Los archivos `.env` reales no se suben al repositorio.
+
+| Variable | Para qué |
+|---|---|
+| `ENTORNO` | `desarrollo`, `demo` o `produccion` |
+| `APP_URL` | URL pública |
+| `NEXT_PUBLIC_NOMBRE_PLATAFORMA` | Nombre visible de la plataforma |
+| `DATABASE_URL` | Conexión de la aplicación (usuario con permisos limitados) |
+| `DATABASE_URL_MIGRACIONES` | Conexión para migraciones (usuario dueño del esquema) |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Autenticación |
+| `SSO_ORIGENES_CONFIABLES` | Orígenes de proveedores de identidad permitidos |
+| `ALMACEN_PROVEEDOR`, `ALMACEN_RUTA_LOCAL`, `GCS_BUCKET`, `GOOGLE_APPLICATION_CREDENTIALS` | Documentos |
+| `OCR_PROVEEDOR` | `vision`, `tesseract` o `ninguno` |
+| `CORREO_PROVEEDOR`, `RESEND_API_KEY`, `CORREO_REMITENTE`, `CORREO_SOPORTE` | Correo |
+| `DEMO_DOMINIOS_CORREO_PERMITIDOS`, `DEMO_TOPE_CORREOS_DIA` | Límites de correo en la DEMO |
+| `FIRMA_PROVEEDOR`, `FIRMAGOB_URL`, `FIRMAGOB_API_TOKEN_KEY`, `FIRMAGOB_SECRETO`, `FIRMAGOB_ENTIDAD`, `FIRMAGOB_PROPOSITO`, `FIRMAGOB_RUN` | Firma electrónica |
+| `MONITOR_TOKEN` | Autoriza la consulta de salud detallada |
+
+## Base de datos
+
+| Tema | Regla |
+|---|---|
+| Usuarios | Dos: uno para la aplicación, con lectura y escritura de datos, y otro para migraciones, dueño del esquema |
+| Bitácora | El usuario de la aplicación solo puede insertar y leer en `evento_auditoria` y `registro_acceso`. Un disparador rechaza cualquier `UPDATE` o `DELETE` |
+| Migraciones | Siempre con `prisma migrate`. Nunca se edita una migración ya aplicada. Las migraciones destructivas se consultan antes |
+| SQL manual | Solo dentro de migraciones (extensiones, índices parciales, disparadores, columna `tsvector`, restricciones `CHECK`) y en la búsqueda de documentos, siempre con parámetros |
+| Conexiones | Un grupo de conexiones por proceso, dimensionado para un servidor de 2 vCPU |
+| Zona horaria | La base guarda UTC. La conversión a hora de Chile ocurre al mostrar |
+
+## Despliegue
+
+Un solo archivo de Docker Compose describe todo. Sirve igual para la DEMO y para producción; cambian las variables.
+
+| Servicio | Imagen | Notas |
+|---|---|---|
+| `app` | Imagen propia de varias etapas, con salida `standalone` de Next.js | Usuario sin privilegios, sistema de archivos de solo lectura |
+| `worker` | La misma imagen, con otro comando | Proceso de trabajos |
+| `db` | `postgres:18.7` | Volumen persistente. No expone puerto al exterior |
+| `proxy` | Proxy inverso con TLS | Único servicio con puertos públicos |
+
+| Ambiente | Servidor | Datos | Estado |
+|---|---|---|---|
+| Desarrollo | Equipo local | Semilla | Desde la fase 0 |
+| DEMO | VPS actual de Hostinger, detrás de Cloudflare | Ficticios; reinicio diario | Desde la fase 0. Debe estar operativa del 21/12 hasta la adjudicación |
+| Producción | Servidor en Chile (2 vCPU, 8 GB, datacenter en Quilicura) | Reales | Solo si se adjudica |
+
+Reglas de despliegue:
+
+1. **La DEMO se despliega desde la fase 0** y se actualiza al cerrar cada fase. Así los problemas de despliegue aparecen el día 1 y no el día 20.
+2. El despliegue es un solo comando documentado en `docs/operacion/despliegue.md`: respalda, aplica migraciones, levanta la versión nueva y comprueba `/api/salud`.
+3. Si la comprobación falla, vuelve a la versión anterior.
+4. Cloudflare en modo de cifrado completo y estricto. El servidor solo acepta tráfico web.
+5. Si el VPS ya usa otro mecanismo de despliegue (el de la demo anterior), se mantiene ese mecanismo y se adapta este documento.
+
+`/api/salud` responde el estado de la aplicación y de la base de datos. Un monitor externo, alojado fuera del servidor, la consulta cada minuto. De ahí sale el informe mensual de disponibilidad (K.14, K.15).
+
+## Respaldo y recuperación
+
+| Qué | Cómo | Retención |
+|---|---|---|
+| Base de datos | Respaldo completo diario, cifrado, hacia el bucket | 35 diarios y 24 mensuales |
+| Documentos | Bucket con versionado de objetos | Todo el contrato |
+| Configuración | Repositorio de código y gestor de secretos | |
+
+- El procedimiento de restauración está escrito en `docs/operacion/recuperacion.md` y se ensaya al menos una vez antes del 21/12 (K.21).
+- Antes de cada despliegue se toma un respaldo (K.18).
+- `scripts/exportar-todo.ts` genera la entrega de término de contrato: base en SQL y CSV, documentos con índice, reportes históricos y bitácoras (K.23 a K.27).
+
+## Pruebas
+
+| Tipo | Herramienta | Qué cubre |
+|---|---|---|
+| Unitarias | Vitest | Cálculo de saldos, máquina de estados, días hábiles, extracción del OCR, validaciones |
+| Integración | Vitest con PostgreSQL real | Servicios y acciones: permisos, alcance, transacciones y bitácora |
+| Extremo a extremo | Playwright | Los 13 flujos del video, en escritorio y en dos teléfonos simulados |
+| Volumen | Script propio | 650 usuarios, 32.500 tarjetas y 39.000 rendiciones (J.1 a J.5) |
+
+- **El nombre de cada prueba empieza con el ID del requisito que cubre:** `E.8 rechaza un gasto que supera el saldo disponible`.
+- `pnpm requisitos` lista los ID que todavía no tienen prueba.
+- `pnpm verificar` ejecuta lint, tipos y pruebas unitarias y de integración. Debe pasar antes de cerrar cualquier tarea.
+
+## Metas de rendimiento
+
+Medidas con los datos de volumen, en el servidor de la DEMO.
+
+| Operación | Meta |
+|---|---|
+| Abrir un listado paginado | Menos de 1,5 segundos |
+| Guardar un gasto | Menos de 1 segundo |
+| Indicadores del panel | Menos de 1 segundo |
+| Búsqueda de documentos | Menos de 2 segundos |
+| Reporte en pantalla | Menos de 5 segundos |
+| Exportar 30.000 filas a Excel | Menos de 30 segundos |
+
+## Cuentas y servicios externos
+
+Las crea una persona, no Claude Code. Lista y fechas en `docs/10-plan-de-trabajo.md`, tarea T0.7.
+
+| Servicio | Para qué | Costo en la demo |
+|---|---|---|
+| Cloudflare | DNS y protección | Gratis |
+| Google Cloud: bucket en Santiago | Documentos y respaldos | Centavos |
+| Google Cloud Vision | OCR | Gratis hasta 1.000 lecturas al mes |
+| Resend | Correo, con el dominio verificado | Plan gratuito |
+| Microsoft Entra ID | Directorio de prueba para el inicio de sesión único | Gratis |
+| FirmaGob | Ambiente de pruebas | Gratis |
+| Monitor externo | Disponibilidad | Servidor que ya se tiene |

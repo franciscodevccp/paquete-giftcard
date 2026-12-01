@@ -1,0 +1,258 @@
+# Módulos y pantallas
+
+Cada pantalla indica su ruta, lo que muestra, las acciones que ofrece y los requisitos que cubre. La comisión evalúa mirando pantallas: lo que no se ve, no existe.
+
+## Reglas comunes a toda la interfaz
+
+1. **Los nombres visibles usan las palabras de las bases.** Si el requisito dice «Reporte de saldos no utilizados», el menú y el título dicen eso mismo.
+2. **Toda pantalla funciona desde 360 píxeles de ancho** (O.7).
+3. **Todo listado** tiene búsqueda, filtros, orden, paginación en el servidor, contador de resultados y estado vacío con una explicación. Los filtros quedan en la URL, para poder compartir el enlace.
+4. **Toda acción que cambia datos** confirma el resultado con un mensaje. Las acciones que no se pueden deshacer piden confirmación y, cuando corresponde, un motivo.
+5. **Los estados se muestran con etiqueta de texto y color.** Nunca solo con color.
+6. **Los botones que el usuario no puede usar no se muestran.** El servidor comprueba el permiso igual.
+7. **Los errores se dicen en español claro**, indican qué hacer y nunca muestran detalles técnicos.
+8. **Cada ficha tiene una pestaña «Historial»** con los eventos de ese registro.
+9. **Accesibilidad básica:** etiquetas en todos los campos, navegación por teclado, foco visible y contraste suficiente.
+10. **Franjas fijas:** aviso de mantención vigente y, en la DEMO, la leyenda «Ambiente de demostración con datos ficticios».
+
+## Menú principal
+
+El menú se arma según los permisos del usuario. Orden y nombres:
+
+| Entrada | Ruta | Permiso mínimo |
+|---|---|---|
+| Inicio | `/inicio` | `panel.ver` |
+| Tarjetas | `/tarjetas` | `tarjetas.ver` |
+| Asignación y entrega | `/asignaciones` | `asignaciones.ver` |
+| Rendición de gastos | `/rendiciones` | `rendiciones.ver` |
+| Revisión y aprobación | `/revision` | `revision.ver` |
+| Saldos y reintegros | `/saldos` | `saldos.ver` |
+| Alertas | `/alertas` | `alertas.ver` |
+| Documentos | `/documentos` | `documentos.ver` |
+| Reportes | `/reportes` | `reportes.ver` |
+| Auditoría | `/auditoria/bitacora` | `auditoria.ver_bitacora` |
+| Soporte | `/soporte` | `soporte.crear_ticket` |
+| Administración | `/administracion` | Cualquier permiso `admin.*` |
+| Ayuda | `/ayuda` | Todos |
+
+La barra superior muestra el nombre de la plataforma, la unidad del usuario, la campana de notificaciones con su contador y el menú de la cuenta (Mi cuenta, Cerrar sesión).
+
+---
+
+## 1. Acceso
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/ingresar` | Inicio de sesión | Correo y contraseña. Enlace «¿Olvidó su contraseña?». Botón «Ingresar con Microsoft» si hay un proveedor configurado. Mensaje genérico ante credenciales incorrectas | B.5, B.6, O.1 |
+| `/verificar` | Segundo factor | Código de seis dígitos o código de respaldo | O.2 |
+| `/recuperar-acceso` | Recuperar acceso | Pide el correo y responde siempre lo mismo, exista o no la cuenta | B.7 |
+| `/restablecer-clave` | Nueva contraseña | Llega desde el enlace del correo. El enlace sirve una vez y vence | B.7 |
+| `/cambiar-clave` | Cambio obligatorio | Aparece cuando el usuario debe cambiar su contraseña | B.7 |
+| `/mi-cuenta` | Mi cuenta | Datos personales, cambio de contraseña y sesiones abiertas con opción de cerrarlas | B.7, B.3 |
+| `/mi-cuenta/seguridad` | Seguridad | Activar o desactivar el segundo factor y regenerar códigos de respaldo | O.2 |
+| `/mi-cuenta/notificaciones` | Notificaciones | Qué alertas recibe y por qué canal | O.14 |
+
+## 2. Inicio
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/inicio` | Panel | Indicadores, gráficos y listas según el rol. «Personalizar panel». Indicador «Actualizado hace N segundos» | O.9, O.10, O.11 |
+| `/inicio/graficos` | Gráficos | Gráficos de uso y de ejecución, con filtros y «Ver datos» | O.11 |
+
+Hasta la fase 12, `/inicio` muestra un panel fijo simple: mis pendientes, alertas activas y accesos directos.
+
+## 3. Tarjetas
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/tarjetas` | Listado | Columnas: identificador, proveedor, monto, estado, unidad que custodia, responsable, saldo disponible, vencimiento. Filtros: estado, proveedor, origen, unidad, región, fechas, lote. Acciones: «Registrar tarjeta», «Carga masiva», exportar | C.8, J.10 |
+| `/tarjetas/nueva` | Registro individual | Formulario con todos los datos. Permite crear en el momento un proveedor o un origen de adquisición | C.1, C.3 a C.7 |
+| `/tarjetas/carga-masiva` | Carga masiva | Tres pasos: subir archivo, revisar la vista previa con errores, confirmar. Descarga de plantilla. Lista de lotes anteriores con opción de anular | C.2, L.5 |
+| `/tarjetas/[id]` | Ficha de tarjeta | Encabezado con identificador, estado, monto, saldos y custodia actual. Acciones según estado: asignar, bloquear, desbloquear, anular, reemitir, cerrar | A.2, C.8 |
+
+Pestañas de la ficha:
+
+| Pestaña | Contenido | Requisitos |
+|---|---|---|
+| Resumen | Datos de adquisición, imputación, saldos y asignación vigente | C.3 a C.6 |
+| Trazabilidad | Línea de tiempo completa, de la adquisición al cierre | A.2 |
+| Historial de movimientos | Tabla cronológica de movimientos con usuario, fecha y motivo | C.9 |
+| Cadena de custodia | Cada traspaso: de quién a quién, cuándo y con qué comprobante | D.6 |
+| Gastos | Todos los gastos de la tarjeta con su estado y su rendición | E.7 |
+| Saldos | Reintegros, devoluciones y reemisión, con el desglose del cálculo | F.1 a F.5 |
+| Documentos | Expediente de la tarjeta | I.7, O.15 |
+| Historial | Eventos de la bitácora de esta tarjeta | B.4 |
+
+## 4. Asignación y entrega
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/asignaciones` | Listado | Asignaciones con folio, centro de responsabilidad, responsable, cantidad de tarjetas, monto, estado y fecha de entrega. Filtros por estado, unidad y fechas | D.1 |
+| `/asignaciones/nueva` | Nueva asignación | Paso 1: elegir tarjetas disponibles (búsqueda y selección múltiple). Paso 2: centro de responsabilidad, responsable, beneficiario por tarjeta (opcional), finalidad y detalle. Paso 3: confirmar | D.1, D.2, D.4 |
+| `/asignaciones/[id]` | Detalle | Datos, tarjetas incluidas y estado. Acciones: «Registrar entrega», «Confirmar recepción», «Comprobante de asignación», «Acta de entrega», «Anular asignación» | D.3, D.5 |
+| `/asignaciones/traspasos` | Traspasos de custodia | Listado de traspasos entre unidades | D.6 |
+| `/asignaciones/traspasos/nuevo` | Nuevo traspaso | Tarjetas, unidad de destino, quién entrega y quién recibe | D.6 |
+
+El responsable ve en `/asignaciones` las tarjetas que le asignaron y puede confirmar su recepción.
+
+## 5. Rendición de gastos
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/rendiciones` | Listado | Folio, tarjeta, responsable, unidad, estado, total declarado, fecha de envío y nivel actual. Filtros por estado, incluidos «Aceptada», «Observada» y «Rechazada» | E.9 |
+| `/rendiciones/nueva` | Nueva rendición | Elige una tarjeta entregada a su cargo. Crea el borrador | E.1 |
+| `/rendiciones/[id]` | Detalle de la rendición | Resumen fijo: monto de la tarjeta, total de gastos, saldo disponible. Lista de gastos. Acciones en borrador: «Agregar gasto», «Enviar a revisión», «Anular» | E.1 a E.9 |
+
+Formulario de gasto (panel lateral o pantalla completa en el teléfono):
+
+| Elemento | Detalle | Requisitos |
+|---|---|---|
+| Fecha de utilización | Selector de fecha | E.3 |
+| Descripción | Texto obligatorio | E.2 |
+| Categoría | Catálogo | |
+| Monto | Con validación de saldo en línea | E.1, E.8 |
+| Tipo y número de documento | Boleta, factura, comprobante u otro | E.5 |
+| Documentos de respaldo | «Adjuntar archivo», «Tomar foto» y «Continuar en el teléfono». Varios archivos | E.4, E.6, O.5 |
+| Datos leídos | Propuesta del OCR, con «Usar» y «Descartar» | O.8 |
+| Advertencias | Posible duplicado o diferencia de monto | O.15 |
+
+Pestañas del detalle:
+
+| Pestaña | Contenido | Requisitos |
+|---|---|---|
+| Gastos | Lista con estado por gasto, observaciones y respuestas | E.1, G.3 |
+| Documentos | Expediente de la rendición | I.7, E.6 |
+| Historial de revisión | Línea de tiempo de envíos, observaciones, devoluciones y aprobaciones | G.8 |
+| Evidencia de aprobación | Quién aprobó cada nivel, cuándo, con qué huella; acta en PDF y estado de firma | G.7, O.3 |
+| Historial | Eventos de la bitácora | B.4 |
+
+En una rendición observada, el responsable ve cada observación junto al gasto, puede corregir, responder y pulsar «Reenviar a revisión».
+
+## 6. Revisión y aprobación
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/revision` | Bandeja de revisión | Rendiciones que esperan al usuario según su rol, nivel y alcance. Columnas: folio, unidad, responsable, monto, nivel, días en espera | G.2 |
+| `/revision/[id]` | Revisar rendición | A la izquierda, la lista de gastos; a la derecha, el respaldo del gasto elegido en vista previa. Por gasto: «Aceptar», «Observar» y «Rechazar». Para la rendición: «Aprobar», «Devolver para corrección» y «Rechazar rendición» | G.2 a G.6 |
+
+La pantalla de revisión muestra además las advertencias (diferencia de monto, posible duplicado), las decisiones de niveles anteriores y el historial. Tras aprobar el último nivel aparece «Firmar con FirmaGob» si el nivel lo exige o el usuario tiene el permiso (O.3).
+
+## 7. Saldos y reintegros
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/saldos` | Saldos | Totales del alcance del usuario y cuatro pestañas | F.1, F.2 |
+| `/saldos/movimientos/nuevo` | Registrar movimiento | Tipo (reintegro o devolución de fondos), tarjeta, monto, fecha, motivo, medio, comprobante y respaldo | F.3, F.4 |
+| `/saldos/movimientos/[id]` | Detalle del movimiento | Datos, comprobante y opción de anular con motivo | F.3, F.4 |
+
+Pestañas de `/saldos`:
+
+| Pestaña | Contenido | Requisitos |
+|---|---|---|
+| Saldos no utilizados | Tarjetas con saldo no utilizado, calculado por el sistema | F.1 |
+| Pendientes de rendición | Tarjetas con monto por rendir y días desde la entrega | F.2 |
+| Saldos por recuperar | Saldo por reintegrar y saldo pendiente de devolución por tarjeta. Acciones «Registrar reintegro» y «Registrar devolución de fondos» | F.3, F.4, F.7 |
+| Movimientos | Reintegros, devoluciones y reemisiones registrados | F.3 a F.5 |
+
+La reemisión se registra desde la ficha de la tarjeta, con la acción «Registrar reemisión» (F.5).
+
+## 8. Alertas y notificaciones
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/alertas` | Centro de alertas | Alertas activas agrupadas por tipo, con contador. Filtros por tipo, unidad y antigüedad. Cada alerta enlaza a su registro. Pestaña «Resueltas» | F.6, F.7, I.1 a I.4 |
+| `/notificaciones` | Mis notificaciones | Lista personal, con leídas y no leídas | I.1 |
+| Campana | Barra superior | Contador y últimas notificaciones | I.1 |
+| `/administracion/alertas` | Reglas de alerta | Activar o desactivar cada tipo, umbrales en días, recordatorios, canales y roles destinatarios | L.4, J.12 |
+
+## 9. Documentos
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/documentos` | Repositorio | Todos los documentos del alcance del usuario. Filtros por período, tipo, unidad, tarjeta y rendición | I.5, I.6 |
+| `/documentos/busqueda` | Búsqueda avanzada | Texto libre, filtros combinables, resultados con fragmento resaltado y búsquedas guardadas | O.16 |
+| `/documentos/[id]` | Ficha de documento | Vista previa, metadatos, registro al que pertenece, versiones, huella, «Verificar integridad», consultas y descargas | I.7, I.8, O.15 |
+| `/documentos/expediente/[tipo]/[id]` | Expediente | Todos los documentos de una rendición o de una tarjeta, con «Descargar expediente» | O.15 |
+| `/documentos/verificar` | Verificar documento | Ingresa un código de verificación y confirma si el documento es auténtico | O.4 |
+
+## 10. Reportes
+
+| Ruta | Pantalla | Requisitos |
+|---|---|---|
+| `/reportes` | Índice de reportes, con una tarjeta por reporte y los reportes personalizados | H.1 a H.11 |
+| `/reportes/tarjetas-adquiridas` | Reporte de tarjetas adquiridas | H.1 |
+| `/reportes/tarjetas-disponibles` | Reporte de tarjetas disponibles | H.2 |
+| `/reportes/tarjetas-asignadas` | Reporte de tarjetas asignadas | H.3 |
+| `/reportes/tarjetas-rendidas` | Reporte de tarjetas rendidas | H.4 |
+| `/reportes/tarjetas-pendientes-de-rendicion` | Reporte de tarjetas pendientes de rendición | H.5 |
+| `/reportes/saldos-no-utilizados` | Reporte de saldos no utilizados | H.6 |
+| `/reportes/observaciones` | Reporte de observaciones | H.7 |
+| `/reportes/por-periodo` | Reporte por período | H.8 |
+| `/reportes/por-region` | Reporte por región | H.9 |
+| `/reportes/por-residencia-o-programa` | Reporte por residencia familiar o programa de familias de acogida | H.10 |
+| `/reportes/presupuestario-contable` | Reporte presupuestario contable | H.11 |
+| `/reportes/personalizados` | Mis reportes personalizados y los compartidos | O.13 |
+| `/reportes/personalizados/nuevo` | Constructor de reportes | O.13 |
+
+Todas las pantallas de reporte tienen la misma estructura:
+
+1. Título con el nombre exacto de las bases.
+2. Panel de parámetros: período, región y unidad siempre; el resto según el reporte (O.12).
+3. Tabla de resultados con totales.
+4. Botones «Exportar a Excel» y «Exportar a PDF» (H.12, H.13).
+5. «Guardar parámetros».
+
+## 11. Auditoría
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/auditoria/bitacora` | Bitácora de auditoría | Fecha, usuario, módulo, acción, registro y resultado. Filtros por usuario, módulo, acción, registro, fechas y resultado. Al abrir un evento se ven los valores anterior y nuevo. Exportación | B.4 |
+| `/auditoria/accesos` | Registro de accesos | Ingresos, intentos fallidos, cierres, bloqueos y recuperaciones, con IP. Filtros por usuario, evento y fechas. Exportación | B.3 |
+
+Ninguna de las dos pantallas tiene botones para editar o borrar.
+
+## 12. Soporte
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/soporte` | Mis tickets | Tickets con folio, título, nivel, estado, responsable y vencimientos. Casilla de correo de soporte y horario de atención visibles | K.2, K.3, K.5, K.8 |
+| `/soporte/nuevo` | Registrar incidencia | Título, descripción, nivel propuesto con la definición de cada nivel a la vista, categoría y adjuntos | K.4, K.9 |
+| `/soporte/[id]` | Detalle del ticket | Estado, nivel, responsable, vencimiento de respuesta y de solución con indicador de cumplimiento, historial de atención y cierre, y comentarios | K.5 a K.7, K.10 a K.13 |
+| `/soporte/gestion` | Gestión de tickets | Para soporte: todos los tickets, con asignar, responder, reclasificar, resolver y cerrar | K.3 a K.7 |
+| `/soporte/disponibilidad` | Disponibilidad del servicio | Porcentaje del mes en curso, informes mensuales para descargar y mantenciones programadas | K.14, K.15 |
+| `/administracion/avisos` | Avisos de mantención | Publicar un aviso con inicio, fin y mensaje. Valida las 48 horas de anticipación | K.16 |
+
+## 13. Administración
+
+| Ruta | Pantalla | Contenido y acciones | Requisitos |
+|---|---|---|---|
+| `/administracion/usuarios` | Usuarios | Listado con estado, roles y último acceso. Crear, editar, bloquear, desbloquear, desactivar, restablecer contraseña, cerrar sesiones, restablecer segundo factor y carga masiva | B.1, B.8, J.9 |
+| `/administracion/roles` | Perfiles y roles | Lista de roles. Al abrir uno, matriz de permisos por módulo con casillas | B.1, B.2, L.2 |
+| `/administracion/unidades` | Unidades organizacionales | Árbol de unidades. Crear, editar, desactivar y carga masiva | J.9, L.5 |
+| `/administracion/centros-responsabilidad` | Centros de responsabilidad | Catálogo ligado a unidades | D.1 |
+| `/administracion/catalogos` | Catálogos | Proveedores, orígenes de adquisición, imputaciones, cuentas contables, finalidades, categorías, motivos y tipos documentales | L.4, C.4, C.6 |
+| `/administracion/estados` | Estados | Etiqueta, color y descripción de cada estado; subestados; transiciones habilitadas y si exigen motivo | L.4, C.8 |
+| `/administracion/parametros` | Parámetros y reglas de negocio | Plazos, límites y reglas, agrupados por módulo, con el valor actual y quién lo cambió | L.1, L.4, J.12 |
+| `/administracion/flujos` | Flujos de aprobación | Lista de flujos. Al abrir uno, sus condiciones y niveles (rol, alcance, firma) | G.1, L.3, J.12 |
+| `/administracion/alertas` | Reglas de alerta | Ver el módulo 8 | L.4 |
+| `/administracion/avisos` | Avisos de mantención | Ver el módulo 12 | K.16 |
+| `/administracion/autenticacion` | Autenticación | Proveedor de inicio de sesión único, política de contraseñas y segundo factor obligatorio por rol | O.1, O.2 |
+| `/administracion/firma` | Firma electrónica | Ambiente y modo de FirmaGob, y prueba de conexión | O.3 |
+| `/administracion/correos` | Correos enviados | Bandeja de salida con estado, y «Enviar alerta de prueba» | O.14 |
+| `/administracion/panel` | Panel por defecto | Panel inicial de cada rol | O.9 |
+
+## 14. Ayuda
+
+| Ruta | Pantalla | Contenido | Requisitos |
+|---|---|---|---|
+| `/ayuda` | Ayuda | Manual de usuario y manual de administrador para descargar, preguntas frecuentes y, en la DEMO, boletas de ejemplo para probar el OCR | L.8, L.9 |
+
+## Pantallas de estado
+
+| Situación | Qué se muestra |
+|---|---|
+| Sin permiso | «No tiene permiso para esta acción», con enlace a Inicio |
+| Registro inexistente o fuera de alcance | «No encontramos lo que busca» |
+| Error inesperado | Mensaje breve, código de referencia para soporte y botón «Reintentar» |
+| Sesión expirada | Redirección a `/ingresar`, con retorno a la pantalla anterior después de entrar |
+| Mantención en curso | Página de mantención con la hora estimada de término |

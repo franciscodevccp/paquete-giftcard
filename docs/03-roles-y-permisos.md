@@ -1,0 +1,204 @@
+# Roles, permisos y alcance
+
+Requisitos que cubre: B.1, B.2, B.8, J.9, L.2.
+
+Las bases piden «administración de usuarios mediante perfiles y roles» y «asignación de permisos diferenciados según funciones», pero no nombran los perfiles. Los de este documento son nuestra propuesta inicial. El modelo es configurable: el administrador puede crear, cambiar o quitar roles y permisos desde la plataforma, sin tocar código.
+
+## Modelo
+
+La autorización combina tres cosas:
+
+1. **Permiso:** una acción sobre un módulo, con una clave fija definida en el código (por ejemplo `tarjetas.crear`).
+2. **Rol:** un conjunto de permisos con nombre, editable desde `/administracion/roles`.
+3. **Alcance:** la unidad organizacional sobre la que el usuario ejerce ese rol. Incluye a todas las unidades que dependen de ella.
+
+Un usuario puede tener varios roles, cada uno con su propio alcance. Por ejemplo, la misma persona puede ser revisora en la Dirección Regional del Biobío y auditora a nivel nacional.
+
+**Regla central:** para ejecutar una acción sobre un registro, el usuario necesita el permiso **y** que el registro pertenezca a una unidad dentro de su alcance para ese permiso. Las dos condiciones se comprueban en el servidor, en cada acción y en cada consulta.
+
+## Unidades organizacionales
+
+Árbol de cuatro tipos:
+
+```
+Dirección Nacional
+└── Dirección Regional (16)
+    ├── Residencia Familiar (40 en total)
+    └── Programa de Familias de Acogida (9 en total)
+```
+
+- El administrador agrega, edita y desactiva unidades desde `/administracion/unidades` (J.9).
+- Cada unidad pertenece a una región, salvo la Dirección Nacional.
+- Los centros de responsabilidad (D.1) son un catálogo ligado a una unidad.
+- Desactivar una unidad no borra su historia: deja de aparecer para operaciones nuevas.
+
+## Roles iniciales
+
+| Rol | Quién lo usa | Alcance habitual | Qué hace |
+|---|---|---|---|
+| Administrador de plataforma | Unidad de Tesorería (contraparte técnica) | Nacional | Usuarios, roles, unidades, catálogos, parámetros, flujos de aprobación, autenticación y avisos |
+| Gestión nacional | Tesorería de la Dirección Nacional | Nacional | Registra tarjetas adquiridas, las distribuye a regiones, ve todo el país, cierra tarjetas y emite reportes nacionales |
+| Encargado regional | Administración y Soporte de la Dirección Regional | Su región | Recibe y custodia tarjetas, las asigna y entrega, registra reintegros, devoluciones y reemisiones, y emite reportes de su región |
+| Responsable de rendición | Residencia Familiar o Programa de Familias de Acogida | Su unidad | Recibe tarjetas, registra gastos, adjunta respaldos, envía rendiciones y corrige observaciones |
+| Revisor | Dirección Regional | Su región | Revisa rendiciones: acepta, observa o rechaza gastos y devuelve para corrección |
+| Aprobador | Jefatura regional o nacional | Su región o nacional | Aprueba el nivel final y firma |
+| Auditor | Control interno, fiscalización | Nacional o regional | Solo consulta: bitácora, accesos, reportes y documentos |
+| Soporte del proveedor | Mesa de ayuda del proveedor | Nacional | Atiende tickets, publica avisos de mantención e informes de disponibilidad. No opera tarjetas ni rendiciones |
+
+Los ocho roles vienen marcados como «de sistema»: se pueden editar sus permisos, pero no eliminarlos. El administrador puede crear todos los roles adicionales que necesite (L.2).
+
+## Catálogo de permisos
+
+Las claves son fijas. La pantalla de roles las muestra agrupadas por módulo, con su descripción en español.
+
+| Módulo | Clave | Permite |
+|---|---|---|
+| Panel | `panel.ver` | Ver el panel de inicio |
+| | `panel.personalizar` | Personalizar el panel propio |
+| | `panel.definir_por_defecto` | Definir el panel por defecto de un rol |
+| Tarjetas | `tarjetas.ver` | Ver listado y ficha |
+| | `tarjetas.crear` | Registro individual |
+| | `tarjetas.cargar_masivo` | Carga masiva |
+| | `tarjetas.editar` | Editar datos antes de la primera asignación |
+| | `tarjetas.cambiar_estado` | Bloquear, desbloquear y anular |
+| | `tarjetas.reemitir` | Registrar reemisión |
+| | `tarjetas.cerrar` | Cierre definitivo |
+| Asignaciones | `asignaciones.ver` | Ver asignaciones y traspasos |
+| | `asignaciones.traspasar` | Traspasar custodia entre unidades |
+| | `asignaciones.crear` | Asignar tarjetas |
+| | `asignaciones.registrar_entrega` | Registrar la entrega |
+| | `asignaciones.confirmar_recepcion` | Confirmar la recepción |
+| | `asignaciones.anular` | Anular una asignación sin gastos |
+| Rendiciones | `rendiciones.ver` | Ver rendiciones |
+| | `rendiciones.crear` | Crear rendición y registrar gastos |
+| | `rendiciones.enviar` | Enviar y reenviar a revisión |
+| | `rendiciones.anular` | Anular un borrador |
+| Revisión | `revision.ver` | Ver la bandeja de revisión |
+| | `revision.revisar` | Aceptar, observar, rechazar gastos y devolver |
+| | `revision.aprobar` | Aprobar el nivel que corresponde |
+| | `revision.firmar` | Firmar el acta con firma electrónica |
+| Saldos | `saldos.ver` | Ver saldos |
+| | `saldos.registrar_reintegro` | Registrar reintegros |
+| | `saldos.registrar_devolucion` | Registrar devoluciones de fondos |
+| | `saldos.anular_movimiento` | Anular un movimiento registrado por error |
+| Alertas | `alertas.ver` | Ver alertas y notificaciones |
+| | `alertas.configurar` | Cambiar reglas de alerta |
+| Documentos | `documentos.ver` | Consultar y previsualizar |
+| | `documentos.descargar` | Descargar archivos y expedientes |
+| | `documentos.cargar` | Cargar documentos y nuevas versiones |
+| | `documentos.anular` | Anular un documento con motivo |
+| Reportes | `reportes.ver` | Ver reportes |
+| | `reportes.exportar` | Exportar a Excel y PDF |
+| | `reportes.personalizar` | Crear reportes personalizados |
+| Auditoría | `auditoria.ver_bitacora` | Consultar la bitácora |
+| | `auditoria.ver_accesos` | Consultar el registro de accesos |
+| | `auditoria.exportar` | Exportar bitácora y accesos |
+| Soporte | `soporte.crear_ticket` | Registrar y seguir tickets propios |
+| | `soporte.ver_todos` | Ver los tickets de su alcance |
+| | `soporte.gestionar` | Asignar, responder, reclasificar y cerrar |
+| | `soporte.publicar_avisos` | Publicar avisos de mantención e informes |
+| Administración | `admin.usuarios` | Crear, editar, bloquear y desbloquear usuarios |
+| | `admin.roles` | Crear y editar roles y permisos |
+| | `admin.unidades` | Unidades y centros de responsabilidad |
+| | `admin.catalogos` | Catálogos y estados |
+| | `admin.parametros` | Parámetros y reglas de negocio |
+| | `admin.flujos` | Flujos de aprobación |
+| | `admin.autenticacion` | Proveedores de inicio de sesión y firma |
+| | `admin.correos` | Bandeja de salida de correos |
+
+Al agregar un módulo o una acción nueva, se agrega su permiso aquí y en `src/server/permisos/catalogo.ts`.
+
+## Matriz inicial de roles y permisos
+
+Leyenda: ● tiene el permiso. Los permisos de administración solo los tiene el administrador, salvo donde se indica.
+
+| Grupo de permisos | Admin. | Gestión nacional | Encargado regional | Responsable de rendición | Revisor | Aprobador | Auditor | Soporte |
+|---|---|---|---|---|---|---|---|---|
+| Panel (ver y personalizar) | ● | ● | ● | ● | ● | ● | ● | ● |
+| Tarjetas: ver | ● | ● | ● | ● | ● | ● | ● | |
+| Tarjetas: crear, carga masiva, editar | | ● | ● | | | | | |
+| Tarjetas: cambiar estado, reemitir | | ● | ● | | | | | |
+| Tarjetas: cerrar | | ● | ● | | | | | |
+| Asignaciones: ver | ● | ● | ● | ● | ● | ● | ● | |
+| Asignaciones: traspasar, crear, entregar, anular | | ● | ● | | | | | |
+| Asignaciones: confirmar recepción | | | ● | ● | | | | |
+| Rendiciones: ver | ● | ● | ● | ● | ● | ● | ● | |
+| Rendiciones: crear, enviar, anular borrador | | | | ● | | | | |
+| Revisión: ver y revisar | | | | | ● | ● | | |
+| Revisión: aprobar y firmar | | | | | | ● | | |
+| Saldos: ver | ● | ● | ● | ● | ● | ● | ● | |
+| Saldos: reintegros, devoluciones, anular movimiento | | ● | ● | | | | | |
+| Alertas: ver | ● | ● | ● | ● | ● | ● | ● | |
+| Alertas: configurar | ● | | | | | | | |
+| Documentos: ver y descargar | ● | ● | ● | ● | ● | ● | ● | |
+| Documentos: cargar | | ● | ● | ● | | | | |
+| Documentos: anular | | ● | ● | | | | | |
+| Reportes: ver y exportar | ● | ● | ● | ● | ● | ● | ● | |
+| Reportes: personalizar | ● | ● | ● | | | | ● | |
+| Auditoría: bitácora, accesos, exportar | ● | | | | | | ● | |
+| Soporte: crear ticket | ● | ● | ● | ● | ● | ● | ● | ● |
+| Soporte: ver todos | ● | | | | | | | ● |
+| Soporte: gestionar tickets | | | | | | | | ● |
+| Soporte: publicar avisos e informes | ● | | | | | | | ● |
+| Administración (todos) | ● | | | | | | | |
+
+La semilla carga esta matriz. Después es un dato editable, no código.
+
+## Reglas de alcance
+
+| Dato | Cómo se determina su unidad |
+|---|---|
+| Tarjeta | Unidad que la custodia en ese momento. Además la ve toda unidad que la custodió antes (para no perder la trazabilidad) |
+| Asignación | Unidad de origen y unidad de destino |
+| Rendición, gasto | Unidad del responsable que rinde |
+| Documento | Unidad del registro al que está vinculado |
+| Movimiento de saldo | Unidad que custodia o custodió la tarjeta |
+| Alerta | Unidad del registro que la origina |
+| Ticket | Unidad de quien lo creó |
+| Bitácora y accesos | Sin filtro de unidad: se controla solo por permiso |
+
+- Toda consulta de lectura recibe el contexto del usuario y filtra por alcance. No existe ninguna consulta «sin alcance» accesible desde la interfaz.
+- Un registro fuera del alcance se responde como «no encontrado» (404), no como «sin permiso», para no revelar que existe.
+- Los reportes y los indicadores aplican el mismo filtro.
+
+## Segregación de funciones
+
+Reglas fijas, que ningún rol puede saltarse:
+
+1. Quien creó o envió una rendición no puede revisarla ni aprobarla.
+2. Una misma persona no puede aprobar dos niveles de la misma rendición.
+3. Un usuario no puede cambiar sus propios roles ni desbloquearse a sí mismo.
+4. Nadie, ni el administrador, puede editar o borrar la bitácora.
+
+La regla 2 se puede relajar con el parámetro `revision.permite_mismo_aprobador_en_niveles`, que por defecto está en falso.
+
+## Ciclo de vida del usuario
+
+| Acción | Quién | Efecto | Requisito |
+|---|---|---|---|
+| Crear | Administrador | Queda activo y debe cambiar su contraseña en el primer ingreso | B.1 |
+| Carga masiva de usuarios | Administrador | Archivo Excel o CSV con vista previa | L.5, J.9 |
+| Editar datos y roles | Administrador | Queda en la bitácora con valores anterior y nuevo | B.1, B.2 |
+| Bloquear | Administrador | No puede ingresar y sus sesiones se cierran | B.8 |
+| Desbloquear | Administrador | Vuelve a poder ingresar | B.8 |
+| Bloqueo automático | Sistema | Tras 5 intentos fallidos, por 15 minutos (parámetros) | B.3, B.8 |
+| Desactivar | Administrador | Baja lógica: conserva su historia y no puede ingresar | B.1 |
+| Restablecer contraseña | Administrador o el propio usuario | Enlace de un solo uso por correo | B.7 |
+| Cerrar sesiones | Administrador | Revoca las sesiones abiertas del usuario | B.3 |
+
+No existe registro público de usuarios. No existe borrado de usuarios.
+
+## Cómo se implementa
+
+- `src/server/permisos/catalogo.ts`: lista de permisos con su clave, módulo y descripción.
+- `src/server/sesion.ts`: devuelve el contexto del usuario (identidad, permisos efectivos y unidades de alcance por permiso). Se calcula una vez por petición.
+- `src/server/permisos/verificar.ts`: funciones `exigirPermiso(ctx, clave)` y `exigirAlcance(ctx, clave, unidadId)`. Lanzan un error tipificado que el cliente de acciones convierte en respuesta y en evento de bitácora con resultado «Denegado».
+- El menú y los botones se muestran según los permisos, pero eso es solo comodidad. La comprobación real está en el servidor.
+- El archivo `src/proxy.ts` solo redirige a `/ingresar` cuando no hay cookie de sesión. No autoriza nada.
+
+## Pruebas obligatorias
+
+1. Por cada acción de servidor, una prueba que la ejecuta sin el permiso y espera el rechazo.
+2. Por cada consulta de listado, una prueba con dos usuarios de regiones distintas que confirma que ninguno ve datos del otro.
+3. Acceso directo por URL a un registro de otra región: responde 404.
+4. Las cuatro reglas de segregación de funciones.

@@ -1,0 +1,249 @@
+# Matriz de acreditación
+
+Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video aparece y en qué estado está. Es la lista que se recorre en la verificación final (tareas T15.1 y T15.2) y la base de la tabla de acreditación de la propuesta técnica.
+
+## Cómo se actualiza
+
+| Estado | Significado | Quién lo cambia |
+|---|---|---|
+| Pendiente | No se ha construido | Valor inicial |
+| Construido | Existe, tiene pruebas con su ID y `pnpm verificar` pasa | Claude Code, al cerrar la tarea |
+| Verificado | Una persona lo comprobó en la DEMO pública | Persona, en la fase 15 |
+| Documentado | Su compromiso está escrito en la propuesta técnica | Persona, en la tarea T16.2 |
+| No se declara | Opcional que no se ofrece | Persona |
+
+- La columna «Evidencia» se llena con la ruta exacta de la DEMO o con la sección de la propuesta técnica.
+- La columna «Minuto» se llena al editar el video (tarea T16.1).
+- La habilidad `/verificar-requisitos` revisa el código y las pruebas y propone los cambios de estado. No marca «Verificado»: eso exige a una persona mirando la DEMO.
+
+## Resumen
+
+| Grupo | Total | Pendiente | Construido | Verificado o documentado |
+|---|---|---|---|---|
+| A. Requisitos generales | 3 | 3 | 0 | 0 |
+| B. Administración de usuarios y seguridad | 8 | 8 | 0 | 0 |
+| C. Administración de tarjetas Gift Card | 9 | 9 | 0 | 0 |
+| D. Asignación y entrega | 6 | 6 | 0 | 0 |
+| E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
+| F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
+| G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
+| H. Reportabilidad y gestión ejecutiva | 13 | 13 | 0 | 0 |
+| I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
+| J. Crecimiento y escalabilidad | 13 | 13 | 0 | 0 |
+| K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
+| L. Implementación y capacitación | 18 | 18 | 0 | 0 |
+| **Obligatorios** | **130** | **130** | **0** | **0** |
+| Opcionales ofrecidas | 15 | 15 | 0 | 0 |
+
+## A. Requisitos generales
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| A.1 | La plataforma opera íntegramente en modalidad web | Funcional | T0.1, T0.3 | 0 | Pendiente | | |
+| A.2 | La plataforma proporciona trazabilidad completa del ciclo de vida de las tarjetas Gift Card, desde su adquisición hasta la rendición y cierre definitivo | Funcional | T2.4, T3.1, T3.5, T6.4 | 5 | Pendiente | | |
+| A.3 | La plataforma opera bajo modalidad de servicio (SaaS) | Mixto | T0.5 | 0 | Pendiente | | |
+
+## B. Administración de usuarios y seguridad
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| B.1 | Administración de usuarios mediante perfiles y roles | Funcional | T1.4, T1.5 | 1 | Pendiente | | |
+| B.2 | Asignación de permisos diferenciados según funciones | Funcional | T1.4 | 1 | Pendiente | | |
+| B.3 | Registro y control de accesos | Funcional | T1.1, T1.5, T1.6 | 1, 13 | Pendiente | | |
+| B.4 | Bitácora de auditoría de acciones realizadas por los usuarios | Funcional | T0.4, T1.6 | 13 | Pendiente | | |
+| B.5 | Autenticación mediante usuario y contraseña | Funcional | T1.1 | 1 | Pendiente | | |
+| B.6 | Conexión segura mediante protocolo HTTPS | Funcional | T0.4, T0.5 | 1 | Pendiente | | |
+| B.7 | Gestión de contraseñas y recuperación de acceso | Funcional | T1.2 | 1 | Pendiente | | |
+| B.8 | Bloqueo y desbloqueo de usuarios | Funcional | T1.5 | 1 | Pendiente | | |
+
+## C. Administración de tarjetas Gift Card
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| C.1 | Registro individual de tarjetas | Funcional | T2.1 | 3 | Pendiente | | |
+| C.2 | Registro masivo mediante carga de archivos Excel y CSV | Funcional | T2.3 | 3 | Pendiente | | |
+| C.3 | Asociación de tarjetas a órdenes de compra, convenios o proyectos | Funcional | T2.1 | 3 | Pendiente | | |
+| C.4 | Registro de proveedor | Funcional | T2.1 | 3 | Pendiente | | |
+| C.5 | Registro del monto asignado | Funcional | T2.1 | 3 | Pendiente | | |
+| C.6 | Registro de imputación presupuestaria y contable | Funcional | T2.1 | 3 | Pendiente | | |
+| C.7 | Registro de número único o identificador de tarjeta | Funcional | T2.1 | 3 | Pendiente | | |
+| C.8 | Control de estados: disponible, asignada, rendida, anulada, bloqueada, reintegrada, vencida u otros | Funcional | T2.2, T2.4 | 3 | Pendiente | | |
+| C.9 | Mantención del historial de movimientos | Funcional | T2.2, T2.4 | 3 | Pendiente | | |
+
+## D. Asignación y entrega
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| D.1 | Asignación por centros de responsabilidad | Funcional | T1.3, T3.2 | 4 | Pendiente | | |
+| D.2 | Asignación de tarjetas a beneficiarios o usuarios responsables | Funcional | T3.2 | 4 | Pendiente | | |
+| D.3 | Registro de fecha y responsable de entrega | Funcional | T3.3 | 5 | Pendiente | | |
+| D.4 | Registro de finalidad o motivo de la asignación | Funcional | T3.2 | 4 | Pendiente | | |
+| D.5 | Generación de comprobantes de asignación | Funcional | T3.4 | 4 | Pendiente | | |
+| D.6 | Trazabilidad completa de la cadena de custodia | Funcional | T3.1, T3.5 | 5 | Pendiente | | |
+
+## E. Rendición electrónica de gastos
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| E.1 | Registro de gastos asociados a cada tarjeta | Funcional | T4.2 | 6 | Pendiente | | |
+| E.2 | Registro de descripción del gasto | Funcional | T4.2 | 6 | Pendiente | | |
+| E.3 | Registro de fecha de utilización | Funcional | T4.2 | 6 | Pendiente | | |
+| E.4 | Incorporación de documentos de respaldo | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
+| E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
+| E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Pendiente | | |
+| E.7 | Consulta del historial completo de gastos asociados a una tarjeta | Funcional | T4.5 | 6 | Pendiente | | |
+| E.8 | Validación automática de saldos disponibles y montos rendidos | Funcional | T4.4 | 9 | Pendiente | | |
+| E.9 | Administración de estados de rendición: aceptada, observada y rechazada | Funcional | T4.5 | 6 | Pendiente | | |
+
+## F. Gestión de saldos y reintegros
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| F.1 | Determinación automática de saldos no utilizados | Funcional | T4.4, T6.1 | 9 | Pendiente | | |
+| F.2 | Identificación de saldos pendientes de rendición | Funcional | T6.1 | 9 | Pendiente | | |
+| F.3 | Registro de reintegros | Funcional | T6.2 | 10 | Pendiente | | |
+| F.4 | Registro de devoluciones de fondos | Funcional | T6.2 | 10 | Pendiente | | |
+| F.5 | Registro de reemisión de tarjetas | Funcional | T6.3 | 10 | Pendiente | | |
+| F.6 | Generación de alertas de rendiciones pendientes | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
+| F.7 | Generación de alertas de saldos por recuperar | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
+
+## G. Flujo de revisión y aprobación
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| G.1 | Definición de flujos de aprobación multinivel | Funcional | T5.1 | 11 | Pendiente | | |
+| G.2 | Revisión de rendiciones | Funcional | T5.2 | 11 | Pendiente | | |
+| G.3 | Formulación de observaciones (gasto observado) | Funcional | T5.2 | 11 | Pendiente | | |
+| G.4 | Rechazo de rendiciones (gasto rechazado) | Funcional | T5.2 | 11 | Pendiente | | |
+| G.5 | Aprobación de rendiciones (gasto aceptado) | Funcional | T5.2 | 11 | Pendiente | | |
+| G.6 | Devolución de rendiciones para corrección | Funcional | T5.3 | 11 | Pendiente | | |
+| G.7 | Registro de evidencia de aprobación | Funcional | T5.4 | 11 | Pendiente | | |
+| G.8 | Mantención del historial completo del proceso de revisión | Funcional | T5.4 | 11 | Pendiente | | |
+
+## H. Reportabilidad y gestión ejecutiva
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Pendiente | | |
+| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Pendiente | | |
+| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Pendiente | | |
+| H.4 | Reporte de tarjetas rendidas | Funcional | T9.2 | 14 | Pendiente | | |
+| H.5 | Reporte de tarjetas pendientes de rendición | Funcional | T9.2 | 14 | Pendiente | | |
+| H.6 | Reporte de saldos no utilizados | Funcional | T9.2 | 14 | Pendiente | | |
+| H.7 | Reporte de observaciones | Funcional | T9.2 | 14 | Pendiente | | |
+| H.8 | Reportes por período | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
+| H.9 | Reportes por región | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
+| H.10 | Reportes por Residencia Familiar o Programa de Familias de Acogida | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
+| H.11 | Reporte presupuestario-contable | Funcional | T9.2 | 14 | Pendiente | | |
+| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Pendiente | | |
+| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Pendiente | | |
+
+## I. Notificaciones, alertas y gestión documental
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| I.1 | Generación de alertas automáticas de rendiciones pendientes | Funcional | T0.6, T7.1, T7.2 | 16 | Pendiente | | |
+| I.2 | Alertas por vencimiento de plazos de rendición | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
+| I.3 | Alertas por saldos pendientes de devolución | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
+| I.4 | Alertas por observaciones pendientes de subsanación | Funcional | T5.3, T7.1, T7.2 | 16 | Pendiente | | |
+| I.5 | Almacenamiento de documentación electrónica | Funcional | T4.1, T8.1 | 18 | Pendiente | | |
+| I.6 | Consulta histórica de documentos | Funcional | T8.1 | 18 | Pendiente | | |
+| I.7 | Asociación de documentos a cada rendición | Funcional | T4.1, T8.1 | 18 | Pendiente | | |
+| I.8 | Trazabilidad documental completa | Funcional | T8.2 | 18 | Pendiente | | |
+| I.9 | Respaldo de información durante el plazo contractual definido | Mixto | T8.3 | Propuesta técnica | Pendiente | | |
+
+## J. Crecimiento y escalabilidad
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| J.1 | Capacidad para soportar aproximadamente 500 usuarios | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
+| J.2 | Capacidad para gestionar aproximadamente 25.000 tarjetas Gift Card anuales | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
+| J.3 | Capacidad para procesar entre 1.500 y 2.500 rendiciones mensuales | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
+| J.4 | Capacidad para procesar aproximadamente 18.000 a 30.000 rendiciones anuales | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
+| J.5 | Capacidad para soportar un crecimiento mínimo de 30% sobre los volúmenes referenciales | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
+| J.6 | Crecimiento de 30% sin costos adicionales para el Servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| J.7 | Escalabilidad sin requerir reemplazos de infraestructura o cambios de arquitectura | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| J.8 | Escalabilidad sin interrupciones relevantes del servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| J.9 | Incorporación de nuevos usuarios, perfiles y unidades organizacionales | Mixto | T1.3, T1.4, T1.5 | 1 | Pendiente | | |
+| J.10 | Incremento de la cantidad de tarjetas administradas y rendiciones procesadas | Mixto | T2.4, T14.3 | 3 | Pendiente | | |
+| J.11 | Incremento de la capacidad de almacenamiento documental | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| J.12 | Incorporación de nuevas reglas de negocio, flujos de aprobación y parametrizaciones | Mixto | T1.7, T5.1 | 21 | Pendiente | | |
+| J.13 | Mantención de la trazabilidad histórica e integridad de los registros | Mixto | T0.2, T1.6 | 13 | Pendiente | | |
+
+## K. Soporte técnico y niveles de servicio (SLA)
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| K.1 | Servicio formal de soporte técnico durante toda la vigencia contractual | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | | |
+| K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Pendiente | | |
+| K.4 | Registro de incidencias | Mixto | T10.1 | 21 | Pendiente | | |
+| K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Pendiente | | |
+| K.6 | Identificación del responsable asignado a cada caso | Mixto | T10.1 | 21 | Pendiente | | |
+| K.7 | Historial de atención y cierre de incidentes | Mixto | T10.1 | 21 | Pendiente | | |
+| K.8 | Soporte mínimo de lunes a viernes, en horario hábil, excluidos festivos | Servicio | T10.2 | 21 | Pendiente | | |
+| K.9 | Clasificación de incidentes en crítico, alto, medio y bajo | Mixto | T10.1 | 21 | Pendiente | | |
+| K.10 | Incidente crítico: respuesta máxima 4 horas hábiles y solución máxima 24 horas hábiles | Mixto | T10.2 | 21 | Pendiente | | |
+| K.11 | Incidente alto: respuesta máxima 8 horas hábiles y solución máxima 3 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |
+| K.12 | Incidente medio: respuesta máxima 1 día hábil y solución máxima 5 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |
+| K.13 | Incidente bajo: respuesta máxima 2 días hábiles y solución máxima 10 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |
+| K.14 | Disponibilidad mensual mínima de 99% | Servicio | T0.5, T10.3, T14.4 | Propuesta técnica | Pendiente | | |
+| K.15 | Entrega de informe mensual de disponibilidad | Servicio | T10.3 | 21 | Pendiente | | |
+| K.16 | Comunicación de mantenciones programadas con mínimo 48 horas de anticipación | Mixto | T10.3 | 21 | Pendiente | | |
+| K.17 | Mantenciones realizadas preferentemente fuera del horario laboral | Servicio | T10.3, T16.2 | Propuesta técnica | Pendiente | | |
+| K.18 | Mantenciones sin afectar la integridad de la información | Servicio | T8.3, T10.3 | Propuesta técnica | Pendiente | | |
+| K.19 | Mecanismos de respaldo y recuperación ante contingencias | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
+| K.20 | Respaldos periódicos de la información | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
+| K.21 | Procedimientos documentados de recuperación ante fallas | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
+| K.22 | Mecanismos que aseguren integridad, disponibilidad y trazabilidad de los datos | Servicio | T1.6, T8.3 | Propuesta técnica | Pendiente | | |
+| K.23 | Entrega íntegra de la información al término del contrato, sin costo adicional | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
+| K.24 | Entrega de base de datos en formato interoperable | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
+| K.25 | Entrega de documentación asociada a rendiciones y respaldos | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
+| K.26 | Entrega de reportes históricos | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
+| K.27 | Entrega de bitácoras de auditoría y trazabilidad | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
+
+## L. Implementación y capacitación
+
+| ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| L.1 | Configuración y parametrización inicial de la plataforma | Mixto | T1.7 | 21 | Pendiente | | |
+| L.2 | Creación de perfiles de usuario y roles | Mixto | T1.4 | 1 | Pendiente | | |
+| L.3 | Configuración de flujos de aprobación | Mixto | T5.1 | 11 | Pendiente | | |
+| L.4 | Parametrización de catálogos, estados y reglas de negocio | Mixto | T1.7, T2.2 | 21 | Pendiente | | |
+| L.5 | Carga inicial de datos, cuando corresponda | Mixto | T1.3, T1.5, T2.3 | 3 | Pendiente | | |
+| L.6 | Ejecución de pruebas funcionales | Servicio | T15.3 | Propuesta técnica | Pendiente | | |
+| L.7 | Puesta en producción de la plataforma | Servicio | T0.5, T16.2 | Propuesta técnica | Pendiente | | |
+| L.8 | Entrega de manual de usuario | Servicio | T10.5 | Propuesta técnica | Pendiente | | |
+| L.9 | Entrega de manual de administrador | Servicio | T10.5 | Propuesta técnica | Pendiente | | |
+| L.10 | Puesta en producción en plazo máximo de 30 días hábiles desde la fecha establecida en el Acta de Inicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.11 | Capacitación remota para administradores | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.12 | Capacitación de administradores con duración mínima de 4 horas | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.13 | Capacitación remota para usuarios finales | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.14 | Capacitación de usuarios finales con duración mínima de 4 horas | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.15 | Capacitación orientada a usuarios de asignación, rendición, revisión y aprobación | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.16 | Entrega de presentación utilizada en las capacitaciones | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.17 | Entrega de grabación de las sesiones remotas | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.18 | Ejecución de capacitaciones dentro de los 10 días hábiles posteriores a la puesta en producción | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+
+## Funcionalidades opcionales
+
+| ID | Funcionalidad | Puntos | Tareas | Bloque del video | Estado | Evidencia | Minuto |
+|---|---|---|---|---|---|---|---|
+| O.1 | Integración con Microsoft Entra ID (Azure AD) o sistema corporativo equivalente | 10 | T0.7, T13.2 | 2 | Pendiente | | |
+| O.2 | Autenticación Multifactor (MFA) | 8 | T13.1 | 2 | Pendiente | | |
+| O.3 | Firma electrónica avanzada. El Servicio actualmente cuenta con FirmaGob. | 8 | T0.7, T13.3 | 12 | Pendiente | | |
+| O.4 | Generación automática de actas o comprobantes en PDF | 4 | T3.4, T5.4, T6.2, T6.3, T6.4 | 4 | Pendiente | | |
+| O.5 | Captura de documentos mediante dispositivo móvil | 4 | T4.3 | 7 | Pendiente | | |
+| O.6 | Aplicación móvil Android/iOS | 7 | — | — | No se declara | Fuera de alcance | — |
+| O.7 | Plataforma responsive para dispositivos móviles | 3 | T0.3 | 7 | Pendiente | | |
+| O.8 | OCR para lectura automática de boletas y comprobantes | 8 | T0.7, T11.1 | 7 | Pendiente | | |
+| O.9 | Dashboard ejecutivo configurable | 8 | T12.3 | 20 | Pendiente | | |
+| O.10 | Indicadores de gestión en tiempo real | 6 | T12.1 | 20 | Pendiente | | |
+| O.11 | Gráficos de uso y ejecución | 4 | T12.2 | 20 | Pendiente | | |
+| O.12 | Reportes paramétricos | 6 | T12.4 | 15 | Pendiente | | |
+| O.13 | Reportes personalizados | 6 | T12.5 | 15 | Pendiente | | |
+| O.14 | Alertas automáticas por correo electrónico | 4 | T0.7, T7.3 | 17 | Pendiente | | |
+| O.15 | Gestión documental avanzada | 7 | T11.2 | 19 | Pendiente | | |
+| O.16 | Búsqueda avanzada de documentos | 7 | T11.3 | 19 | Pendiente | | |
+
+Puntaje ofrecido: 93 de 100.

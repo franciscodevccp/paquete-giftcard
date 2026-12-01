@@ -1,0 +1,42 @@
+---
+paths:
+  - "prisma/**"
+  - "prisma.config.ts"
+---
+
+# Reglas de la base de datos
+
+## Esquema
+
+- El modelo sale de `docs/04-modelo-de-datos.md`. Si agregas o cambias un campo, actualiza ese documento en el mismo commit.
+- Modelos en singular y sin tildes. Tablas y columnas en `snake_case` con `@@map` y `@map`.
+- Identificadores UUID versión 7. Folios legibles con secuencias de PostgreSQL.
+- Dinero en `Int`. Fecha y hora en `Timestamptz`. Fecha sin hora en `Date`.
+- Claves foráneas reales en todas las relaciones.
+- Un índice por cada clave foránea usada en filtros y por cada combinación de filtros de listados y reportes.
+- Las tablas de Better Auth no se renombran ni se editan a mano.
+
+## Migraciones
+
+- Siempre con `pnpm db:migrar`. Una migración por tarea, con nombre descriptivo.
+- Nunca se edita una migración ya aplicada en la DEMO. Se crea otra.
+- Una migración que borra una columna, una tabla o datos se consulta antes de crearla.
+- El SQL manual va dentro de la migración: extensiones, índices parciales, disparadores, columna `tsvector` y restricciones `CHECK`.
+- Después de migrar, ejecuta `pnpm db:generar` y `pnpm verificar`.
+- Dos ramas no crean migraciones a la vez. Integra la primera antes de crear la segunda.
+
+## Integridad que debe existir en SQL
+
+- Único parcial: una asignación activa por tarjeta.
+- Único parcial: una rendición abierta por tarjeta.
+- `CHECK` de montos mayores o iguales a cero, o mayores que cero según el caso.
+- `CHECK` de que un documento está vinculado al menos a un registro.
+- Disparador que rechaza `UPDATE` y `DELETE` en `evento_auditoria` y `registro_acceso`.
+
+## Semilla (`prisma/semilla/`)
+
+- Es determinista: ejecutarla dos veces produce los mismos datos.
+- Crea los datos llamando a los servicios de la aplicación, no insertando filas directamente.
+- Todo es ficticio. Las contraseñas se leen de variables de entorno.
+- Las fechas son relativas al día de la carga.
+- Los casos C-01 a C-15 de `docs/09-datos-demo.md` existen con sus identificadores exactos.

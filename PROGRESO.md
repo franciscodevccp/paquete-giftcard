@@ -1,0 +1,130 @@
+# Progreso
+
+Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesión. Se carga solo al iniciar. Debe mantenerse corto.
+
+## Estado
+
+- **Fase en curso:** 0. Base del proyecto
+- **Próxima tarea:** T0.1
+- **Último despliegue en la DEMO:** ninguno
+- **Bloqueos:** ninguno
+- **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
+
+## Tareas
+
+Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de-trabajo.md` y `pnpm verificar` pasa. Marcar `[~]` si quedó a medias, con una nota en la bitácora de sesiones.
+
+### Fase 0. Base del proyecto (mar 1/12)
+- [ ] T0.1 Repositorio y herramientas · A.1
+- [ ] T0.2 Base de datos · J.13
+- [ ] T0.3 Estructura visual · A.1, O.7
+- [ ] T0.4 Piezas transversales · B.4, B.6
+- [ ] T0.5 Despliegue de la DEMO · A.3, B.6, K.14, L.7 · ambos
+- [ ] T0.6 Colas y tareas programadas · I.1
+- [ ] T0.7 Pruebas de viabilidad de los servicios externos · O.1, O.3, O.8, O.14 · persona
+### Fase 1. Acceso, usuarios y auditoría (mié 2 y jue 3/12)
+- [ ] T1.1 Inicio de sesión · B.5, B.3
+- [ ] T1.2 Contraseñas y recuperación de acceso · B.7
+- [ ] T1.3 Unidades organizacionales y centros de responsabilidad · J.9, D.1, L.5
+- [ ] T1.4 Roles, permisos y alcance · B.1, B.2, L.2, J.9
+- [ ] T1.5 Administración de usuarios · B.1, B.8, B.3, J.9, L.5
+- [ ] T1.6 Bitácora de auditoría y registro de accesos · B.4, B.3, J.13, K.22
+- [ ] T1.7 Catálogos, estados y parámetros · L.1, L.4, J.12
+### Fase 2. Tarjetas (vie 4 y sáb 5/12)
+- [ ] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
+- [ ] T2.2 Estados e historial de movimientos · C.8, C.9, L.4
+- [ ] T2.3 Carga masiva · C.2, L.5
+- [ ] T2.4 Listado y ficha · A.2, C.8, C.9, J.10
+### Fase 3. Asignación y entrega (dom 6/12)
+- [ ] T3.1 Traspaso de custodia · D.6, A.2
+- [ ] T3.2 Asignación · D.1, D.2, D.4
+- [ ] T3.3 Entrega y recepción · D.3
+- [ ] T3.4 Comprobante de asignación en PDF · D.5, O.4
+- [ ] T3.5 Cadena de custodia · D.6, A.2
+### Fase 4. Rendición de gastos (lun 7 y mar 8/12)
+- [ ] T4.1 Almacén de documentos · E.4, E.5, I.5, I.7
+- [ ] T4.2 Rendición y gastos · E.1, E.2, E.3
+- [ ] T4.3 Respaldos y captura con el teléfono · E.4, E.5, E.6, O.5
+- [ ] T4.4 Validación de saldos y envío · E.8, F.1
+- [ ] T4.5 Estados, listado e historial de gastos · E.7, E.9
+### Fase 5. Revisión y aprobación (mié 9/12)
+- [ ] T5.1 Flujos multinivel · G.1, L.3, J.12
+- [ ] T5.2 Bandeja y decisiones · G.2, G.3, G.4, G.5
+- [ ] T5.3 Devolución y corrección · G.6, I.4
+- [ ] T5.4 Evidencia, acta e historial · G.7, G.8, O.4
+### Fase 6. Saldos, reintegros y cierre (jue 10/12)
+- [ ] T6.1 Vista de saldos · F.1, F.2
+- [ ] T6.2 Reintegros y devoluciones de fondos · F.3, F.4, O.4
+- [ ] T6.3 Reemisión · F.5, O.4
+- [ ] T6.4 Cierre definitivo · A.2, O.4
+### Fase 7. Alertas y notificaciones (vie 11/12)
+- [ ] T7.1 Motor de alertas · F.6, F.7, I.1, I.2, I.3, I.4
+- [ ] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
+- [ ] T7.3 Alertas por correo · O.14, K.2
+### Fase 8. Repositorio documental y respaldos (vie 11/12)
+- [ ] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
+- [ ] T8.2 Trazabilidad documental · I.8
+- [ ] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
+### Fase 9. Reportes (sáb 12/12)
+- [ ] T9.1 Motor de reportes · H.8, H.9, H.10
+- [ ] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
+- [ ] T9.3 Exportación a Excel y PDF · H.12, H.13
+### Fase 10. Soporte, entrega de información y ayuda (dom 13/12)
+- [ ] T10.1 Plataforma de tickets · K.2, K.3, K.4, K.5, K.6, K.7, K.9
+- [ ] T10.2 Niveles de servicio · K.8, K.10, K.11, K.12, K.13
+- [ ] T10.3 Avisos de mantención y disponibilidad · K.15, K.16, K.14, K.17, K.18
+- [ ] T10.4 Entrega de información al término · K.23, K.24, K.25, K.26, K.27
+- [ ] T10.5 Ayuda y manuales · L.8, L.9 · ambos
+### Fase 11. Documentos avanzados (lun 14/12)
+- [ ] T11.1 OCR de boletas y comprobantes · O.8
+- [ ] T11.2 Gestión documental avanzada · O.15
+- [ ] T11.3 Búsqueda avanzada de documentos · O.16
+### Fase 12. Panel y reportes avanzados (mar 15/12)
+- [ ] T12.1 Indicadores en tiempo real · O.10
+- [ ] T12.2 Gráficos de uso y ejecución · O.11
+- [ ] T12.3 Panel ejecutivo configurable · O.9
+- [ ] T12.4 Reportes paramétricos · O.12
+- [ ] T12.5 Reportes personalizados · O.13
+### Fase 13. Autenticación avanzada y firma (mié 16 y jue 17/12)
+- [ ] T13.1 Autenticación multifactor · O.2
+- [ ] T13.2 Integración con Microsoft Entra ID · O.1
+- [ ] T13.3 Firma electrónica con FirmaGob · O.3
+### Fase 14. DEMO lista (vie 18/12)
+- [ ] T14.1 Semilla completa y casos preparados
+- [ ] T14.2 Protección de la DEMO
+- [ ] T14.3 Prueba de volumen · J.1, J.2, J.3, J.4, J.5, J.10
+- [ ] T14.4 Disponibilidad de la DEMO · K.14 · ambos
+### Fase 15. Verificación (sáb 19/12)
+- [ ] T15.1 Verificación de los 130 requisitos · ambos
+- [ ] T15.2 Verificación de las opcionales · ambos
+- [ ] T15.3 Pruebas de extremo a extremo · L.6
+- [ ] T15.4 Revisión de seguridad · ambos
+- [ ] T15.5 Prueba de acceso externo · persona
+### Fase 16. Oferta (dom 20 y lun 21/12)
+- [ ] T16.1 Video demostrativo · persona
+- [ ] T16.2 Propuesta técnica · J.6, J.7, J.8, J.11, K.1, K.17, L.7, L.10, L.11, L.12, L.13, L.14, L.15, L.16, L.17, L.18 · ambos
+- [ ] T16.3 Anexos · persona
+- [ ] T16.4 Documento de credenciales de la DEMO · ambos
+- [ ] T16.5 Envío de la oferta · persona
+
+## Supuestos y decisiones nuevas
+
+Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs/`. Luego pasarla al documento que corresponda.
+
+- (ninguna)
+
+## Bitácora de sesiones
+
+Una entrada por sesión, la más reciente arriba. Conservar las cinco últimas y mover las anteriores a `docs/historial-sesiones.md`.
+
+Formato:
+
+```
+### AAAA-MM-DD · Tareas trabajadas
+- Hecho: ...
+- Verificación: resultado de `pnpm verificar` y de las pruebas nuevas
+- Pendiente: ...
+- Siguiente paso: ...
+```
+
+- (sin sesiones todavía)

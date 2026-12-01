@@ -1,0 +1,204 @@
+# Seguridad
+
+## Por qué importa aquí
+
+1. **Es un requisito de admisibilidad.** Los requisitos B.3 a B.8 se comprueban en la DEMO. Un analista de sistemas integra la comisión.
+2. **Las multas son altas.** Un incumplimiento de seguridad o de confidencialidad cuesta hasta 10% del valor neto del contrato por cada caso, y es causal de término.
+3. **Los datos se relacionan con niños, niñas y adolescentes bajo protección del Estado.** Las bases exigen confidencialidad indefinida sobre las bases de datos personales (numeral 9.12, Ley N° 19.628).
+4. **La DEMO queda expuesta.** Las ofertas técnicas son públicas, de modo que las credenciales de la DEMO pueden llegar a terceros. Si la DEMO cae o queda inutilizable, se pierde la acreditación.
+
+## Principios
+
+1. **Denegar por defecto.** Lo que no está permitido de forma explícita, está prohibido.
+2. **El servidor decide.** La interfaz solo oculta; no protege.
+3. **Guardar lo mínimo.** Dato que no se guarda, dato que no se filtra.
+4. **Todo deja rastro.** Lo que no está en la bitácora, no ocurrió.
+5. **Nada de seguridad casera.** Contraseñas, sesiones y cifrado se resuelven con las bibliotecas elegidas.
+
+## 1. Autenticación (B.5, B.7, B.8)
+
+| Regla | Detalle |
+|---|---|
+| Método | Correo y contraseña, con Better Auth. No hay registro público |
+| Contraseñas | Hash Argon2id (`@node-rs/argon2`). Nunca se guardan ni se registran en claro |
+| Política | Largo mínimo de 12 caracteres (parámetro). Se rechazan las contraseñas iguales al correo o al nombre |
+| Primer ingreso | Cambio de contraseña obligatorio |
+| Recuperación | Enlace de un solo uso, con vencimiento de 30 minutos. La respuesta es idéntica exista o no el correo |
+| Intentos fallidos | Bloqueo temporal tras 5 intentos (parámetros). Además, límite de peticiones por IP en el ingreso y en la recuperación |
+| Mensajes | «Correo o contraseña incorrectos». Nunca se indica cuál de los dos falló |
+| Bloqueo | Un usuario bloqueado o inactivo no puede ingresar y sus sesiones se revocan en el acto |
+| Cambio de contraseña | Revoca las demás sesiones del usuario |
+| Segundo factor | TOTP con códigos de respaldo (O.2). El secreto se guarda cifrado |
+| Inicio de sesión único | Emisor fijo a un directorio. Sin alta automática. Solo el administrador registra proveedores (O.1) |
+
+## 2. Sesiones (B.3)
+
+| Regla | Detalle |
+|---|---|
+| Cookie | `HttpOnly`, `Secure`, `SameSite=Lax` y prefijo `__Secure-` |
+| Expiración | Por inactividad a los 30 minutos (parámetro) y absoluta a las 12 horas |
+| Revocación | Al cerrar sesión, al bloquear al usuario, al cambiar la contraseña y cuando el administrador lo pide |
+| Visibilidad | El usuario ve sus sesiones abiertas y puede cerrarlas |
+| Registro | Cada ingreso, fallo, cierre, expiración y bloqueo va a `RegistroAcceso`, con IP y agente de usuario |
+
+## 3. Autorización (B.1, B.2)
+
+| Regla | Detalle |
+|---|---|
+| Dónde se comprueba | En **cada** acción de servidor, ruta API y consulta. No basta con `proxy.ts` ni con ocultar el botón |
+| Dos comprobaciones | Permiso (¿puede hacer esto?) y alcance (¿puede hacerlo sobre este registro?) |
+| Referencias directas | Todo acceso por identificador comprueba que el registro esté dentro del alcance. Si no lo está, responde 404 |
+| Listados y reportes | El filtro de alcance se aplica en la consulta, nunca después en memoria |
+| Exportaciones y descargas | Mismas reglas que la pantalla de la que salen |
+| Segregación | Quien rinde no revisa. Nadie cambia sus propios roles. Ver `docs/03-roles-y-permisos.md` |
+| Pruebas | Por cada acción, una prueba sin permiso y otra fuera de alcance |
+
+## 4. Validación de entradas
+
+| Regla | Detalle |
+|---|---|
+| Esquemas | Toda entrada del usuario pasa por un esquema Zod en el servidor: formularios, parámetros de la URL, filtros y archivos |
+| Listas cerradas | Los campos de orden, los filtros y las columnas se validan contra una lista definida en el código |
+| Consultas | Solo Prisma. El SQL manual existe únicamente en migraciones y en la búsqueda de documentos, y siempre con parámetros. Nunca se concatena texto del usuario |
+| Salida | React escapa el contenido. No se usa `dangerouslySetInnerHTML`. El fragmento resaltado de la búsqueda se construye de forma segura |
+| Archivos de carga masiva | Límite de filas y de tamaño. Al **exportar** a Excel o CSV, las celdas que empiezan con `=`, `+`, `-` o `@` se neutralizan para evitar fórmulas inyectadas |
+| Redirecciones | Solo a rutas internas. El parámetro de retorno tras el ingreso se valida |
+
+## 5. Archivos (E.4, I.5)
+
+| Regla | Detalle |
+|---|---|
+| Tipos | JPEG, PNG, WebP y PDF. Se comprueba el contenido real con `file-type`, no la extensión |
+| Tamaño | 10 MB por archivo (parámetro). Límite también en el proxy |
+| Imágenes | Se vuelven a codificar con `sharp`, lo que elimina los metadatos y cualquier contenido incrustado |
+| PDF | Se comprueba la cabecera. Se sirven siempre con un tipo de contenido fijo y sin ejecutar nada |
+| Nombre | El nombre original se guarda como dato. La clave en el almacén es aleatoria |
+| Almacén | Bucket privado, sin acceso público. Versionado activo |
+| Entrega | Los archivos se sirven a través de la aplicación, tras comprobar permiso y alcance, con `Content-Disposition`, `X-Content-Type-Options: nosniff` y sin caché compartida. Nunca se entrega una URL pública permanente |
+| Registro | Cada consulta y descarga queda en la bitácora |
+| Huella | SHA-256 guardado al subir. Permite verificar la integridad y detectar duplicados |
+
+## 6. Datos personales y confidencialidad
+
+| Regla | Detalle |
+|---|---|
+| Niños, niñas y adolescentes | Por defecto solo se guarda un código interno del beneficiario. Sin nombre, sin RUN, sin fecha de nacimiento (supuesto S-02) |
+| Tarjetas | Solo el identificador. Nunca la clave, el PIN ni el código de canje |
+| Funcionarios | Nombre, correo institucional, cargo y unidad. El RUN solo si la firma electrónica lo exige |
+| Correos de alerta | No incluyen datos de beneficiarios ni adjuntos. Solo el tipo de alerta, el folio y un enlace |
+| Registros del servidor | Sin contraseñas, secretos, tokens, contenido de documentos ni texto leído por el OCR |
+| Bitácora | Guarda qué campo cambió y sus valores, salvo campos sensibles, que se registran como «modificado» |
+| OCR externo | Google Cloud Vision procesa fuera de Chile. Se puede desactivar con `OCR_PROVEEDOR` y usar el motor local (supuesto S-13) |
+| Datos de la DEMO | Totalmente ficticios. Prohibido cargar datos reales |
+| Ambientes | Los datos de producción nunca se copian a desarrollo ni a la DEMO |
+
+## 7. Bitácora inalterable (B.4, J.13, K.22)
+
+| Regla | Detalle |
+|---|---|
+| Solo inserción | Ningún código actualiza ni borra `EventoAuditoria` ni `RegistroAcceso` |
+| Base de datos | Un disparador rechaza `UPDATE` y `DELETE`, y el usuario de la aplicación no tiene esos permisos |
+| Cadena de huellas | Cada evento incluye la huella del anterior. Una tarea diaria verifica la cadena y avisa si se rompe |
+| Misma transacción | El evento se escribe en la misma transacción que el cambio |
+| Sin pantalla de edición | No existe interfaz ni acción para modificar la bitácora, para ningún rol |
+| Prueba | Una prueba de integración intenta actualizar y borrar un evento con el usuario de la aplicación, y espera el rechazo |
+
+## 8. Transporte y navegador (B.6)
+
+| Regla | Detalle |
+|---|---|
+| HTTPS | Obligatorio de punta a punta. HTTP redirige a HTTPS. Cloudflare en modo completo y estricto |
+| HSTS | `Strict-Transport-Security` con vigencia de un año |
+| Cabeceras | `Content-Security-Policy` restrictiva con `nonce`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `frame-ancestors 'none'` y `Permissions-Policy` que permite la cámara solo al propio sitio |
+| Caché | Las páginas con sesión y los documentos llevan `Cache-Control: private, no-store` |
+| Falsificación de peticiones | Las acciones de servidor comprueban el origen. Las rutas API que cambian datos comprueban el origen y la sesión |
+| Buscadores | La DEMO lleva `noindex` |
+
+## 9. Límites de uso
+
+| Punto | Límite inicial |
+|---|---|
+| Ingreso | 10 intentos por IP cada 15 minutos |
+| Recuperación de acceso | 5 solicitudes por IP cada hora |
+| Subida de archivos | 60 por usuario cada hora |
+| Exportaciones | 30 por usuario cada hora |
+| OCR | 200 documentos por día en la DEMO |
+| Correo en la DEMO | Solo a dominios permitidos, con tope diario |
+| Búsqueda y reportes personalizados | Tiempo máximo de consulta y límite de filas |
+
+## 10. Dependencias y cadena de suministro
+
+| Regla | Detalle |
+|---|---|
+| Versiones exactas | Sin rangos abiertos. El archivo de bloqueo se sube al repositorio |
+| Instalación | `pnpm install --frozen-lockfile` en la construcción de la imagen |
+| Antigüedad mínima | `minimumReleaseAge` de 7 días: no se instala nada publicado hace menos |
+| Degradación de confianza | `trustPolicy: no-downgrade` |
+| Scripts de instalación | Bloqueados, salvo una lista explícita en `allowBuilds` |
+| Subdependencias | `blockExoticSubdeps` activo |
+| Auditoría | `pnpm audit` antes de cada despliegue. Una vulnerabilidad alta sin mitigación bloquea el despliegue |
+| Nuevas dependencias | Se consultan antes. Ver `docs/07-arquitectura-y-stack.md` |
+| Herramientas remotas | No ejecutar paquetes al vuelo (`pnpm dlx`, `npx`) sin consultarlo |
+
+Estas opciones de pnpm van en `pnpm-workspace.yaml`.
+
+## 11. Secretos e infraestructura
+
+| Regla | Detalle |
+|---|---|
+| Secretos | Solo en variables de entorno del servidor. Nunca en el repositorio, en el código, en la base, en la bitácora ni en los registros |
+| `.env` | Fuera del repositorio. `.env.example` solo lleva valores falsos |
+| Claude Code | Tiene denegada la lectura de `.env` (ver `.claude/settings.json`) |
+| Separación | Secretos distintos para desarrollo, DEMO y producción |
+| Base de datos | Sin puerto público. Usuario de aplicación con permisos mínimos |
+| Servidor | Acceso por llave SSH. Cortafuegos con solo los puertos web. Actualizaciones de seguridad al día |
+| Contenedores | Usuario sin privilegios y sistema de archivos de solo lectura |
+| Respaldos | Cifrados, fuera del servidor, con restauración ensayada |
+| Errores | El usuario ve un mensaje breve con un código de referencia. El detalle queda en los registros del servidor |
+
+## 12. Protección de la DEMO
+
+La DEMO debe seguir operativa desde el 21/12 hasta la adjudicación, aunque alguien la use con mala intención.
+
+| Riesgo | Medida |
+|---|---|
+| Alguien cambia la contraseña de una cuenta de demostración | Las cuentas marcadas `esCuentaDemo` no pueden cambiar su contraseña ni su correo, activar el segundo factor, ni ser bloqueadas, desactivadas o editadas por otro usuario |
+| Alguien borra o estropea los datos | No hay borrado físico. Además, los datos ficticios se restauran cada noche |
+| Alguien quita permisos al rol de demostración | Los roles de sistema se restauran en el reinicio nocturno |
+| Alguien cambia la contraseña del usuario de prueba de Entra | El reinicio nocturno la restablece, o un control diario avisa si el ingreso falla |
+| Uso de la DEMO para enviar correo no deseado | Destinatarios limitados a dominios permitidos y tope diario |
+| Agotar la cuota de OCR o llenar el almacén | Topes diarios de OCR y de subidas. Limpieza en el reinicio |
+| Caída del servidor | Monitor externo cada minuto con aviso inmediato al teléfono. Reinicio automático de los contenedores |
+| Ataque de fuerza bruta o de carga | Límites de peticiones y protección de Cloudflare |
+| Carga de datos reales por error | Franja permanente «Ambiente de demostración con datos ficticios» |
+
+Las acciones de administración de la DEMO que no deben ser públicas (reinicio manual, cambios de configuración externa) se hacen desde el servidor, no desde la interfaz.
+
+## 13. Lista de control por tarea
+
+Antes de marcar una tarea como terminada, comprobar lo que aplique:
+
+- [ ] Cada acción nueva usa el cliente de acciones y declara su permiso.
+- [ ] El servicio comprueba el alcance sobre el registro concreto.
+- [ ] Toda entrada tiene esquema Zod.
+- [ ] Hay una prueba sin permiso y una prueba fuera de alcance.
+- [ ] La operación escribe en la bitácora dentro de la transacción.
+- [ ] No se agregó SQL manual fuera de los lugares permitidos.
+- [ ] Ningún secreto, contraseña ni dato sensible llega a registros, bitácora o respuestas de error.
+- [ ] Los listados nuevos paginan en el servidor y filtran por alcance.
+- [ ] Los archivos nuevos pasan por la validación de contenido.
+- [ ] No se agregó ninguna dependencia sin consultarlo.
+- [ ] Las cuentas de demostración siguen protegidas.
+
+## 14. Revisión de seguridad antes de la entrega (tarea T15.4)
+
+1. Recorrer todas las acciones de servidor y rutas API, y confirmar permiso y alcance.
+2. Probar con dos usuarios de regiones distintas el acceso cruzado por URL a tarjetas, rendiciones, documentos y exportaciones.
+3. Intentar subir un archivo ejecutable renombrado como imagen o como PDF.
+4. Revisar las cabeceras de respuesta de la DEMO.
+5. Buscar secretos en el repositorio y en su historial.
+6. Ejecutar `pnpm audit`.
+7. Intentar modificar la bitácora con el usuario de base de datos de la aplicación.
+8. Intentar cada acción prohibida con una cuenta de demostración.
+9. Confirmar que un error forzado no muestra detalles técnicos.
+10. Restaurar el último respaldo en un ambiente limpio.
