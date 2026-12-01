@@ -18,3 +18,8 @@ allowBuilds:
   # Su script solo verifica el binario de la plataforma, que pnpm ya instala
   # como dependencia opcional (@esbuild/<plataforma>). No hace falta ejecutarlo.
   esbuild: false
+  # Su preinstall solo avisa si la versión de Node.js no es compatible; devEngines ya la exige.
+  prisma: false
+  # Su postinstall descarga el motor de migraciones, pero la CLI lo descarga igual, desde el
+  # mismo origen, la primera vez que lo necesita.
+  '@prisma/engines': false

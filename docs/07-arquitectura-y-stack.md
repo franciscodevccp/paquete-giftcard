@@ -35,7 +35,7 @@ Por qué esta forma:
 
 ## Versiones
 
-Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10).
+Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable.
 
 ### Base
 
@@ -52,7 +52,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 |---|---|---|
 | `next` | 16.4.6 | Framework. Mínimo seguro 16.4.5. Mantener siempre el último parche |
 | `react`, `react-dom` | 19.3.1 | |
-| `prisma` (solo desarrollo), `@prisma/client`, `@prisma/adapter-pg` | 7.10.1 | Acceso a datos. Instalar con la versión escrita: la etiqueta `latest` de `prisma` apunta a una versión candidata de la 8 |
+| `prisma` (solo desarrollo), `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 | Acceso a datos. Instalar con la versión escrita: la etiqueta `latest` de `prisma` apunta a una versión candidata de la 8. No usar la 7.10.x mientras su CLI se publique sin procedencia (ver «Trampas conocidas») |
 | `pg` | 8.23.1 | Controlador de PostgreSQL |
 | `pg-boss` | 12.40.0 | Colas y tareas programadas sobre PostgreSQL |
 | `zod` | 4.6.7 | Validación de toda entrada |
@@ -134,8 +134,14 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Next.js 16 | Las acciones de servidor tienen un límite de tamaño de cuerpo. Para subir archivos de 10 MB hay que configurarlo o usar una ruta API. Revisar la documentación vigente |
 | Prisma 7 | Necesita `prisma.config.ts`. El generador es `prisma-client` y exige `output` |
 | Prisma 7 | El cliente se crea con un adaptador (`@prisma/adapter-pg`) |
+| Prisma 7 | La CLI `prisma` 7.10.0 y 7.10.1 la publicó la cuenta `prismabot` con un token, sin procedencia SLSA, y `trustPolicy: no-downgrade` la rechaza como posible toma del paquete. Prisma lo cambió a propósito (PR prisma/orm#30035), pero el problema sigue abierto (issue prisma/orm#30850). Se usa la 7.9.1 en los tres paquetes hasta que una versión nueva vuelva a la publicación confiable |
 | Prisma 7 | No carga `.env` solo: hay que cargarlo de forma explícita |
-| Prisma 7 | La CLI arrastra una dependencia con una vulnerabilidad conocida (`effect`). Se mantiene solo en desarrollo: la imagen de producción no la incluye. Alternativa: forzar `effect` 3.22.5 con `overrides` |
+| Prisma 7 | `migrate dev` ya no ejecuta `prisma generate` ni la semilla, y la instalación tampoco genera el cliente. `pnpm db:migrar` encadena la generación y `postinstall` genera el cliente al instalar |
+| Prisma 7 | `env()` de `prisma/config` falla si la variable no existe, incluso en `prisma generate`. `prisma.config.ts` lee `process.env` para que la generación funcione sin base de datos |
+| Prisma 7 | `migrate dev` crea una base sombra, así que el usuario de migraciones necesita `CREATEDB`. Solo en desarrollo: `migrate deploy` no la usa |
+| Prisma 7 | La CLI 7.9.1 arrastra dependencias con avisos de seguridad: `effect` y `deepmerge-ts` (por `@prisma/config`), `mysql2` (dos avisos; solo afectan conexiones a MySQL) y `cross-spawn` (por `@prisma/dev`). Se mantiene solo en desarrollo: la imagen de producción no la incluye. Alternativa: forzar versiones corregidas con `overrides` |
+| Prisma 7 | La CLI descarga el motor de migraciones la primera vez que lo necesita, así que el script de instalación de `@prisma/engines` queda bloqueado. La imagen que aplique migraciones necesita ese motor: descargarlo al construirla |
+| pnpm 12 | Si el archivo de bloqueo y `node_modules` están al día, `pnpm install` no ejecuta el `postinstall` del proyecto. Por eso `pnpm verificar` genera el cliente de Prisma al empezar |
 | Better Auth | Sin registro público. Las tablas las genera su herramienta y no se renombran |
 | Better Auth SSO | Por defecto cualquier usuario autenticado puede registrar proveedores. Hay que limitarlo |
 | `sharp` | La versión precompilada no decodifica HEIC |
@@ -275,7 +281,8 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | `APP_URL` | URL pública |
 | `NEXT_PUBLIC_NOMBRE_PLATAFORMA` | Nombre visible de la plataforma |
 | `DATABASE_URL` | Conexión de la aplicación (usuario con permisos limitados) |
-| `DATABASE_URL_MIGRACIONES` | Conexión para migraciones (usuario dueño del esquema) |
+| `DATABASE_URL_MIGRACIONES` | Conexión para migraciones (usuario dueño del esquema). La leen solo las migraciones: el proceso de la aplicación no la recibe y `src/server/entorno.ts` no la valida |
+| `DATABASE_URL_PRUEBAS`, `DATABASE_URL_MIGRACIONES_PRUEBAS` | Base de pruebas de integración, con los mismos dos usuarios. Si no están definidas, las pruebas usan las de `.env.example` |
 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Autenticación |
 | `SSO_ORIGENES_CONFIABLES` | Orígenes de proveedores de identidad permitidos |
 | `ALMACEN_PROVEEDOR`, `ALMACEN_RUTA_LOCAL`, `GCS_BUCKET`, `GOOGLE_APPLICATION_CREDENTIALS` | Documentos |
@@ -289,10 +296,12 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 
 | Tema | Regla |
 |---|---|
-| Usuarios | Dos: uno para la aplicación, con lectura y escritura de datos, y otro para migraciones, dueño del esquema |
+| Usuarios | Dos: `giftcard_app`, para la aplicación, y `giftcard_migraciones`, dueño de las bases y del esquema. Los crea el script de inicio de la base (`docker/postgres/inicializar.sh`) con contraseñas que llegan por variables de entorno, porque una migración no puede llevar contraseñas |
+| Permisos | Los fija la primera migración. En cada tabla y secuencia nueva, la aplicación puede leer, insertar y actualizar, pero no borrar filas. No puede crear tablas, ni siquiera temporales, ni borrarlas. Una tabla que necesite `DELETE` (por ejemplo, las sesiones de Better Auth) lo recibe en su propia migración. La semilla y el reinicio de la DEMO usan el usuario de migraciones |
 | Bitácora | El usuario de la aplicación solo puede insertar y leer en `evento_auditoria` y `registro_acceso`. Un disparador rechaza cualquier `UPDATE` o `DELETE` |
 | Migraciones | Siempre con `prisma migrate`. Nunca se edita una migración ya aplicada. Las migraciones destructivas se consultan antes |
-| SQL manual | Solo dentro de migraciones (extensiones, índices parciales, disparadores, columna `tsvector`, restricciones `CHECK`) y en la búsqueda de documentos, siempre con parámetros |
+| SQL manual | Solo dentro de migraciones (extensiones, índices parciales, disparadores, columna `tsvector`, restricciones `CHECK`), en la búsqueda de documentos, siempre con parámetros, y en las utilidades de `tests/integracion/` que vacían la base de pruebas o comprueban permisos |
+| Desarrollo local | `pnpm db:levantar` levanta PostgreSQL 18.7 con Docker (`docker/compose.desarrollo.yml`) en el puerto 5433 de `127.0.0.1`, con las bases `giftcard` y `giftcard_pruebas`. Usa el 5433 para no chocar con un PostgreSQL instalado en el equipo. Ahí `giftcard_migraciones` puede crear bases, porque `prisma migrate dev` necesita una base sombra |
 | Conexiones | Un grupo de conexiones por proceso, dimensionado para un servidor de 2 vCPU |
 | Zona horaria | La base guarda UTC. La conversión a hora de Chile ocurre al mostrar |
 
@@ -347,6 +356,7 @@ Reglas de despliegue:
 - **El nombre de cada prueba empieza con el ID del requisito que cubre:** `E.8 rechaza un gasto que supera el saldo disponible`.
 - `pnpm requisitos` lista los ID que todavía no tienen prueba.
 - `pnpm verificar` ejecuta lint, tipos y pruebas unitarias y de integración. Debe pasar antes de cerrar cualquier tarea.
+- Las pruebas de integración usan la base `giftcard_pruebas` con el usuario de la aplicación. Antes de correr se le aplican las migraciones, y `limpiarBase()` la vacía entre pruebas. Necesitan la base local levantada (`pnpm db:levantar`).
 
 ## Metas de rendimiento
 

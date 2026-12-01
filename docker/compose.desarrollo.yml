@@ -1,0 +1,34 @@
+# Base de datos local para desarrollo y pruebas (docs/07-arquitectura-y-stack.md, «Base de datos»).
+#
+# Uso: pnpm db:levantar. Los valores son falsos y sirven solo en el equipo local; son los mismos
+# de .env.example. La DEMO y producción usan su propio archivo, con secretos reales.
+#
+# El script de inicio corre una sola vez, con el volumen vacío. Para empezar de cero:
+#   docker compose -f docker/compose.desarrollo.yml down --volumes
+name: giftcard-desarrollo
+
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_PASSWORD: ejemplo-clave-superusuario
+      # Contraseñas de los dos usuarios de la plataforma (docker/postgres/inicializar.sh).
+      GIFTCARD_MIGRACIONES_CLAVE: ejemplo-clave-migraciones
+      GIFTCARD_APP_CLAVE: ejemplo-clave-app
+    ports:
+      # Solo en el propio equipo, y en el 5433 para no chocar con un PostgreSQL instalado.
+      - '127.0.0.1:5433:5432'
+    volumes:
+      # Desde la versión 18, la imagen guarda los datos bajo /var/lib/postgresql.
+      - datos:/var/lib/postgresql
+      - ./postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Por TCP: mientras corre el script de inicio, el servidor solo escucha por socket, así que
+      # la base queda «sana» recién cuando acepta conexiones de la plataforma.
+      test: ['CMD', 'pg_isready', '--host=127.0.0.1', '--username=postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  datos:

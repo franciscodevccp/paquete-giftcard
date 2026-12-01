@@ -69,6 +69,7 @@ Habilidades disponibles: `/siguiente-tarea`, `/revisar-tarea`, `/verificar-requi
 - `pnpm verificar`: lint, tipos y pruebas unitarias y de integración. Obligatorio antes de cerrar una tarea.
 - `pnpm test:e2e`: pruebas de extremo a extremo con Playwright.
 - `pnpm requisitos`: lista los ID de requisitos que todavía no tienen prueba.
+- `pnpm db:levantar`: levanta la base de datos local con Docker (PostgreSQL 18.7 en el puerto 5433).
 - `pnpm db:migrar`: crea y aplica una migración.
 - `pnpm db:generar`: regenera el cliente de Prisma.
 - `pnpm db:sembrar`: carga los datos ficticios de la demo.
@@ -76,12 +77,12 @@ Habilidades disponibles: `/siguiente-tarea`, `/revisar-tarea`, `/verificar-requi
 
 ## Stack
 
-Node.js 26 LTS, pnpm 12, TypeScript 6.0.3, Next.js 16.4.6 (App Router), React 19.3.1, PostgreSQL 18, Prisma 7.10.1 con `@prisma/adapter-pg`, Better Auth 1.7.29, Zod 4, Tailwind CSS 4, shadcn/ui y pg-boss 12. El detalle y las versiones exactas están en `docs/07-arquitectura-y-stack.md`.
+Node.js 26 LTS, pnpm 12, TypeScript 6.0.3, Next.js 16.4.6 (App Router), React 19.3.1, PostgreSQL 18, Prisma 7.9.1 con `@prisma/adapter-pg`, Better Auth 1.7.29, Zod 4, Tailwind CSS 4, shadcn/ui y pg-boss 12. El detalle y las versiones exactas están en `docs/07-arquitectura-y-stack.md`.
 
 Trampas conocidas:
 
 - **Next.js 16:** el interceptor de peticiones es `src/proxy.ts`, no `middleware.ts`. No uses `use cache` ni Cache Components.
-- **Prisma 7:** el cliente se genera en `src/generated/prisma` y se crea con adaptador. Importa siempre desde `src/server/db.ts`. Instala `prisma@7.10.1` con la versión escrita, porque la etiqueta `latest` apunta a una versión candidata.
+- **Prisma 7:** el cliente se genera en `src/generated/prisma` y se crea con adaptador. Importa siempre desde `src/server/db.ts`. Instala `prisma@7.9.1` con la versión escrita, porque la etiqueta `latest` apunta a una versión candidata. No uses la 7.10.x: su CLI se publicó sin procedencia y pnpm la rechaza.
 - **TypeScript 6, no 7:** `typescript-eslint` todavía no admite la 7.
 - **ESLint 9, no 10:** la 10 choca con los plugins de `eslint-config-next`.
 

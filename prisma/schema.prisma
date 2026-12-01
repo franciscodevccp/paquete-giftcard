@@ -1,0 +1,12 @@
+// Esquema de datos de la plataforma (docs/04-modelo-de-datos.md).
+// Las entidades se agregan con la tarea que las necesita. La conexión está en prisma.config.ts.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}

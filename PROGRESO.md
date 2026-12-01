@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 0. Base del proyecto
-- **Próxima tarea:** T0.2
+- **Próxima tarea:** T0.3
 - **Último despliegue en la DEMO:** ninguno
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -16,7 +16,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 
 ### Fase 0. Base del proyecto (mar 1/12)
 - [x] T0.1 Repositorio y herramientas · A.1
-- [ ] T0.2 Base de datos · J.13
+- [x] T0.2 Base de datos · J.13
 - [ ] T0.3 Estructura visual · A.1, O.7
 - [ ] T0.4 Piezas transversales · B.4, B.6
 - [ ] T0.5 Despliegue de la DEMO · A.3, B.6, K.14, L.7 · ambos
@@ -111,12 +111,16 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 
 Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs/`. Luego pasarla al documento que corresponda.
 
-- 01/12 · `DATABASE_URL_MIGRACIONES` no la valida ni la lee la aplicación, solo las migraciones (T0.2): así el proceso de la aplicación no recibe las credenciales del dueño del esquema. Pasar a `docs/07` («Variables de entorno»).
 - 01/12 · La validación del entorno (`src/server/entorno.ts`) también exige las variables del proveedor elegido y los límites de correo con `ENTORNO=demo`. Fuera de desarrollo rechaza la firma simulada y los secretos de `.env.example` (llevan la palabra «ejemplo»). Si falla, `src/server/arranque.ts` termina el proceso.
 - 01/12 · Las pruebas de extremo a extremo levantan `pnpm dev` con los valores de `.env.example`. Con `E2E_URL` apuntan a otro servidor, por ejemplo la DEMO.
 - 01/12 · Estilo: Prettier con comillas simples y 100 columnas, sin formatear Markdown ni `docs/`. ESLint suma `no-floating-promises` y `no-misused-promises` con información de tipos. `.gitattributes` fija finales de línea LF. `allowBuilds` deja `esbuild: false`: su script solo verifica un binario que pnpm ya instala.
-- **Pendiente desde el 05/12:** `pnpm audit` informa una vulnerabilidad crítica en `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m, solo Windows al ejecutar archivos `.bat`). La trae ESLint, solo en desarrollo, y no entra en la imagen de producción, así que no bloquea el despliegue. La corrección (7.1.x) se publicó el 28/11: actualizar el archivo de bloqueo cuando cumpla 7 días. Next.js trae otra copia interna que solo usan sus comandos de desarrollo y compilación.
+- **Pendiente desde el 05/12:** `pnpm audit` informa una vulnerabilidad crítica en `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m, solo Windows al ejecutar archivos `.bat`). La traen ESLint y la CLI de Prisma (por `@prisma/dev`), solo en desarrollo, y no entra en la imagen de producción, así que no bloquea el despliegue. La corrección (7.1.x) se publicó el 28/11: actualizar el archivo de bloqueo cuando cumpla 7 días. Next.js trae otra copia interna que solo usan sus comandos de desarrollo y compilación.
 - Observación: npm marca `eslint` 9.39.5 como obsoleta. Se mantiene porque `docs/07` exige ESLint 9.
+- 01/12 · Prisma quedó en 7.9.1 por decisión de la persona: la CLI 7.10.x se publicó sin procedencia y pnpm la rechaza (ver trampas en `docs/07`). **Pendiente:** subir a la versión vigente cuando la CLI vuelva a la publicación confiable (issue prisma/orm#30850).
+- 01/12 · Avisos para tareas siguientes, derivados de los permisos de T0.2:
+  - T0.5: la imagen que aplica migraciones debe traer el motor de Prisma.
+  - T0.6: pg-boss crea su esquema al iniciar, y el usuario de la aplicación no puede crear tablas. Hay que instalar ese esquema con el usuario de migraciones (revisar la documentación de pg-boss 12).
+  - T1.6: los permisos por defecto incluyen `UPDATE`; la migración de la bitácora debe quitarlo en `evento_auditoria` y `registro_acceso`. Si además bloquea `TRUNCATE`, `limpiarBase()` debe seguir pudiendo vaciar la base de pruebas.
 
 ## Bitácora de sesiones
 

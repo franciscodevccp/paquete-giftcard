@@ -7,6 +7,9 @@
 next-env.d.ts
 *.tsbuildinfo
 
+# Cliente de Prisma: lo genera `prisma generate` al instalar
+/src/generated/
+
 # Pruebas
 /coverage/
 /test-results/
