@@ -1,0 +1,10 @@
+# Prettier también respeta .gitignore.
+
+# Especificación y documentos: se editan a mano, sin formateo automático
+*.md
+docs/
+.claude/
+
+# Generados
+pnpm-lock.yaml
+src/generated/

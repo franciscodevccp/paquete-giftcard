@@ -1,0 +1,13 @@
+# Finales de línea LF en todo el repositorio, también en Windows,
+# para que Prettier y las pruebas den el mismo resultado en cualquier equipo.
+* text=auto eol=lf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.xlsx binary
+*.zip binary

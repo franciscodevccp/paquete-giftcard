@@ -1,0 +1,29 @@
+# Dependencias
+/node_modules
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Pruebas
+/coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Variables de entorno: solo se sube el ejemplo, con valores falsos
+.env
+.env.*
+!.env.example
+
+# Llaves y credenciales
+*.pem
+*.key
+credenciales*.json
+
+# Sistema
+.DS_Store
+Thumbs.db

@@ -1,0 +1,20 @@
+# Opciones de seguridad de la cadena de suministro (docs/08-seguridad.md, sección 10).
+
+# No se instala nada publicado hace menos de 7 días (10.080 minutos).
+# Si una versión fijada no cumple la antigüedad, la instalación falla.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+
+# La instalación falla si una versión llega con menos evidencia de confianza
+# que las versiones publicadas antes.
+trustPolicy: no-downgrade
+
+# Solo las dependencias directas pueden venir de fuentes exóticas (git, tarball).
+blockExoticSubdeps: true
+
+# Los scripts de instalación de las dependencias están bloqueados.
+# Solo se ejecutan los que se revisan y se marcan aquí con true.
+allowBuilds:
+  # Su script solo verifica el binario de la plataforma, que pnpm ya instala
+  # como dependencia opcional (@esbuild/<plataforma>). No hace falta ejecutarlo.
+  esbuild: false

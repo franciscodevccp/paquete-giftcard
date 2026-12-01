@@ -35,13 +35,13 @@ Por qué esta forma:
 
 ## Versiones
 
-Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.**
+Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10).
 
 ### Base
 
 | Componente | Versión | Notas |
 |---|---|---|
-| Node.js | 26 LTS | LTS desde el 28/10/2026. No trae Corepack: en Docker, pnpm se instala aparte |
+| Node.js | 26 LTS (26.13.1) | LTS desde el 28/10/2026. Se usa la 26.13.1, última versión de seguridad con 7 días de publicada al 01/12/2026. No trae Corepack: en Docker, pnpm se instala aparte |
 | pnpm | 12.23.0 | Único gestor de paquetes del proyecto |
 | TypeScript | 6.0.3 | Modo estricto. No usar la 7: `typescript-eslint` aún no la admite |
 | PostgreSQL | 18.7 | No usar la 19 |
@@ -102,11 +102,11 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `eslint-config-next` | 16.4.6 |
 | `typescript-eslint` | 8.74.0 |
 | `prettier` | 3.10.1 |
-| `vitest` | 5.1.2 |
+| `vitest` | 5.1.1 |
 | `@playwright/test` | 1.65.1 |
 | `tsx` | 4.23.15 |
 | `dotenv` | 18.0.10 |
-| `@types/node`, `@types/react` | 26.6.11, 19.3.3 |
+| `@types/node`, `@types/react` | 26.6.7, 19.3.1 |
 
 ### Descartados
 
@@ -119,7 +119,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `@react-email/components` | Obsoleto |
 | TypeScript 7, Prisma 8, ESLint 10, PostgreSQL 19 | Demasiado nuevos o incompatibles con el resto |
 
-**Agregar una dependencia** exige consultarlo antes, verificar su versión y fecha en el registro de npm, pasar `pnpm audit` y anotarla en esta tabla.
+**Agregar una dependencia** exige consultarlo antes, verificar su versión y fecha en el registro de npm (al menos 7 días de publicada), pasar `pnpm audit` y anotarla en esta tabla.
 
 ## Trampas conocidas de estas versiones
 
@@ -128,6 +128,8 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Next.js 16 | El interceptor de peticiones es `src/proxy.ts`. El archivo `middleware.ts` ya no se usa |
 | Next.js 16 | Turbopack es el compilador por defecto |
 | Next.js 16 | No usar `use cache`, Cache Components ni el optimizador de imágenes remotas |
+| Next.js 16 | `next dev`, `next build` y `next typegen` instalan por su cuenta `typescript`, `@types/react` o `@types/node` si faltan en `package.json`. Revisar `package.json` después de ejecutarlos |
+| Next.js 16 | Si `register()` de `instrumentation.ts` lanza un error, el servidor lo registra y sigue corriendo. Para que no inicie hay que terminar el proceso (`src/server/arranque.ts`) |
 | Next.js 16 | Las acciones de servidor tienen un límite de tamaño de cuerpo. Para subir archivos de 10 MB hay que configurarlo o usar una ruta API. Revisar la documentación vigente |
 | Prisma 7 | Necesita `prisma.config.ts`. El generador es `prisma-client` y exige `output` |
 | Prisma 7 | El cliente se crea con un adaptador (`@prisma/adapter-pg`) |
