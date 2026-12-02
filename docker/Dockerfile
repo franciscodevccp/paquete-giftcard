@@ -5,9 +5,11 @@
 #
 # Etapas:
 # - dependencias: todas las dependencias y el cliente de Prisma generado.
-# - construccion: compila Next.js en modo autónomo (`output: 'standalone'`).
+# - construccion: compila Next.js en modo autónomo (`output: 'standalone'`) y empaqueta el proceso de
+#   trabajos en un solo archivo (dist/trabajos.mjs).
 # - migraciones: aplica las migraciones con la CLI de Prisma. No entra en la imagen de la aplicación.
-# - aplicacion: solo la salida autónoma, con un usuario sin privilegios.
+# - aplicacion: solo la salida autónoma y el proceso de trabajos, con un usuario sin privilegios. La
+#   aplicación corre con `node server.js` y el proceso de trabajos con `node trabajos.mjs`.
 
 FROM node:26.13.1-trixie-slim AS base
 # openssl: Prisma lo usa para elegir su motor de migraciones. pnpm se instala aparte: Node 26 no trae
@@ -28,7 +30,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 FROM dependencias AS construccion
 COPY . .
-RUN pnpm build
+RUN pnpm build && pnpm construir:trabajos
 
 FROM dependencias AS migraciones
 USER node
@@ -44,6 +46,7 @@ WORKDIR /app
 RUN mkdir -p /datos/almacen && chown node:node /datos/almacen
 COPY --from=construccion --chown=node:node /app/.next/standalone ./
 COPY --from=construccion --chown=node:node /app/.next/static ./.next/static
+COPY --from=construccion --chown=node:node /app/dist/trabajos.mjs ./trabajos.mjs
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

@@ -2,8 +2,10 @@
 #
 # Variables (en /srv/giftcard/.env, que genera docker/demo/preparar-servidor.sh):
 # - VERSION: commit desplegado; lo actualiza el despliegue.
-# - POSTGRES_PASSWORD, GIFTCARD_MIGRACIONES_CLAVE, GIFTCARD_APP_CLAVE: claves de la base.
-# La configuración de la aplicación está en /srv/giftcard/aplicacion.env.
+# - POSTGRES_PASSWORD, GIFTCARD_MIGRACIONES_CLAVE, GIFTCARD_APP_CLAVE, GIFTCARD_TRABAJOS_CLAVE: claves
+#   de la base.
+# La configuración de la aplicación está en /srv/giftcard/aplicacion.env. El proceso de trabajos usa
+# la misma, más su propia conexión a las colas.
 #
 # El servidor es compartido: la aplicación escucha solo en 127.0.0.1:3070, detrás del nginx del
 # servidor, y la base no publica puertos. Cada servicio tiene un límite de memoria.
@@ -17,6 +19,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
       GIFTCARD_MIGRACIONES_CLAVE: ${GIFTCARD_MIGRACIONES_CLAVE:?falta GIFTCARD_MIGRACIONES_CLAVE en .env}
       GIFTCARD_APP_CLAVE: ${GIFTCARD_APP_CLAVE:?falta GIFTCARD_APP_CLAVE en .env}
+      GIFTCARD_TRABAJOS_CLAVE: ${GIFTCARD_TRABAJOS_CLAVE:?falta GIFTCARD_TRABAJOS_CLAVE en .env}
     volumes:
       - datos:/var/lib/postgresql
       - ./postgres:/docker-entrypoint-initdb.d:ro
@@ -68,6 +71,41 @@ services:
         - -e
         - "fetch('http://127.0.0.1:3000/api/salud').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
       interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Proceso de trabajos (docs/07-arquitectura-y-stack.md, «Tareas en segundo plano»): la misma imagen
+  # con otro comando. Corre las tareas programadas en hora de Chile.
+  worker:
+    image: giftcard-demo:${VERSION:?falta VERSION en .env}
+    command: ['node', 'trabajos.mjs']
+    restart: unless-stopped
+    env_file: [aplicacion.env]
+    environment:
+      ENTORNO: ${ENTORNO_DE_LA_APLICACION:-demo}
+      VERSION_DE_LA_APLICACION: ${VERSION}
+      DATABASE_URL_TRABAJOS: postgresql://giftcard_trabajos:${GIFTCARD_TRABAJOS_CLAVE:?falta GIFTCARD_TRABAJOS_CLAVE en .env}@db:5432/giftcard
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 256m
+    # Deja terminar la tarea en curso: el proceso espera hasta 30 segundos al detenerse.
+    stop_grace_period: 40s
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # El proceso toca este archivo cada 30 segundos (src/worker.ts).
+      test:
+        - CMD
+        - node
+        - -e
+        - "process.exit(Date.now() - require('node:fs').statSync('/tmp/giftcard-trabajos-vivo').mtimeMs < 90000 ? 0 : 1)"
+      interval: 15s
       timeout: 5s
       retries: 3
       start_period: 30s

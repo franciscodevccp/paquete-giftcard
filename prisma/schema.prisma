@@ -10,3 +10,20 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// 11. Tareas en segundo plano
+
+/// Ejecución de una tarea programada: una fila por tarea y franja. La clave única impide que una
+/// tarea que corre dos veces duplique sus efectos (docs/04, «Tareas en segundo plano»).
+model EjecucionTarea {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tarea      String
+  /// Inicio de la franja que cubre la ejecución, en UTC.
+  franja     DateTime @db.Timestamptz(3)
+  iniciadaEn DateTime @default(now()) @map("iniciada_en") @db.Timestamptz(3)
+  /// Resultado breve, sin datos personales.
+  detalle    Json?
+
+  @@unique([tarea, franja])
+  @@map("ejecucion_tarea")
+}

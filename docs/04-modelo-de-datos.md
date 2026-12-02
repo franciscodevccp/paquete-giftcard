@@ -415,6 +415,24 @@ Los parámetros y sus valores por defecto están en `docs/05-reglas-de-negocio.m
 
 ---
 
+## 11. Tareas en segundo plano
+
+### EjecucionTarea
+
+Registro de las tareas programadas (I.1; `docs/07-arquitectura-y-stack.md`, «Tareas en segundo plano»). Una fila por tarea y franja: la clave única impide que una tarea que corre dos veces duplique sus efectos. Se agregó en T0.6.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | UUID v7 | |
+| `tarea` | texto | Nombre de la tarea, por ejemplo `sistema.latido` |
+| `franja` | fecha y hora | Inicio de la franja que la ejecución cubre, en UTC. Único junto con `tarea` |
+| `iniciadaEn` | fecha y hora | |
+| `detalle` | JSON, opcional | Resultado breve, sin datos personales |
+
+Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no forma parte de este modelo.
+
+---
+
 ## Índices y restricciones que no se pueden olvidar
 
 | Tabla | Índice o restricción | Motivo |

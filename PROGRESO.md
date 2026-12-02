@@ -5,8 +5,8 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 0. Base del proyecto
-- **Próxima tarea:** T0.6
-- **Último despliegue en la DEMO:** 01/12/2026 22:40 (hora de Chile), commit «T0.5: despliegue de la DEMO», en https://demo-giftcard.aeroconce.cl
+- **Próxima tarea:** T0.7 (persona). La siguiente de Claude Code es T1.1
+- **Último despliegue en la DEMO:** 01/12/2026 23:02 (hora de Chile), commit «T0.6: colas y tareas programadas», en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
 
@@ -20,7 +20,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T0.3 Estructura visual · A.1, O.7
 - [x] T0.4 Piezas transversales · B.4, B.6
 - [~] T0.5 Despliegue de la DEMO · A.3, B.6, K.14, L.7 · ambos
-- [ ] T0.6 Colas y tareas programadas · I.1
+- [x] T0.6 Colas y tareas programadas · I.1
 - [ ] T0.7 Pruebas de viabilidad de los servicios externos · O.1, O.3, O.8, O.14 · persona
 ### Fase 1. Acceso, usuarios y auditoría (mié 2 y jue 3/12)
 - [ ] T1.1 Inicio de sesión · B.5, B.3
@@ -119,7 +119,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 01/12 · Prisma quedó en 7.9.1 por decisión de la persona: la CLI 7.10.x se publicó sin procedencia y pnpm la rechaza (ver trampas en `docs/07`). **Pendiente:** subir a la versión vigente cuando la CLI vuelva a la publicación confiable (issue prisma/orm#30850).
 - 01/12 · Avisos para tareas siguientes, derivados de los permisos de T0.2:
   - T0.5: la imagen que aplica migraciones debe traer el motor de Prisma.
-  - T0.6: pg-boss crea su esquema al iniciar, y el usuario de la aplicación no puede crear tablas. Hay que instalar ese esquema con el usuario de migraciones (revisar la documentación de pg-boss 12).
   - T1.6: los permisos por defecto incluyen `UPDATE`; la migración de la bitácora debe quitarlo en `evento_auditoria` y `registro_acceso`. Si además bloquea `TRUNCATE`, `limpiarBase()` debe seguir pudiendo vaciar la base de pruebas.
 - 01/12 · El motivo de una acción que no se puede deshacer pide al menos 10 caracteres (`src/lib/validaciones.ts`). Las bases no fijan un largo: es un supuesto, y cada diálogo puede pedir otro.
 - 01/12 · Avisos para tareas siguientes, derivados de la estructura de T0.3:
@@ -138,9 +137,14 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 01/12 · DEMO (T0.5) en https://demo-giftcard.aeroconce.cl, con el mecanismo del servidor compartido (ver `docs/07`, «Despliegue», y `docs/operacion/despliegue.md`). Avisos:
   - **Pendiente (persona):** configurar el monitor externo cada minuto con aviso al teléfono y comprobar que avisa al detener la aplicación (`docs/operacion/despliegue.md`, «Monitor externo»). Con eso T0.5 queda completa.
   - La página de ingreso llega con T1.1; hasta entonces la DEMO muestra la portada.
-  - T0.6: agregar el servicio `worker` a `docker/demo/compose.yml` (misma imagen, otro comando).
   - Para T15.4: el nginx del servidor anuncia su versión (`Server: nginx/1.24.0 (Ubuntu)`). `server_tokens off` es global y afecta a todos los sitios del servidor: decidirlo con la persona.
   - La imagen de migraciones pesa unos 3,4 GB porque lleva todas las dependencias de desarrollo; comparte capas entre versiones. Se puede achicar más adelante.
+- 01/12 · Proceso de trabajos (T0.6). Avisos:
+  - I.1 tiene dos pruebas con su ID (el proceso agenda en hora de Chile, y la tarea corre y deja registro), pero sigue «Pendiente» en la matriz hasta que T7.1 genere las alertas.
+  - T7.1: `alertas.evaluar` y `tarjetas.vencer` se registran en `src/server/trabajos/tareas.ts` y escriben con el `tx` que reciben, también la bitácora (T1.6). Una tarea diaria necesita su franja por día en hora de Chile: `inicioDeFranja` sirve solo para tramos que dividen la hora.
+  - T10.3 o T14.4: `/api/salud` no informa el proceso de trabajos, así que el monitor externo no ve si se detiene. Se puede sumar al detalle de salud la última fila de `sistema.latido`.
+  - El contenedor `worker` no monta el volumen del almacén: sumarlo cuando una tarea lea o escriba documentos.
+  - **Pendiente (persona):** para correr `pnpm trabajos` en el equipo, agregar a `.env` la línea `DATABASE_URL_TRABAJOS` de `.env.example`. Claude Code no edita `.env`.
 
 ## Bitácora de sesiones
 
@@ -156,8 +160,8 @@ Formato:
 - Siguiente paso: ...
 ```
 
-### 2026-12-01 · T0.1 a T0.5
-- Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales y DEMO publicada en https://demo-giftcard.aeroconce.cl.
-- Verificación: `pnpm verificar` con 56 pruebas. Pruebas de extremo a extremo en tres perfiles: 21 en local y 27 contra la DEMO. Ensayo de despliegue fallido con vuelta atrás automática en 20 s.
-- Pendiente: T0.5 a medias, falta el monitor externo (persona).
-- Siguiente paso: T0.6.
+### 2026-12-01 · T0.1 a T0.6
+- Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales, DEMO publicada en https://demo-giftcard.aeroconce.cl y proceso de trabajos con pg-boss, cuya tarea de ejemplo corre cada 15 minutos en la DEMO.
+- Verificación: `pnpm verificar` con 65 pruebas. Pruebas de extremo a extremo en tres perfiles: 21 en local y 27 contra la DEMO. Ensayo de despliegue fallido con vuelta atrás automática en 20 s. En la DEMO, `sistema.latido` dejó su fila de las 23:00 (hora de Chile).
+- Pendiente: T0.5 a medias, falta el monitor externo (persona). Agregar `DATABASE_URL_TRABAJOS` al `.env` local (persona).
+- Siguiente paso: T0.7 (persona) y T1.1.

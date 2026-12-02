@@ -4,6 +4,9 @@
 # Next.js
 /.next/
 /out/
+
+# Proceso de trabajos empaquetado (`pnpm construir:trabajos`)
+/dist/
 next-env.d.ts
 *.tsbuildinfo
 

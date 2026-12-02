@@ -9,7 +9,7 @@ Respalda L.7 (puesta en producción reproducible con un solo comando) y K.18 (re
 | Dirección pública | https://demo-giftcard.aeroconce.cl |
 | Servidor | VPS de Hostinger `srv1946997` (Ubuntu 24.04), alias SSH `vps2`. Es compartido con otros proyectos: no se tocan sus contenedores ni sus sitios |
 | Carpeta | `/srv/giftcard`, legible solo por root |
-| Contenedores | Proyecto de Compose `giftcard-demo`: `app` (escucha en `127.0.0.1:3070`) y `db` (PostgreSQL 18.7, sin puertos publicados) |
+| Contenedores | Proyecto de Compose `giftcard-demo`: `app` (escucha en `127.0.0.1:3070`), `worker` (proceso de trabajos, desde T0.6) y `db` (PostgreSQL 18.7, sin puertos publicados) |
 | HTTPS | El nginx del servidor publica el sitio, con certificado de Let's Encrypt que renueva certbot y redirección de HTTP a HTTPS |
 | DNS | Cloudflare, zona `aeroconce.cl`: registro A `demo-giftcard` hacia la IP del servidor, en modo «Solo DNS» |
 
@@ -17,8 +17,8 @@ Contenido de `/srv/giftcard`:
 
 | Archivo o carpeta | Para qué |
 |---|---|
-| `.env` | Versión desplegada (`VERSION`) y claves de la base. Lo genera `preparar-servidor.sh` |
-| `aplicacion.env` | Configuración de la aplicación, con sus secretos. Lo genera `preparar-servidor.sh` |
+| `.env` | Versión desplegada (`VERSION`) y claves de la base. Lo genera `preparar-servidor.sh`. Si una versión nueva necesita una clave más, el despliegue la genera y la agrega (así llegó `GIFTCARD_TRABAJOS_CLAVE` en T0.6) |
+| `aplicacion.env` | Configuración de la aplicación y del proceso de trabajos, con sus secretos. Lo genera `preparar-servidor.sh` |
 | `compose.yml`, `postgres/` | Copias de `docker/demo/compose.yml` y `docker/postgres/` de la versión desplegada |
 | `versiones/<commit>/` | Código de las tres últimas versiones subidas |
 | `respaldos/` | Los diez últimos respaldos de la base tomados antes de un despliegue |
@@ -45,12 +45,13 @@ El comando:
 
 1. Sube el código del último commit a `/srv/giftcard/versiones/<commit>`.
 2. Construye en el servidor la imagen de la aplicación y la de migraciones (`docker/Dockerfile`).
-3. Levanta la base, si no estaba arriba.
-4. Respalda la base en `respaldos/`.
-5. Aplica las migraciones pendientes.
-6. Levanta la versión nueva y espera a que `/api/salud` responda.
-7. Si la versión nueva no queda sana en dos minutos, vuelve sola a la anterior y termina con error.
-8. Borra las versiones y las imágenes más antiguas, y conserva las tres últimas.
+3. Genera las claves nuevas que falten en `.env`.
+4. Levanta la base, si no estaba arriba, y crea los usuarios de la base que falten (`docker/postgres/inicializar.sh`).
+5. Respalda la base en `respaldos/`.
+6. Aplica las migraciones pendientes.
+7. Levanta la versión nueva de la aplicación y del proceso de trabajos, y espera a que ambos estén sanos y `/api/salud` responda.
+8. Si la versión nueva no queda sana en dos minutos, vuelve sola a la anterior y termina con error.
+9. Borra las versiones y las imágenes más antiguas, y conserva las tres últimas.
 
 La primera construcción en el servidor tarda unos cinco minutos. Las siguientes tardan alrededor de un minuto, porque reutilizan las capas de la imagen mientras no cambie el archivo de bloqueo. Un cambio solo de documentación o de pruebas no obliga a compilar de nuevo: `.dockerignore` deja `docs/` y `tests/` fuera de la imagen.
 
@@ -62,6 +63,18 @@ La revisión de salud responde `{"estado":"ok"}`:
 curl https://demo-giftcard.aeroconce.cl/api/salud
 ```
 
+Los contenedores, con su estado de salud (`app` y `worker` deben decir `healthy`):
+
+```bash
+ssh vps2 'docker compose --file /srv/giftcard/compose.yml ps'
+```
+
+Las últimas ejecuciones de las tareas programadas. La tarea `sistema.latido` deja una fila cada 15 minutos, en los minutos 00, 15, 30 y 45 (la franja se guarda en UTC):
+
+```bash
+ssh vps2 "docker compose --file /srv/giftcard/compose.yml exec -T db psql --username=postgres --dbname=giftcard --command='SELECT tarea, franja, iniciada_en FROM ejecucion_tarea ORDER BY franja DESC LIMIT 5'"
+```
+
 Las pruebas de extremo a extremo contra la DEMO, en PowerShell:
 
 ```powershell
@@ -70,7 +83,7 @@ $env:E2E_URL = 'https://demo-giftcard.aeroconce.cl'; pnpm test:e2e; Remove-Item 
 
 ## Si un despliegue falla
 
-El comando vuelve solo a la versión anterior y muestra las últimas líneas del registro de la aplicación. Revise ese mensaje, corrija en el repositorio, haga commit y despliegue de nuevo.
+El comando vuelve solo a la versión anterior, también el proceso de trabajos, y muestra las últimas líneas del registro de la aplicación y del proceso de trabajos. Si la versión anterior no trae el proceso de trabajos (es anterior a T0.6), lo detiene. Revise ese mensaje, corrija en el repositorio, haga commit y despliegue de nuevo.
 
 La vuelta atrás no deshace las migraciones. Si una migración dejó la base en mal estado, el respaldo previo está en `/srv/giftcard/respaldos/`. Restaurarlo se describe en `docs/operacion/recuperacion.md` (tarea T8.3).
 
@@ -133,3 +146,4 @@ ssh vps2 'docker compose --file /srv/giftcard/compose.yml start app'
 | 01/12/2026 | Primer despliegue en el servidor, con preparación y certificado | 5 min de construcción | La DEMO responde por HTTPS; HTTP redirige con 301 a HTTPS |
 | 01/12/2026 | Despliegue de una versión nueva | 70 s | Respaldo previo, migraciones al día y `/api/salud` sana |
 | 01/12/2026 | Despliegue fallido (`--ensayar-falla`) | 20 s | La versión nueva no arrancó («La configuración del entorno no es válida»), el comando volvió solo a la anterior y terminó con error. `/api/salud` siguió sana |
+| 01/12/2026 | Primer despliegue con el proceso de trabajos (T0.6) | 4 min, con dependencias nuevas | Generó la clave nueva en `.env`, recreó la base con ella y creó el usuario `giftcard_trabajos`. La migración creó el esquema de las colas. `app` y `worker` quedaron sanos, y `sistema.latido` dejó su fila de las 23:00 |

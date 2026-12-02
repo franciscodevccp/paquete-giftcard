@@ -31,6 +31,7 @@ VERSION=
 POSTGRES_PASSWORD=$(secreto)
 GIFTCARD_MIGRACIONES_CLAVE=$(secreto)
 GIFTCARD_APP_CLAVE=$clave_app
+GIFTCARD_TRABAJOS_CLAVE=$(secreto)
 EOF
   cat > "$BASE/aplicacion.env" <<EOF
 # Configuración de la aplicación en la DEMO (docs/07-arquitectura-y-stack.md, «Variables de entorno»).

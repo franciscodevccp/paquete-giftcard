@@ -28,6 +28,7 @@ export default defineConfig([
     'next-env.d.ts',
     // Generados por las herramientas del proyecto:
     'src/generated/**',
+    'dist/**',
     'playwright-report/**',
     'test-results/**',
   ]),

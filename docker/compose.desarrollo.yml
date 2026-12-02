@@ -3,7 +3,8 @@
 # Uso: pnpm db:levantar. Los valores son falsos y sirven solo en el equipo local; son los mismos
 # de .env.example. La DEMO y producción usan su propio archivo, con secretos reales.
 #
-# El script de inicio corre una sola vez, con el volumen vacío. Para empezar de cero:
+# La imagen corre el script de inicio solo con el volumen vacío; `pnpm db:levantar` lo repite cada
+# vez, para crear los usuarios que agregue una versión nueva. Para empezar de cero:
 #   docker compose -f docker/compose.desarrollo.yml down --volumes
 name: giftcard-desarrollo
 
@@ -12,9 +13,10 @@ services:
     image: postgres:18.7
     environment:
       POSTGRES_PASSWORD: ejemplo-clave-superusuario
-      # Contraseñas de los dos usuarios de la plataforma (docker/postgres/inicializar.sh).
+      # Contraseñas de los tres usuarios de la plataforma (docker/postgres/inicializar.sh).
       GIFTCARD_MIGRACIONES_CLAVE: ejemplo-clave-migraciones
       GIFTCARD_APP_CLAVE: ejemplo-clave-app
+      GIFTCARD_TRABAJOS_CLAVE: ejemplo-clave-trabajos
       # Crea también la base de pruebas, y deja que las migraciones creen su base sombra.
       GIFTCARD_DESARROLLO: 'si'
     ports:

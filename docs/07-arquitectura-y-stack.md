@@ -35,7 +35,7 @@ Por qué esta forma:
 
 ## Versiones
 
-Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable, y por la misma regla de antigüedad `shadcn`, `lucide-react` y `@hookform/resolvers` pasaron a la 4.23.0, la 1.79.0 y la 7.0.9. En T0.4, `rate-limiter-flexible` pasó de la 11.6.2 a la 11.5.0 por la misma regla, y se descartó `next-safe-action`. Para la estructura visual (T0.3) se agregaron `@tailwindcss/postcss`, `cn`, `class-variance-authority` y `tw-animate-css`, que Tailwind 4 y shadcn exigen, y `@types/react-dom`, para los tipos de React DOM.
+Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable, y por la misma regla de antigüedad `shadcn`, `lucide-react` y `@hookform/resolvers` pasaron a la 4.23.0, la 1.79.0 y la 7.0.9. En T0.4, `rate-limiter-flexible` pasó de la 11.6.2 a la 11.5.0 por la misma regla, y se descartó `next-safe-action`. En T0.6, `pg-boss` pasó de la 12.40.0 a la 12.39.0 por la misma regla, y se agregó `esbuild` para empaquetar el proceso de trabajos. Para la estructura visual (T0.3) se agregaron `@tailwindcss/postcss`, `cn`, `class-variance-authority` y `tw-animate-css`, que Tailwind 4 y shadcn exigen, y `@types/react-dom`, para los tipos de React DOM.
 
 ### Base
 
@@ -54,7 +54,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `react`, `react-dom` | 19.3.1 | |
 | `prisma` (solo desarrollo), `@prisma/client`, `@prisma/adapter-pg` | 7.9.1 | Acceso a datos. Instalar con la versión escrita: la etiqueta `latest` de `prisma` apunta a una versión candidata de la 8. No usar la 7.10.x mientras su CLI se publique sin procedencia (ver «Trampas conocidas») |
 | `pg` | 8.23.1 | Controlador de PostgreSQL |
-| `pg-boss` | 12.40.0 | Colas y tareas programadas sobre PostgreSQL |
+| `pg-boss` | 12.39.0 | Colas y tareas programadas sobre PostgreSQL |
 | `zod` | 4.6.7 | Validación de toda entrada |
 | `better-auth` | 1.7.29 | Autenticación. Mínimo seguro 1.7.16. Plugins: `admin`, `twoFactor` |
 | `@better-auth/sso` | 1.7.29 | Inicio de sesión único (O.1) |
@@ -108,6 +108,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `@playwright/test` | 1.65.1 |
 | `tsx` | 4.23.15 |
 | `dotenv` | 18.0.10 |
+| `esbuild` | 0.28.2 (empaqueta `src/worker.ts` en un solo archivo para la imagen) |
 | `@types/node`, `@types/react`, `@types/react-dom` | 26.6.7, 19.3.1, 19.3.0 |
 
 ### Descartados
@@ -270,8 +271,18 @@ Cada servicio externo tiene una interfaz y dos implementaciones: la real y una l
 
 Las ejecuta `src/worker.ts` con pg-boss, en un contenedor aparte que usa la misma imagen.
 
+Cómo funciona (T0.6):
+
+- Cada tarea se registra en `src/server/trabajos/tareas.ts` con su nombre, su horario cron en hora de Chile (`America/Santiago`) y su función. Al arrancar, el proceso crea la cola de cada tarea y la agenda.
+- pg-boss guarda sus colas en el esquema `pgboss`, cuyo dueño es el usuario `giftcard_trabajos`: pg-boss crea y borra a diario sus propias particiones e índices, y así esas operaciones no quedan en manos del usuario de la aplicación. El proceso de trabajos usa ese usuario solo para las colas (`DATABASE_URL_TRABAJOS`); los datos los lee y escribe con el de la aplicación (`DATABASE_URL`).
+- Cada tarea programada deja una fila en `ejecucion_tarea` por franja, con clave única por tarea y franja: si corre dos veces, la segunda no duplica nada. La fila y el trabajo de la tarea van en una sola transacción. Si la tarea falla, no queda nada y pg-boss la reintenta (dos reintentos, la configuración por defecto de la cola).
+- En la imagen, `esbuild` empaqueta el proceso en `trabajos.mjs`, junto a la salida autónoma de Next.js. En desarrollo se ejecuta con `pnpm trabajos`, que lee `.env`: debe traer `DATABASE_URL_TRABAJOS`, como `.env.example`.
+- Mientras vive, el proceso toca un archivo cada 30 segundos (`/tmp/giftcard-trabajos-vivo` en el contenedor). El chequeo de salud del contenedor revisa que sea reciente, y el despliegue espera a que la aplicación y el proceso de trabajos estén sanos.
+- Al recibir la señal de término, deja de tomar trabajos y espera hasta 30 segundos a que termine el que está en curso.
+
 | Tarea | Cuándo | Qué hace |
 |---|---|---|
+| `sistema.latido` | Cada 15 minutos | Registra que el proceso de trabajos está vivo. Es la tarea de ejemplo de T0.6 |
 | `alertas.evaluar` | Cada hora | Genera, recuerda y resuelve alertas |
 | `tarjetas.vencer` | Diaria, 00:10 | Pasa a Vencida las tarjetas con fecha cumplida |
 | `correo.enviar` | Cola | Envía un correo y actualiza su estado |
@@ -296,7 +307,8 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | `NEXT_PUBLIC_NOMBRE_PLATAFORMA` | Nombre visible de la plataforma |
 | `DATABASE_URL` | Conexión de la aplicación (usuario con permisos limitados) |
 | `DATABASE_URL_MIGRACIONES` | Conexión para migraciones (usuario dueño del esquema). La leen solo las migraciones: el proceso de la aplicación no la recibe y `src/server/entorno.ts` no la valida |
-| `DATABASE_URL_PRUEBAS`, `DATABASE_URL_MIGRACIONES_PRUEBAS` | Base de pruebas de integración, con los mismos dos usuarios. Si no están definidas, las pruebas usan las de `.env.example` |
+| `DATABASE_URL_TRABAJOS` | Conexión de pg-boss, con el usuario `giftcard_trabajos`, dueño del esquema `pgboss`. La recibe solo el proceso de trabajos, y la valida al arrancar |
+| `DATABASE_URL_PRUEBAS`, `DATABASE_URL_MIGRACIONES_PRUEBAS`, `DATABASE_URL_TRABAJOS_PRUEBAS` | Base de pruebas de integración, con los mismos tres usuarios. Si no están definidas, las pruebas usan las de `.env.example` |
 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Autenticación |
 | `SSO_ORIGENES_CONFIABLES` | Orígenes de proveedores de identidad permitidos |
 | `ALMACEN_PROVEEDOR`, `ALMACEN_RUTA_LOCAL`, `GCS_BUCKET`, `GOOGLE_APPLICATION_CREDENTIALS` | Documentos |
@@ -311,7 +323,7 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 
 | Tema | Regla |
 |---|---|
-| Usuarios | Dos: `giftcard_app`, para la aplicación, y `giftcard_migraciones`, dueño de las bases y del esquema. Los crea el script de inicio de la base (`docker/postgres/inicializar.sh`) con contraseñas que llegan por variables de entorno, porque una migración no puede llevar contraseñas |
+| Usuarios | Tres: `giftcard_app`, para la aplicación; `giftcard_migraciones`, dueño de las bases y del esquema `public`; y `giftcard_trabajos`, dueño solo del esquema `pgboss` de las colas. Los crea el script de la base (`docker/postgres/inicializar.sh`) con contraseñas que llegan por variables de entorno, porque una migración no puede llevar contraseñas. El script se puede repetir: corre al crear la base y en cada `pnpm db:levantar` y cada despliegue, para agregar los usuarios nuevos a las bases que ya existen |
 | Permisos | Los fija la primera migración. En cada tabla y secuencia nueva, la aplicación puede leer, insertar y actualizar, pero no borrar filas. No puede crear tablas, ni siquiera temporales, ni borrarlas. Una tabla que necesite `DELETE` (por ejemplo, las sesiones de Better Auth) lo recibe en su propia migración. La semilla y el reinicio de la DEMO usan el usuario de migraciones |
 | Bitácora | El usuario de la aplicación solo puede insertar y leer en `evento_auditoria` y `registro_acceso`. Un disparador rechaza cualquier `UPDATE` o `DELETE` |
 | Migraciones | Siempre con `prisma migrate`. Nunca se edita una migración ya aplicada. Las migraciones destructivas se consultan antes |
@@ -351,7 +363,7 @@ Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 
 - El VPS de Hostinger (`vps2`) es compartido con otros proyectos, que usan el nginx del servidor como proxy, con certificados de Let's Encrypt (certbot). La DEMO usa el mismo mecanismo: no lleva el servicio `proxy`.
 - Dominio `demo-giftcard.aeroconce.cl`, con el DNS en Cloudflare en modo «Solo DNS», como los demás sitios del servidor. Activar el proxy de Cloudflare (modo completo y estricto) queda para la protección de la DEMO (T14.2).
-- La aplicación escucha solo en `127.0.0.1:3070` y la base no publica puertos. Ambas tienen un límite de memoria, para no afectar a los otros proyectos.
+- La aplicación escucha solo en `127.0.0.1:3070` y la base no publica puertos. Cada servicio (base, aplicación y proceso de trabajos) tiene un límite de memoria, para no afectar a los otros proyectos.
 - Las imágenes se construyen en el servidor a partir del commit que se despliega (`scripts/desplegar-demo.sh`). Los secretos viven solo en `/srv/giftcard`, en el servidor.
 - nginx entrega la IP del usuario en `X-Real-IP`, y la aplicación solo confía en esa cabecera.
 - El procedimiento completo está en `docs/operacion/despliegue.md`.

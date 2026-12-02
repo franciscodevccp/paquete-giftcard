@@ -16,16 +16,19 @@ function salidaDe(error: unknown): string {
 
 /**
  * Preparación global de las pruebas de integración (docs/07-arquitectura-y-stack.md, «Pruebas»):
- * comprueba que las dos conexiones apunten a una base de pruebas y le aplica las migraciones
+ * comprueba que las tres conexiones apunten a una base de pruebas y le aplica las migraciones
  * pendientes con el usuario de migraciones.
  */
 export default function prepararBase(proyecto: TestProject): void {
-  const { DATABASE_URL, DATABASE_URL_MIGRACIONES } = proyecto.config.env;
-  if (!DATABASE_URL || !DATABASE_URL_MIGRACIONES) {
-    throw new Error('Faltan DATABASE_URL_PRUEBAS y DATABASE_URL_MIGRACIONES_PRUEBAS.');
+  const { DATABASE_URL, DATABASE_URL_MIGRACIONES, DATABASE_URL_TRABAJOS } = proyecto.config.env;
+  if (!DATABASE_URL || !DATABASE_URL_MIGRACIONES || !DATABASE_URL_TRABAJOS) {
+    throw new Error(
+      'Faltan DATABASE_URL_PRUEBAS, DATABASE_URL_MIGRACIONES_PRUEBAS o DATABASE_URL_TRABAJOS_PRUEBAS.',
+    );
   }
   exigirBaseDePruebas(DATABASE_URL);
   exigirBaseDePruebas(DATABASE_URL_MIGRACIONES);
+  exigirBaseDePruebas(DATABASE_URL_TRABAJOS);
 
   try {
     // La CLI de Prisma se ejecuta con el mismo Node, sin pasar por la consola del sistema.

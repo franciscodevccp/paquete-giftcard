@@ -4,9 +4,10 @@
 #
 #   bash /srv/giftcard/versiones/<version>/docker/demo/desplegar-en-servidor.sh <version> [--ensayar-falla]
 #
-# Construye las imágenes, respalda la base, aplica las migraciones, cambia de versión y comprueba
-# /api/salud. Si la versión nueva no queda sana, vuelve sola a la anterior. Con --ensayar-falla la
-# versión nueva arranca con una configuración inválida, para ensayar esa vuelta atrás.
+# Construye las imágenes, respalda la base, aplica las migraciones, cambia de versión la aplicación y
+# el proceso de trabajos, y comprueba /api/salud. Si la versión nueva no queda sana, vuelve sola a la
+# anterior. Con --ensayar-falla la versión nueva arranca con una configuración inválida, para ensayar
+# esa vuelta atrás.
 set -euo pipefail
 
 VERSION=${1:?Uso: desplegar-en-servidor.sh <version> [--ensayar-falla]}
@@ -18,6 +19,14 @@ cd "$BASE"
 paso() { printf '\n== %s\n' "$*"; }
 compose() { docker compose --file "$BASE/compose.yml" "$@"; }
 sana() { curl --fail --silent --max-time 10 http://127.0.0.1:3070/api/salud > /dev/null; }
+# Agrega a .env una clave que una versión nueva necesita, si falta. Se genera aquí, en el servidor,
+# y no sale de él. Las que ya existen no se tocan.
+asegurar_clave() {
+  if ! grep --quiet "^$1=" .env; then
+    printf '%s=%s\n' "$1" "$(openssl rand -hex 32)" >> .env
+    echo "Se generó $1 en $BASE/.env."
+  fi
+}
 
 if [ ! -f .env ] || [ ! -f aplicacion.env ]; then
   echo "El servidor no está preparado. Ejecute primero, como root:" >&2
@@ -36,11 +45,16 @@ paso "Configuración de Compose"
 install -m 644 "$FUENTE/docker/demo/compose.yml" compose.yml
 rm -rf postgres
 cp -r "$FUENTE/docker/postgres" postgres
+# Clave del usuario de las colas de trabajo (T0.6).
+asegurar_clave GIFTCARD_TRABAJOS_CLAVE
 
 export VERSION
 
 paso "Base de datos"
 compose up --detach --wait db
+# Crea los usuarios que falten y les fija sus claves. Se repite en cada despliegue, porque la imagen
+# corre el script de inicio solo con la base vacía. Se lee de la versión nueva, por la entrada.
+compose exec -T db bash -s < "$FUENTE/docker/postgres/inicializar.sh"
 
 paso "Respaldo previo"
 respaldo="respaldos/$(date -u +%Y%m%dT%H%M%SZ)-antes-de-$VERSION.dump"
@@ -58,18 +72,25 @@ if [ "$ENSAYO" = "--ensayar-falla" ]; then
   export ENTORNO_DE_LA_APLICACION=ensayo-de-falla
 fi
 
-if compose up --detach --wait --wait-timeout 120 app && sana; then
+if compose up --detach --wait --wait-timeout 120 app worker && sana; then
   sed -i "s/^VERSION=.*/VERSION=$VERSION/" .env
-  paso "Versión $VERSION desplegada: /api/salud responde"
+  paso "Versión $VERSION desplegada: /api/salud responde y el proceso de trabajos está sano"
 else
   paso "La versión $VERSION no quedó sana: se vuelve a la anterior"
-  compose logs --tail 20 app || true
+  compose logs --tail 20 app worker || true
   if [ -z "$ANTERIOR" ]; then
     echo "No hay una versión anterior a la cual volver." >&2
     exit 1
   fi
   unset ENTORNO_DE_LA_APLICACION
-  VERSION=$ANTERIOR compose up --detach --wait --wait-timeout 120 app
+  VERSION=$ANTERIOR compose up --detach --wait --wait-timeout 120 app || true
+  # El proceso de trabajos también vuelve a la versión anterior. Si esa versión no lo trae (es
+  # anterior a T0.6), se detiene.
+  if docker run --rm --network none "giftcard-demo:$ANTERIOR" test -f trabajos.mjs; then
+    VERSION=$ANTERIOR compose up --detach --wait --wait-timeout 120 worker || true
+  else
+    compose stop worker || true
+  fi
   if sana; then
     echo "Se volvió a la versión $ANTERIOR, y /api/salud responde." >&2
   else
