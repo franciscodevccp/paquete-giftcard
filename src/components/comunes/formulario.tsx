@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useFormularioListo } from '@/hooks/use-formulario-listo';
 
 /*
  * Campos de formulario con su error junto al campo (docs/06-modulos-y-pantallas.md y
@@ -153,6 +154,10 @@ export function CampoSeleccion<T extends FieldValues>({
 }
 
 /** Botón de envío: se desactiva mientras la acción está en curso. */
+/**
+ * Botón de envío. Se activa cuando React ya maneja el formulario en el navegador: antes, enviarlo lo
+ * mandaría como un formulario común, con sus datos en la dirección, y se perdería lo escrito.
+ */
 export function BotonEnviar({
   enviando,
   children,
@@ -162,11 +167,12 @@ export function BotonEnviar({
   enviando: boolean;
   children: ReactNode;
   textoEnviando?: string;
-  /** Falso mientras el formulario todavía no responde en el navegador. */
+  /** Falso mientras el formulario no puede enviarse por otra razón. */
   listo?: boolean;
 }) {
+  const enElNavegador = useFormularioListo();
   return (
-    <Button type="submit" disabled={enviando || !listo} aria-busy={enviando}>
+    <Button type="submit" disabled={enviando || !listo || !enElNavegador} aria-busy={enviando}>
       {enviando ? textoEnviando : children}
     </Button>
   );

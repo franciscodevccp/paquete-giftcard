@@ -25,11 +25,13 @@ function estaActiva(rutaActual: string, ruta: string): boolean {
 
 /**
  * Menú lateral plegable (O.7). En pantallas anchas se pliega a solo iconos; bajo 768 píxeles se
- * abre como panel deslizable desde el botón de la barra superior.
+ * abre como panel deslizable desde el botón de la barra superior. Muestra solo las entradas que
+ * permiten los roles del usuario (B.2): sus rutas las calcula el servidor.
  */
-export function MenuLateral() {
+export function MenuLateral({ rutasVisibles }: { rutasVisibles: readonly string[] }) {
   const rutaActual = usePathname();
   const { setOpenMobile } = useSidebar();
+  const entradas = MENU_PRINCIPAL.filter((entrada) => rutasVisibles.includes(entrada.ruta));
 
   return (
     <Sidebar collapsible="icon">
@@ -46,7 +48,7 @@ export function MenuLateral() {
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
-                {MENU_PRINCIPAL.map((entrada) => {
+                {entradas.map((entrada) => {
                   const activa = estaActiva(rutaActual, entrada.ruta);
                   return (
                     <SidebarMenuItem key={entrada.ruta}>

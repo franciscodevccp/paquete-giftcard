@@ -36,6 +36,12 @@ model User {
   unidadOrganizacionals  UnidadOrganizacional[]
   centroResponsabilidads CentroResponsabilidad[]
 
+  /// Roles del usuario, cada uno con su unidad de alcance (T1.4).
+  roles          UsuarioRol[] @relation("RolesDelUsuario")
+  /// Asignaciones de roles que hizo este usuario.
+  rolesAsignados UsuarioRol[] @relation("RolesAsignados")
+  rolesCreados   Rol[]
+
   @@unique([email])
   @@map("user")
 }
@@ -121,6 +127,8 @@ model UnidadOrganizacional {
   creadoPor     User?                   @relation(fields: [creadoPorId], references: [id])
   actualizadoEn DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   centros       CentroResponsabilidad[]
+  /// Roles asignados con alcance en esta unidad (T1.4).
+  asignaciones  UsuarioRol[]
 
   @@index([padreId])
   @@index([ruta])
@@ -144,6 +152,77 @@ model CentroResponsabilidad {
 
   @@index([unidadId])
   @@map("centro_responsabilidad")
+}
+
+// Roles, permisos y alcance (T1.4)
+
+/// Rol (B.1, B.2, L.2; docs/03, «Modelo»): un conjunto de permisos con nombre, editable desde
+/// /administracion/roles. No se borra: un rol creado por el administrador se desactiva. Los ocho
+/// roles de sistema no se renombran ni se desactivan.
+model Rol {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  /// Único sin distinguir mayúsculas: lo revisa el servicio.
+  nombre        String       @unique
+  descripcion   String       @default("")
+  esSistema     Boolean      @default(false) @map("es_sistema")
+  activo        Boolean      @default(true)
+  version       Int          @default(0)
+  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?      @map("creado_por_id") @db.Uuid
+  creadoPor     User?        @relation(fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  permisos      RolPermiso[]
+  asignaciones  UsuarioRol[]
+
+  @@map("rol")
+}
+
+/// Permiso del catálogo del código (src/server/permisos/catalogo.ts). El servidor lo copia al iniciar
+/// y también la semilla: no se edita a mano.
+model Permiso {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  clave       String       @unique
+  modulo      String
+  descripcion String
+  roles       RolPermiso[]
+
+  @@map("permiso")
+}
+
+/// Casilla marcada en la matriz de un rol. Es la única tabla del grupo donde la aplicación borra
+/// filas: quitar la casilla borra la suya.
+model RolPermiso {
+  rolId     String  @map("rol_id") @db.Uuid
+  rol       Rol     @relation(fields: [rolId], references: [id])
+  permisoId String  @map("permiso_id") @db.Uuid
+  permiso   Permiso @relation(fields: [permisoId], references: [id])
+
+  @@id([rolId, permisoId])
+  @@index([permisoId])
+  @@map("rol_permiso")
+}
+
+/// Asignación de un rol a un usuario con su unidad de alcance (B.1). Quitar el rol fija
+/// `vigenteHasta`: la fila no se borra y queda la historia.
+model UsuarioRol {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  usuarioId    String               @map("usuario_id") @db.Uuid
+  usuario      User                 @relation("RolesDelUsuario", fields: [usuarioId], references: [id])
+  rolId        String               @map("rol_id") @db.Uuid
+  rol          Rol                  @relation(fields: [rolId], references: [id])
+  /// Unidad de alcance: incluye a todas las unidades que dependen de ella.
+  unidadId     String               @map("unidad_id") @db.Uuid
+  unidad       UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  vigenteDesde DateTime             @default(now()) @map("vigente_desde") @db.Timestamptz(3)
+  vigenteHasta DateTime?            @map("vigente_hasta") @db.Timestamptz(3)
+  creadoEn     DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId  String?              @map("creado_por_id") @db.Uuid
+  creadoPor    User?                @relation("RolesAsignados", fields: [creadoPorId], references: [id])
+
+  @@index([usuarioId])
+  @@index([rolId])
+  @@index([unidadId])
+  @@map("usuario_rol")
 }
 
 // 8. Auditoría

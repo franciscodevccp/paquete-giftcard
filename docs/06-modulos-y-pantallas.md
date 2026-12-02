@@ -228,6 +228,8 @@ Ninguna de las dos pantallas tiene botones para editar o borrar.
 |---|---|---|---|
 | `/administracion/usuarios` | Usuarios | Listado con estado, roles y último acceso. Crear, editar, bloquear, desbloquear, desactivar, restablecer contraseña, cerrar sesiones, restablecer segundo factor y carga masiva | B.1, B.8, J.9 |
 | `/administracion/roles` | Perfiles y roles | Lista de roles. Al abrir uno, matriz de permisos por módulo con casillas | B.1, B.2, L.2 |
+| `/administracion/roles/nuevo` | Nuevo rol | Nombre, descripción y matriz de permisos por módulo con casillas | B.2, L.2 |
+| `/administracion/roles/[id]` | Ficha de rol | Edición del nombre, la descripción y la matriz de permisos; desactivar y reactivar un rol creado por el administrador; usuarios con el rol vigente, con «Asignar rol» (correo del usuario y unidad de alcance) y «Quitar rol» | B.1, B.2, L.2 |
 | `/administracion` | Administración | Entrada a las secciones de administración que permite el perfil del usuario | J.9 |
 | `/administracion/unidades` | Unidades organizacionales | Árbol de unidades. Crear, editar, desactivar y carga masiva | J.9, L.5 |
 | `/administracion/unidades/nueva` | Nueva unidad | Tipo, código, nombre, unidad superior y, en una dirección regional, la región | J.9 |
@@ -257,7 +259,7 @@ Ninguna de las dos pantallas tiene botones para editar o borrar.
 
 | Situación | Qué se muestra |
 |---|---|
-| Sin permiso | «No tiene permiso para esta acción», con enlace a Inicio |
+| Sin permiso | «No tiene permiso para esta acción», con enlace a Inicio. Responde 403 en la misma dirección |
 | Registro inexistente o fuera de alcance | «No encontramos lo que busca» |
 | Error inesperado | Mensaje breve, código de referencia para soporte y botón «Reintentar» |
 | Sesión expirada | Redirección a `/ingresar`, con retorno a la pantalla anterior después de entrar |

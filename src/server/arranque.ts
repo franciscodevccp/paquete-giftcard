@@ -14,3 +14,22 @@ export function validarEntornoAlIniciar(): void {
     process.exit(1);
   }
 }
+
+/**
+ * Copia el catálogo de permisos del código a la base al iniciar el servidor, para que cada despliegue
+ * traiga sus claves nuevas (docs/04-modelo-de-datos.md, «Permiso»). Si la base no responde, lo
+ * registra y el servidor sigue: el servicio de roles vuelve a copiarlo cuando le falta una clave.
+ */
+export async function sincronizarPermisosAlIniciar(): Promise<void> {
+  const { registro } = await import('./registro');
+  try {
+    const { db } = await import('./db');
+    const { sincronizarPermisos } = await import('./servicios/roles');
+    const resultado = await sincronizarPermisos(db);
+    if (resultado.creados > 0 || resultado.actualizados > 0) {
+      registro.info(resultado, 'Catálogo de permisos copiado a la base');
+    }
+  } catch (error) {
+    registro.error({ err: error }, 'No se pudo copiar el catálogo de permisos a la base');
+  }
+}

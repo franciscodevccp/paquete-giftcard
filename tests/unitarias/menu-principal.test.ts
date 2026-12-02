@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
-import { MENU_PRINCIPAL } from '@/components/estructura/menu-principal';
+import {
+  MENU_PRINCIPAL,
+  puedeVerEntrada,
+  rutasVisibles,
+} from '@/components/estructura/menu-principal';
+import { ROLES_INICIALES } from '@/server/permisos/roles-iniciales';
 
 /** Lee la tabla «Menú principal» de docs/06: entrada, ruta y permiso mínimo. */
 function menuDeLasBases() {
@@ -30,5 +35,37 @@ describe('BASE menú principal', () => {
 
     expect(menuDeLasBases()).toHaveLength(13);
     expect(menu).toEqual(menuDeLasBases());
+  });
+});
+
+/** Rutas del menú que ve quien tiene el rol de sistema `nombre`. */
+function rutasDelRol(nombre: string): string[] {
+  const rol = ROLES_INICIALES.find((inicial) => inicial.nombre === nombre);
+  if (!rol) throw new Error(`No existe el rol ${nombre}`);
+  return rutasVisibles(new Set(rol.permisos));
+}
+
+describe('B.2 menú según los permisos', () => {
+  test('B.2 un usuario sin el permiso no ve la opción en el menú', () => {
+    expect(rutasVisibles(new Set())).toEqual(['/ayuda']);
+    expect(rutasVisibles(new Set(['panel.ver', 'tarjetas.ver']))).toEqual([
+      '/inicio',
+      '/tarjetas',
+      '/ayuda',
+    ]);
+    expect(rutasDelRol('Soporte del proveedor')).toEqual(['/inicio', '/soporte', '/ayuda']);
+    expect(rutasDelRol('Administrador de plataforma')).toEqual(
+      MENU_PRINCIPAL.map((entrada) => entrada.ruta).filter((ruta) => ruta !== '/revision'),
+    );
+  });
+
+  test('B.2 Administración aparece con cualquier permiso de administración', () => {
+    const administracion = MENU_PRINCIPAL.find((entrada) => entrada.ruta === '/administracion');
+    if (!administracion) throw new Error('Falta la entrada Administración');
+
+    expect(puedeVerEntrada(new Set(['admin.unidades']), administracion)).toBe(true);
+    expect(puedeVerEntrada(new Set(['admin.correos']), administracion)).toBe(true);
+    expect(puedeVerEntrada(new Set(['auditoria.ver_bitacora']), administracion)).toBe(false);
+    expect(puedeVerEntrada(new Set(['administracion']), administracion)).toBe(false);
   });
 });

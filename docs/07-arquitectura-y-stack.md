@@ -136,6 +136,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Next.js 16 | `next dev`, `next build` y `next typegen` instalan por su cuenta `typescript`, `@types/react` o `@types/node` si faltan en `package.json`. Revisar `package.json` después de ejecutarlos |
 | Next.js 16 | `next dev` escribe un bloque en `AGENTS.md` cuando detecta un agente de programación, y lo repone si se quita. El archivo se sube al repositorio: si `next dev` lo cambia, revisar el cambio y subirlo |
 | Next.js 16 | Si `register()` de `instrumentation.ts` lanza un error, el servidor lo registra y sigue corriendo. Para que no inicie hay que terminar el proceso (`src/server/arranque.ts`) |
+| Next.js 16 | `forbidden()` responde 403 y muestra el `forbidden.tsx` más cercano, pero sigue siendo experimental: exige `experimental.authInterrupts` en `next.config.mts`. Lo usan las pantallas sin permiso (B.2). Funciona lanzando una excepción: un `try` que la rodee debe dejarla pasar con `unstable_rethrow` |
 | Next.js 16 | Las acciones de servidor tienen un límite de tamaño de cuerpo. Para subir archivos de 10 MB hay que configurarlo o usar una ruta API. Revisar la documentación vigente |
 | Prisma 7 | Necesita `prisma.config.ts`. El generador es `prisma-client` y exige `output` |
 | Prisma 7 | El cliente se crea con un adaptador (`@prisma/adapter-pg`) |
@@ -145,6 +146,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Prisma 7 | `env()` de `prisma/config` falla si la variable no existe, incluso en `prisma generate`. `prisma.config.ts` lee `process.env` para que la generación funcione sin base de datos |
 | Prisma 7 | `migrate dev` crea una base sombra, así que el usuario de migraciones necesita `CREATEDB`. Solo en desarrollo: `migrate deploy` no la usa |
 | Prisma 7 | La CLI 7.9.1 arrastra dependencias con avisos de seguridad: `effect` y `deepmerge-ts` (por `@prisma/config`), `mysql2` (dos avisos; solo afectan conexiones a MySQL) y `cross-spawn` (por `@prisma/dev`). Se mantiene solo en desarrollo: la imagen de producción no la incluye. Alternativa: forzar versiones corregidas con `overrides` |
+| Prisma 7 | Con `@prisma/adapter-pg`, una consulta que lee varias relaciones a la vez (`select` o `include` con dos o más) las pide en paralelo. Dentro de una transacción interactiva van por la misma conexión, y `pg` 8 avisa que lo desaprueba (`pg` 9 lo quitará). En las transacciones, leer las relaciones una por una, como `quitarRol` en `src/server/servicios/roles.ts` |
 | Prisma 7 | La CLI descarga el motor de migraciones la primera vez que lo necesita, así que el script de instalación de `@prisma/engines` queda bloqueado. La imagen que aplique migraciones necesita ese motor: descargarlo al construirla |
 | pnpm 12 | Si el archivo de bloqueo y `node_modules` están al día, `pnpm install` no ejecuta el `postinstall` del proyecto. Por eso `pnpm verificar` genera el cliente de Prisma al empezar |
 | Better Auth | Sin registro público. Las tablas las genera su herramienta y no se renombran |

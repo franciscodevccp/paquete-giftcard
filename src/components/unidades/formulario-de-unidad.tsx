@@ -6,6 +6,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
+import { aplicarErroresDeCampos } from '@/components/comunes/errores-de-campos';
 import { BotonEnviar, CampoSeleccion, CampoTexto } from '@/components/comunes/formulario';
 import { REGIONES } from '@/lib/regiones';
 import {
@@ -16,8 +17,6 @@ import {
   type TipoDeUnidad,
 } from '@/lib/unidades';
 import { crearUnidadOrganizacional } from '@/server/acciones/unidades';
-
-import { aplicarErroresDeCampos } from './errores-de-campos';
 
 type Superior = { id: string; tipo: TipoDeUnidad; codigo: string; nombre: string; nivel: number };
 

@@ -1,7 +1,7 @@
 /**
  * Catálogo de permisos (docs/03-roles-y-permisos.md, «Catálogo de permisos»). Toda acción y toda
- * pantalla declara la clave que exige. La tarea T1.4 lo sincroniza con la tabla `Permiso` y arma los
- * roles con él.
+ * pantalla declara la clave que exige. Al iniciar, el servidor lo copia a la tabla `permiso`
+ * (src/server/servicios/roles.ts), y la matriz de cada rol se arma con él.
  */
 export const PERMISOS = {
   'panel.ver': 'Ver el panel de inicio',
@@ -59,3 +59,50 @@ export const PERMISOS = {
 } as const;
 
 export type ClaveDePermiso = keyof typeof PERMISOS;
+
+/** Módulos del catálogo, en el orden de la matriz de permisos, con su nombre en pantalla. */
+export const MODULOS_DE_PERMISO = {
+  panel: 'Panel',
+  tarjetas: 'Tarjetas',
+  asignaciones: 'Asignaciones',
+  rendiciones: 'Rendiciones',
+  revision: 'Revisión',
+  saldos: 'Saldos',
+  alertas: 'Alertas',
+  documentos: 'Documentos',
+  reportes: 'Reportes',
+  auditoria: 'Auditoría',
+  soporte: 'Soporte',
+  admin: 'Administración',
+} as const;
+
+export type ModuloDePermiso = keyof typeof MODULOS_DE_PERMISO;
+
+export const CLAVES_DE_PERMISO = Object.keys(PERMISOS) as ClaveDePermiso[];
+
+export function esClaveDePermiso(clave: string): clave is ClaveDePermiso {
+  return Object.hasOwn(PERMISOS, clave);
+}
+
+/** Módulo de una clave: lo que va antes del punto (`tarjetas.crear` es de `tarjetas`). */
+export function moduloDe(clave: ClaveDePermiso): ModuloDePermiso {
+  return clave.slice(0, clave.indexOf('.')) as ModuloDePermiso;
+}
+
+export type GrupoDePermisos = {
+  modulo: ModuloDePermiso;
+  nombre: string;
+  permisos: { clave: ClaveDePermiso; descripcion: string }[];
+};
+
+/** El catálogo agrupado por módulo, en el orden de la matriz de permisos. */
+export function permisosPorModulo(): GrupoDePermisos[] {
+  return (Object.keys(MODULOS_DE_PERMISO) as ModuloDePermiso[]).map((modulo) => ({
+    modulo,
+    nombre: MODULOS_DE_PERMISO[modulo],
+    permisos: CLAVES_DE_PERMISO.filter((clave) => moduloDe(clave) === modulo).map((clave) => ({
+      clave,
+      descripcion: PERMISOS[clave],
+    })),
+  }));
+}

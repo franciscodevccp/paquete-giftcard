@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
   // En desarrollo, Next.js escribe en la consola cada llamada a una acción con sus argumentos, y
   // así la contraseña del ingreso. Ninguna contraseña llega a un registro (docs/08, sección 11).
   logging: { serverFunctions: false },
+  // `forbidden()` responde 403 en las pantallas sin permiso (B.2). Sigue siendo experimental en
+  // Next.js 16 (docs/07-arquitectura-y-stack.md, «Trampas conocidas»).
+  experimental: { authInterrupts: true },
   headers() {
     return Promise.resolve([{ source: '/:path*', headers: cabecerasDeSeguridad }]);
   },

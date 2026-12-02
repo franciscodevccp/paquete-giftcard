@@ -78,10 +78,16 @@ Lleva la auditoría de fila (`creadoEn`, `creadoPorId`, `actualizadoEn`). Árbol
 
 | Entidad | Campos |
 |---|---|
-| `Rol` | `nombre` único, `descripcion`, `esSistema`, `activo` |
-| `Permiso` | `clave` única, `modulo`, `descripcion`. Se sincroniza desde el catálogo del código al desplegar |
-| `RolPermiso` | `rolId`, `permisoId` |
-| `UsuarioRol` | `usuarioId`, `rolId`, `unidadId` (alcance), `vigenteDesde`, `vigenteHasta` |
+| `Rol` | `nombre` único, `descripcion`, `esSistema`, `activo`, `version` y la auditoría de fila |
+| `Permiso` | `clave` única, `modulo`, `descripcion`. Se sincroniza desde el catálogo del código al desplegar: el servidor la copia al iniciar, y también la semilla |
+| `RolPermiso` | `rolId`, `permisoId`, que juntos son la clave primaria |
+| `UsuarioRol` | `usuarioId`, `rolId`, `unidadId` (alcance), `vigenteDesde`, `vigenteHasta`, `creadoEn`, `creadoPorId` |
+
+- El nombre de un rol es único sin distinguir mayúsculas: lo revisa el servicio y lo garantiza un índice único sobre `lower(nombre)`. Tiene de 3 a 60 caracteres, y la descripción hasta 300 (supuestos: las bases no lo fijan).
+- Una clave que sale del catálogo del código conserva su fila en `permiso`, pero deja de contar al armar el contexto.
+- `rol_permiso` es la única tabla de este grupo donde la aplicación borra filas: quitar una casilla de la matriz borra la suya. El cambio queda en la bitácora con los permisos anteriores y los nuevos.
+- Una asignación está vigente si `vigenteDesde` ya pasó y `vigenteHasta` es nulo o futuro. Quitar un rol fija `vigenteHasta` en ese momento: la fila no se borra y queda la historia de quién tuvo qué rol. Un usuario puede tener el mismo rol en varias unidades, pero no dos veces vigente en la misma.
+- `CHECK`: `vigenteHasta` no es anterior a `vigenteDesde`.
 
 ### Campos adicionales de `user`
 

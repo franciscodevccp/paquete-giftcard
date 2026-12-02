@@ -3,9 +3,13 @@ import { expect, test } from '@playwright/test';
 import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES } from './utilidades/sesion';
 
 test.describe('BASE páginas de estado', () => {
-  test('BASE la página sin permiso lo explica y lleva a Inicio', async ({ page }) => {
+  test('BASE B.2 la página sin permiso responde 403, lo explica y lleva a Inicio', async ({
+    page,
+  }) => {
     test.skip(!credencialesDePrueba(), MOTIVO_SIN_CREDENCIALES);
-    await page.goto('/sin-permiso');
+    const respuesta = await page.goto('/sin-permiso');
+
+    expect(respuesta?.status()).toBe(403);
 
     await expect(
       page.getByRole('heading', { level: 1, name: 'No tiene permiso para esta acción' }),

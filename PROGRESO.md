@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 1. Acceso, usuarios y auditoría. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T1.4
+- **Próxima tarea:** T1.5
 - **Último despliegue en la DEMO:** 01/12/2026 23:02 (hora de Chile), commit «T0.6: colas y tareas programadas», en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -26,7 +26,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T1.1 Inicio de sesión · B.5, B.3
 - [x] T1.2 Contraseñas y recuperación de acceso · B.7
 - [x] T1.3 Unidades organizacionales y centros de responsabilidad · J.9, D.1, L.5
-- [ ] T1.4 Roles, permisos y alcance · B.1, B.2, L.2, J.9
+- [x] T1.4 Roles, permisos y alcance · B.1, B.2, L.2, J.9
 - [ ] T1.5 Administración de usuarios · B.1, B.8, B.3, J.9, L.5
 - [ ] T1.6 Bitácora de auditoría y registro de accesos · B.4, B.3, J.13, K.22
 - [ ] T1.7 Catálogos, estados y parámetros · L.1, L.4, J.12
@@ -122,13 +122,11 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T1.6: los permisos por defecto incluyen `UPDATE`; la migración de la bitácora debe quitarlo en `evento_auditoria` (en `registro_acceso` ya lo hizo T1.1) y usar el disparador `solo_insercion()`. Si además bloquea `TRUNCATE`, `limpiarBase()` debe seguir pudiendo vaciar la base de pruebas.
 - 01/12 · El motivo de una acción que no se puede deshacer pide al menos 10 caracteres (`src/lib/validaciones.ts`). Las bases no fijan un largo: es un supuesto, y cada diálogo puede pedir otro.
 - 01/12 · Avisos para tareas siguientes, derivados de la estructura de T0.3:
-  - T1.4: el menú (`src/components/estructura/menu-principal.ts`) trae el permiso de cada entrada, pero todavía no se filtra.
   - T7.2: la campana de notificaciones de la barra superior.
   - T10.3: la franja de mantención y la hora estimada de término en `/mantencion`.
   - T14.2: la franja de la DEMO ya aparece con `ENTORNO=demo` dentro de la plataforma; faltan `noindex` y las páginas públicas.
   - O.7 sigue «Pendiente» en la matriz: su criterio exige que los 13 flujos del video pasen en los perfiles de teléfono (T15.3).
 - 01/12 · Avisos para tareas siguientes, derivados de las piezas de T0.4:
-  - T1.4: `ContextoDeUsuario` debe sumar el alcance; `exigirPermiso` y `exigirAlcance` lanzan `ErrorSinPermiso` y `ErrorNoEncontrado` de `src/server/errores.ts`.
   - T1.6: reemplazar `bitacoraEnElRegistro` del cliente por la escritura en `evento_auditoria`, dentro de la transacción que recibe.
 - 01/12 · Los mensajes de validación de Zod salen en español (`z.config(z.locales.es())` en el cliente de acciones). Los esquemas igual deben traer su propio mensaje para cada campo.
 - 01/12 · DEMO (T0.5) en https://demo-giftcard.aeroconce.cl, con el mecanismo del servidor compartido (ver `docs/07`, «Despliegue», y `docs/operacion/despliegue.md`). Avisos:
@@ -152,14 +150,13 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - En desarrollo, Next.js ya no escribe en la consola los argumentos de las acciones (`logging.serverFunctions: false`): mostraba la contraseña.
 - 02/12 · Avisos para tareas siguientes, derivados de T1.1:
   - T1.3: `unidadPrincipalId` es un campo adicional de `user`: se declara en `src/server/auth-opciones.ts` y se genera con `pnpm auth:esquema`. La barra superior muestra la unidad.
-  - T1.4: `usuarioDeLaSesion()` (`src/server/acciones/cliente.ts`) entrega permisos vacíos, así que toda acción con permiso se rechaza. Sumar roles, permisos y alcance, y filtrar el menú.
   - T1.5: bloquear o desactivar borra en el acto las sesiones del usuario y registra `BLOQUEO_MANUAL` y `SESIONES_REVOCADAS`. `validarSesion` ya cierra, como respaldo, la sesión de una cuenta que no está activa.
   - T13.2: montar `/api/auth/[...all]` solo con las rutas del inicio de sesión único (`disabledPaths` para el resto).
   - Cierre de la fase 1 (despliegue): crear en el servidor la cuenta del administrador con `pnpm db:sembrar`. La persona fija `SEMILLA_ADMINISTRADOR_CLAVE`. La semilla necesita el entorno de la aplicación, que el contenedor de migraciones no trae: resolverlo en ese despliegue. Las pruebas de extremo a extremo contra la DEMO ingresan con `E2E_CORREO` y `E2E_CLAVE`.
 - 02/12 · Contraseñas y recuperación (T1.2). Decisiones y avisos:
-  - B.7 sigue «Pendiente»: también pide que el administrador pueda forzar el cambio en el próximo ingreso, y esa acción necesita T1.4 y T1.5. La matriz dice ahora «T1.2, T1.5». El mecanismo ya existe: `debeCambiarClave` lleva a `/cambiar-clave`.
+  - B.7 sigue «Pendiente»: también pide que el administrador pueda forzar el cambio en el próximo ingreso, y esa acción llega con T1.5. La matriz dice ahora «T1.2, T1.5». El mecanismo ya existe: `debeCambiarClave` lleva a `/cambiar-clave`.
   - T1.5: forzar el cambio (marcar `debeCambiarClave`) al crear un usuario y al restablecer su contraseña; las cuentas con `esCuentaDemo` no pueden cambiar su contraseña (hoy cualquiera puede); las sesiones abiertas, con la opción de cerrarlas, en `/mi-cuenta` (B.3).
-  - T1.4: `cambiarMiClave` es una acción pública que exige la sesión ella misma. Al definir los permisos, evaluar una variante del cliente de acciones para lo que hace cualquier usuario sobre su propia cuenta.
+  - T1.5: `cambiarMiClave` es una acción pública que exige la sesión ella misma. Evaluar una variante del cliente de acciones para lo que hace cualquier usuario sobre su propia cuenta.
   - T7.3: con Resend, enviar el correo de recuperación sin que el ingreso espere (por ejemplo, `advanced.backgroundTasks` de Better Auth o la cola `correo.enviar`): hoy se espera el envío, y con un proveedor real la demora delataría qué cuentas existen. Hasta T7.3, en la DEMO la recuperación no envía correos.
   - Después de una acción que cambia la cookie de la sesión (como cambiar la contraseña), Next.js vuelve a dibujar la página con las cabeceras viejas: esas acciones terminan con `redirect` para que la pantalla siguiente se pida con la cookie nueva.
   - Para T15.4: el cambio de contraseña en `/mi-cuenta` no limita los intentos con la contraseña actual equivocada (quien lo intente ya tiene una sesión abierta). Evaluar un límite por usuario.
@@ -169,7 +166,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Carga masiva de unidades: se guardan todas las filas o ninguna, hasta 5.000 filas (`src/server/parametros.ts`, a la tabla de parámetros en T1.7) y 1 MB. El superior puede venir en el mismo archivo.
   - `leerParametrosDeListado` valida con Zod los parámetros de la URL (`docs/08`, sección 4). Con eso se cierra el pendiente de T0.3.
 - 02/12 · Avisos para tareas siguientes, derivados de T1.3:
-  - T1.4: `obtenerContextoDeUsuario` (`src/server/sesion.ts`) entrega permisos y alcances vacíos, así que Administración responde «sin permiso». El rol guarda la unidad y su ruta se lee al armar el contexto. Ampliar `tests/e2e/administracion.spec.ts` con el flujo del administrador: crear una residencia, verla en el árbol y cargar un archivo.
   - La portada `/administracion` muestra solo las secciones que existen (`SECCIONES` en su página): cada tarea suma la suya.
   - T1.5: elegir la unidad del usuario con `unidadesAsignables(usuario, 'admin.usuarios')`. Al desactivar una unidad, comprobar que no tenga usuarios activos (`cambiarEstadoDeUnidad`). Lo mismo con tarjetas y asignaciones vigentes en las fases 2 y 3.
   - T1.6: la pestaña «Historial» de las fichas de unidad y de centro (`docs/06`, regla 8). La semilla crea la estructura base sin eventos de bitácora.
@@ -177,6 +173,23 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T15.4: `read-excel-file` no limita el tamaño descomprimido de un `.xlsx`, y un archivo de 1 MB puede expandirse mucho al leerse. Evaluar un límite.
   - Despliegue del cierre de la fase 1: aplica la migración `20261202034441_unidades_y_centros`, y la semilla crea las 17 unidades base.
   - En la base local quedaron datos de la revisión a mano: RF-041, RF-200, FAE-201 y el centro CR-041.
+- 02/12 · Roles, permisos y alcance (T1.4). Decisiones y supuestos, ya pasados a `docs/03` y `docs/04`:
+  - Un rol vale para toda la institución: crearlo, editarlo o desactivarlo exige `admin.roles` de alcance nacional; sin él, «sin permiso». Asignar o quitar un rol exige `admin.usuarios` sobre la unidad de la asignación; fuera de alcance, «no encontrado».
+  - Segregación (regla 3): nadie cambia sus propios roles ni un rol que tiene vigente. Para cambiar «Administrador de plataforma» hace falta otra persona con `admin.roles` por otro rol.
+  - Un rol de sistema no cambia de nombre ni se desactiva. Uno creado en la plataforma se desactiva solo si nadie lo tiene vigente. Quitar un rol cierra su vigencia y conserva la fila.
+  - Supuestos: nombre del rol de 3 a 60 caracteres, único sin distinguir mayúsculas (también en la base), y descripción de hasta 300.
+  - El catálogo de permisos se copia a la tabla `permiso` al iniciar el servidor (`src/instrumentation.ts`) y en la semilla.
+  - Sin permiso, las pantallas responden 403 con `forbidden()`, que es experimental (`docs/07`). `/sin-permiso` también responde 403.
+- 02/12 · Avisos para tareas siguientes, derivados de T1.4:
+  - T1.5: las cuentas con `esCuentaDemo` no cambian de roles (`docs/09`): `asignarRol` y `quitarRol` (`src/server/servicios/roles.ts`) deben rechazarlas. La ficha del usuario reutiliza esas dos acciones.
+  - T1.5: decidir con la persona si quien tiene `admin.usuarios` solo en una región puede asignar roles con permisos que él no tiene, por ejemplo «Administrador de plataforma» con alcance en su región. Hoy ningún rol inicial da ese permiso por región.
+  - T1.5: al desactivar una unidad, comprobar también que nadie tenga roles vigentes en ella (`cambiarEstadoDeUnidad`).
+  - T1.6: la pestaña «Historial» de la ficha de un rol. Los eventos usan el módulo `roles` (`CREAR`, `EDITAR`, `CAMBIO_ESTADO`) y el módulo `usuarios` (`ASIGNAR_ROL`, `QUITAR_ROL`).
+  - Panel de Inicio: `/inicio` exige solo la sesión, no `panel.ver`. Un usuario sin roles entra a Inicio y su menú muestra solo Ayuda.
+  - T14.2: en la DEMO, quien use la cuenta de administración puede cambiar la matriz de los roles de sistema. El reinicio diario debe restaurarla (`docs/09`).
+  - Despliegue del cierre de la fase 1: aplica la migración `20261202215602_roles_y_permisos`, y la semilla crea los ocho roles y le asigna al administrador «Administrador de plataforma» con alcance nacional. Sin ese paso, el administrador no ve Administración.
+  - Las pruebas de extremo a extremo de administración y de roles crean datos en la base local en cada corrida, y con `E2E_URL` se omiten.
+  - Los botones de envío (`BotonEnviar`) se activan cuando React ya maneja el formulario (`useFormularioListo`): en el iPhone, un envío anterior perdía lo escrito. Las pruebas de extremo a extremo esperan el botón activo antes de llenar un formulario.
 
 ## Bitácora de sesiones
 
@@ -192,11 +205,11 @@ Formato:
 - Siguiente paso: ...
 ```
 
-### 2026-12-02 · T1.3
-- Hecho: unidades organizacionales (árbol con la Dirección Nacional y las 16 direcciones regionales; crear, editar, desactivar, reactivar y carga masiva desde Excel o CSV con vista previa) y catálogo de centros de responsabilidad, en `/administracion`.
-- Verificación: `pnpm verificar` con 130 pruebas (29 nuevas). Pruebas de extremo a extremo: 49 en tres perfiles. Pantallas revisadas a mano en local con el permiso puesto en forma temporal, sin commit.
-- Pendiente: las pantallas de Administración responden «sin permiso» hasta T1.4. Lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.3 no están en GitHub.
-- Siguiente paso: T1.4.
+### 2026-12-02 · T1.3 y T1.4
+- Hecho: unidades organizacionales (árbol con la Dirección Nacional y las 16 direcciones regionales; crear, editar, desactivar, reactivar y carga masiva desde Excel o CSV con vista previa) y catálogo de centros de responsabilidad, en `/administracion` (T1.3). Perfiles y roles en `/administracion/roles`: los ocho roles iniciales, crear y editar roles con su matriz de permisos, asignarlos con una unidad de alcance y quitarlos. El menú y las pantallas siguen los permisos, y sin permiso responden 403 (T1.4).
+- Verificación: `pnpm verificar` con 163 pruebas (29 nuevas de T1.3 y 33 de T1.4). Pruebas de extremo a extremo: 55 en tres perfiles, más 9 omitidas que corren solo contra la DEMO o en otro perfil.
+- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.4 no están en GitHub.
+- Siguiente paso: T1.5.
 
 ### 2026-12-01 · T0.1 a T1.1
 - Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales, DEMO publicada en https://demo-giftcard.aeroconce.cl, proceso de trabajos con pg-boss, cuya tarea de ejemplo corre cada 15 minutos en la DEMO, inicio de sesión con Better Auth y contraseñas con recuperación de acceso (estas dos, todavía no desplegadas).

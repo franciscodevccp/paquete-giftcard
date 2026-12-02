@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useFormularioListo } from '@/hooks/use-formulario-listo';
 import { formatearEntero } from '@/lib/formato';
 import { nombreDeRegion } from '@/lib/regiones';
 import { NOMBRES_DE_TIPO } from '@/lib/unidades';
@@ -42,6 +43,8 @@ export function CargaDeUnidades() {
   const [errorDeArchivo, setErrorDeArchivo] = useState<string | null>(null);
   const [enCurso, setEnCurso] = useState<'revisando' | 'cargando' | null>(null);
   const [creadas, setCreadas] = useState<number | null>(null);
+  // Elegir el archivo antes de que React tome la pantalla no lo guarda en el estado.
+  const listo = useFormularioListo();
 
   async function revisar() {
     if (!archivo) {
@@ -106,7 +109,7 @@ export function CargaDeUnidades() {
         <Button
           type="button"
           onClick={() => void revisar()}
-          disabled={enCurso !== null}
+          disabled={enCurso !== null || !listo}
           aria-busy={enCurso === 'revisando'}
         >
           {enCurso === 'revisando' ? 'Revisando…' : 'Revisar archivo'}

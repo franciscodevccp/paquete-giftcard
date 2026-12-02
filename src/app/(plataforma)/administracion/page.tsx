@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
-import { tienePermiso } from '@/server/permisos/verificar';
+import { tieneAlcanceNacional, tienePermiso } from '@/server/permisos/verificar';
 import { exigirAlgunPermisoEnPagina } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Administración' };
@@ -17,7 +17,16 @@ const SECCIONES: readonly {
   descripcion: string;
   ruta: string;
   permiso: ClaveDePermiso;
+  /** Vale para toda la institución: exige el permiso con alcance nacional. */
+  nacional?: boolean;
 }[] = [
+  {
+    titulo: 'Perfiles y roles',
+    descripcion: 'Roles con su matriz de permisos y los usuarios que tienen cada uno.',
+    ruta: '/administracion/roles',
+    permiso: 'admin.roles',
+    nacional: true,
+  },
   {
     titulo: 'Unidades organizacionales',
     descripcion: 'Árbol de unidades. Crear, editar, desactivar y carga masiva.',
@@ -35,7 +44,11 @@ const SECCIONES: readonly {
 /** Administración: entrada a las secciones que permite el perfil del usuario. */
 export default async function Administracion() {
   const usuario = await exigirAlgunPermisoEnPagina(SECCIONES.map((seccion) => seccion.permiso));
-  const visibles = SECCIONES.filter((seccion) => tienePermiso(usuario, seccion.permiso));
+  const visibles = SECCIONES.filter((seccion) =>
+    seccion.nacional
+      ? tieneAlcanceNacional(usuario, seccion.permiso)
+      : tienePermiso(usuario, seccion.permiso),
+  );
 
   return (
     <div className="space-y-6">

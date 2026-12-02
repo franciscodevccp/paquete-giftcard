@@ -1,18 +1,18 @@
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { forbidden, redirect } from 'next/navigation';
 import { cache } from 'react';
 
 import { RUTA_DE_CAMBIO_OBLIGATORIO, RUTA_DE_INGRESO } from '@/lib/acceso';
 
 import { validarSesion, type SesionValida } from './acceso';
+import { db } from './db';
 import type { ClaveDePermiso } from './permisos/catalogo';
-import type { ContextoDeUsuario } from './permisos/contexto';
-import { tienePermiso } from './permisos/verificar';
+import { cargarContexto, type ContextoDeUsuario } from './permisos/contexto';
+import { tieneAlcanceNacional, tienePermiso } from './permisos/verificar';
 
 /**
  * Sesión de la petición en curso (docs/07-arquitectura-y-stack.md, «Estructura de carpetas»). Se
- * valida una sola vez por petición aunque la pidan varias partes de la página. La tarea T1.4 suma
- * los roles, los permisos y el alcance del usuario.
+ * valida una sola vez por petición aunque la pidan varias partes de la página.
  */
 export const obtenerSesion = cache(async (): Promise<SesionValida | null> =>
   validarSesion(await headers(), new Date()),
@@ -33,24 +33,18 @@ export async function exigirSesion({
 
 /**
  * Usuario de la sesión con sus permisos y su alcance (docs/03-roles-y-permisos.md, «Cómo se
- * implementa»). Hasta que T1.4 asigne roles, nadie tiene permisos: toda acción y toda pantalla que
- * exige uno responde «sin permiso».
+ * implementa»), armados con sus roles vigentes una vez por petición. Un cambio en sus roles o en la
+ * matriz de un rol rige desde la petición siguiente.
  */
 export const obtenerContextoDeUsuario = cache(async (): Promise<ContextoDeUsuario | null> => {
   const sesion = await obtenerSesion();
   if (!sesion) return null;
-  return {
-    id: sesion.usuario.id,
-    nombre: sesion.usuario.nombre,
-    rol: null,
-    permisos: new Set(),
-    alcances: new Map(),
-  };
+  return cargarContexto(db, { id: sesion.usuario.id, nombre: sesion.usuario.nombre }, new Date());
 });
 
 /**
  * Contexto del usuario de una pantalla que exige `permiso`. Sin sesión lleva a `/ingresar`; sin el
- * permiso, a «No tiene permiso para esta acción».
+ * permiso responde 403 con «No tiene permiso para esta acción» (B.2).
  */
 export async function exigirPermisoEnPagina(permiso: ClaveDePermiso): Promise<ContextoDeUsuario> {
   return exigirAlgunPermisoEnPagina([permiso]);
@@ -63,6 +57,18 @@ export async function exigirAlgunPermisoEnPagina(
   await exigirSesion();
   const usuario = await obtenerContextoDeUsuario();
   if (!usuario) redirect(RUTA_DE_INGRESO);
-  if (!permisos.some((permiso) => tienePermiso(usuario, permiso))) redirect('/sin-permiso');
+  if (!permisos.some((permiso) => tienePermiso(usuario, permiso))) forbidden();
+  return usuario;
+}
+
+/**
+ * Como `exigirPermisoEnPagina`, para lo que vale en toda la institución, como los roles: exige el
+ * permiso con alcance nacional.
+ */
+export async function exigirPermisoNacionalEnPagina(
+  permiso: ClaveDePermiso,
+): Promise<ContextoDeUsuario> {
+  const usuario = await exigirPermisoEnPagina(permiso);
+  if (!tieneAlcanceNacional(usuario, permiso)) forbidden();
   return usuario;
 }

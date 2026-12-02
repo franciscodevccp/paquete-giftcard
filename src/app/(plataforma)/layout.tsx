@@ -4,11 +4,12 @@ import type { ReactNode } from 'react';
 import { BarraSuperior } from '@/components/estructura/barra-superior';
 import { FranjaAviso } from '@/components/estructura/franja-aviso';
 import { MenuLateral } from '@/components/estructura/menu-lateral';
+import { rutasVisibles } from '@/components/estructura/menu-principal';
 import { PieDePagina } from '@/components/estructura/pie-de-pagina';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { entorno } from '@/server/entorno';
-import { exigirSesion } from '@/server/sesion';
+import { exigirSesion, obtenerContextoDeUsuario } from '@/server/sesion';
 
 /** Cookie donde el menú lateral recuerda si quedó abierto o plegado (components/ui/sidebar.tsx). */
 const COOKIE_DEL_MENU = 'sidebar_state';
@@ -19,19 +20,21 @@ const COOKIE_DEL_MENU = 'sidebar_state';
  * del menú y el entorno validado.
  *
  * Exige una sesión válida (T1.1). src/proxy.ts ya la exige en cada petición; esta comprobación
- * cubre además las precargas de enlaces, que no pasan por el proxy.
+ * cubre además las precargas de enlaces, que no pasan por el proxy. El menú muestra solo las
+ * entradas que permiten los roles del usuario (T1.4).
  */
 export default async function EstructuraDeLaPlataforma({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const sesion = await exigirSesion();
+  const usuario = await obtenerContextoDeUsuario();
   const menuAbierto = (await cookies()).get(COOKIE_DEL_MENU)?.value !== 'false';
   const { ENTORNO, NEXT_PUBLIC_NOMBRE_PLATAFORMA, CORREO_SOPORTE } = entorno();
 
   return (
     <TooltipProvider>
       <SidebarProvider defaultOpen={menuAbierto}>
-        <MenuLateral />
+        <MenuLateral rutasVisibles={rutasVisibles(usuario?.permisos ?? new Set())} />
         {/* min-w-0: la columna se ajusta al ancho disponible y la barra superior recorta sus textos. */}
         <SidebarInset className="min-w-0">
           {ENTORNO === 'demo' && (

@@ -20,7 +20,7 @@ export type EntradaDeMenu = {
   ruta: string;
   /**
    * Permiso mínimo para ver la entrada. `admin.*` significa cualquier permiso de administración, y
-   * `null`, que la ven todos. El menú se filtra por permisos en la tarea T1.4.
+   * `null`, que la ven todos.
    */
   permiso: string | null;
   icono: LucideIcon;
@@ -62,3 +62,21 @@ export const MENU_PRINCIPAL: readonly EntradaDeMenu[] = [
   { titulo: 'Administración', ruta: '/administracion', permiso: 'admin.*', icono: Settings },
   { titulo: 'Ayuda', ruta: '/ayuda', permiso: null, icono: CircleHelp },
 ];
+
+/**
+ * El usuario ve la entrada si tiene su permiso (B.2). Ocultarla es solo comodidad: cada pantalla
+ * exige el permiso en el servidor.
+ */
+export function puedeVerEntrada(permisos: ReadonlySet<string>, entrada: EntradaDeMenu): boolean {
+  if (entrada.permiso === null) return true;
+  if (entrada.permiso === 'admin.*')
+    return [...permisos].some((clave) => clave.startsWith('admin.'));
+  return permisos.has(entrada.permiso);
+}
+
+/** Rutas de las entradas del menú que el usuario puede ver, en el orden del menú. */
+export function rutasVisibles(permisos: ReadonlySet<string>): string[] {
+  return MENU_PRINCIPAL.filter((entrada) => puedeVerEntrada(permisos, entrada)).map(
+    (entrada) => entrada.ruta,
+  );
+}

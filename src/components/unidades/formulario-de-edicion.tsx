@@ -6,14 +6,13 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
+import { aplicarErroresDeCampos } from '@/components/comunes/errores-de-campos';
 import { BotonEnviar, CampoTexto } from '@/components/comunes/formulario';
 import { esquemaDeEdicionDeCentro, esquemaDeEdicionDeUnidad } from '@/lib/unidades';
 import {
   editarCentroDeResponsabilidad,
   editarUnidadOrganizacional,
 } from '@/server/acciones/unidades';
-
-import { aplicarErroresDeCampos } from './errores-de-campos';
 
 type Datos = z.input<typeof esquemaDeEdicionDeUnidad>;
 

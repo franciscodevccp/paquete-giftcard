@@ -45,7 +45,7 @@ Dirección Nacional
 | Auditor | Control interno, fiscalización | Nacional o regional | Solo consulta: bitácora, accesos, reportes y documentos |
 | Soporte del proveedor | Mesa de ayuda del proveedor | Nacional | Atiende tickets, publica avisos de mantención e informes de disponibilidad. No opera tarjetas ni rendiciones |
 
-Los ocho roles vienen marcados como «de sistema»: se pueden editar sus permisos, pero no eliminarlos. El administrador puede crear todos los roles adicionales que necesite (L.2).
+Los ocho roles vienen marcados como «de sistema»: se pueden editar sus permisos, pero no eliminarlos. Tampoco se renombran ni se desactivan, porque la semilla los reconoce por su nombre. El administrador puede crear todos los roles adicionales que necesite (L.2). Un rol creado por el administrador se desactiva cuando nadie lo tiene vigente, y se puede reactivar. Un rol desactivado no da permisos.
 
 ## Catálogo de permisos
 
@@ -115,6 +115,7 @@ Leyenda: ● tiene el permiso. Los permisos de administración solo los tiene el
 | Grupo de permisos | Admin. | Gestión nacional | Encargado regional | Responsable de rendición | Revisor | Aprobador | Auditor | Soporte |
 |---|---|---|---|---|---|---|---|---|
 | Panel (ver y personalizar) | ● | ● | ● | ● | ● | ● | ● | ● |
+| Panel: definir el panel por defecto de un rol (O.9) | ● | | | | | | | |
 | Tarjetas: ver | ● | ● | ● | ● | ● | ● | ● | |
 | Tarjetas: crear, carga masiva, editar | | ● | ● | | | | | |
 | Tarjetas: cambiar estado, reemitir | | ● | ● | | | | | |
@@ -157,6 +158,8 @@ La semilla carga esta matriz. Después es un dato editable, no código.
 | Ticket | Unidad de quien lo creó |
 | Bitácora y accesos | Sin filtro de unidad: se controla solo por permiso |
 | Unidad organizacional, centro de responsabilidad | La propia unidad; la del centro, en su caso |
+| Rol y su matriz de permisos | Toda la institución: se consultan, crean, editan y desactivan con `admin.roles` de alcance nacional. Sin ese alcance, la pantalla y las acciones responden «sin permiso» |
+| Asignación de un rol a un usuario | Su unidad de alcance. Asignar y quitar exigen `admin.usuarios` sobre esa unidad |
 
 - Toda consulta de lectura recibe el contexto del usuario y filtra por alcance. No existe ninguna consulta «sin alcance» accesible desde la interfaz.
 - Un registro fuera del alcance se responde como «no encontrado» (404), no como «sin permiso», para no revelar que existe.
@@ -168,10 +171,12 @@ Reglas fijas, que ningún rol puede saltarse:
 
 1. Quien creó o envió una rendición no puede revisarla ni aprobarla.
 2. Una misma persona no puede aprobar dos niveles de la misma rendición.
-3. Un usuario no puede cambiar sus propios roles ni desbloquearse a sí mismo.
+3. Un usuario no puede cambiar sus propios roles, ni los permisos de un rol que tiene vigente, ni desbloquearse a sí mismo.
 4. Nadie, ni el administrador, puede editar o borrar la bitácora.
 
 La regla 2 se puede relajar con el parámetro `revision.permite_mismo_aprobador_en_niveles`, que por defecto está en falso.
+
+Las reglas 1 a 3 están en `src/server/permisos/segregacion.ts`. La 3 rige desde T1.4 para los roles y desde T1.5 para el desbloqueo; la 1 y la 2 las aplica la revisión (T5.2); la 4 la garantiza la base de datos (T1.6).
 
 ## Ciclo de vida del usuario
 
@@ -191,10 +196,11 @@ No existe registro público de usuarios. No existe borrado de usuarios.
 
 ## Cómo se implementa
 
-- `src/server/permisos/catalogo.ts`: lista de permisos con su clave, módulo y descripción.
-- `src/server/sesion.ts`: devuelve el contexto del usuario (identidad, permisos efectivos y unidades de alcance por permiso). Se calcula una vez por petición. El alcance de cada permiso es la lista de rutas materializadas de sus unidades raíz (`/nac/r08/`): el rol guarda la unidad, y su ruta se lee al armar el contexto, porque cambia si cambia un código.
-- `src/server/permisos/verificar.ts`: funciones `exigirPermiso(ctx, clave)` y `exigirAlcance(ctx, clave, ruta)`, que exige que la ruta de la unidad del registro empiece con alguna ruta del alcance. Lanzan un error tipificado que el cliente de acciones convierte en respuesta y en evento de bitácora con resultado «Denegado». `unidadesEnAlcance(ctx, clave)` entrega el mismo filtro para aplicarlo dentro de las consultas.
-- El menú y los botones se muestran según los permisos, pero eso es solo comodidad. La comprobación real está en el servidor.
+- `src/server/permisos/catalogo.ts`: lista de permisos con su clave, módulo y descripción. Al iniciar, el servidor la copia a la tabla `permiso`, y también la semilla: agrega las claves nuevas y actualiza el módulo y la descripción de las que existen.
+- `src/server/sesion.ts`: devuelve el contexto del usuario (identidad, permisos efectivos y unidades de alcance por permiso). Se calcula una vez por petición, con los roles vigentes y activos del usuario: sus permisos se suman, y el alcance de cada permiso son las unidades de las asignaciones cuyo rol lo da. El alcance de cada permiso es la lista de rutas materializadas de sus unidades raíz (`/nac/r08/`): el rol guarda la unidad, y su ruta se lee al armar el contexto, porque cambia si cambia un código. El contexto lleva también los nombres de esos roles, para la bitácora.
+- `src/server/permisos/verificar.ts`: funciones `exigirPermiso(ctx, clave)` y `exigirAlcance(ctx, clave, ruta)`, que exige que la ruta de la unidad del registro empiece con alguna ruta del alcance. Lanzan un error tipificado que el cliente de acciones convierte en respuesta y en evento de bitácora con resultado «Denegado». `unidadesEnAlcance(ctx, clave)` entrega el mismo filtro para aplicarlo dentro de las consultas. `exigirPermisoNacional(ctx, clave)` exige el permiso con alcance en la Dirección Nacional, para lo que vale en toda la institución, como los roles.
+- Una pantalla que exige un permiso que el usuario no tiene responde 403 con `forbidden()` de Next.js y muestra «No tiene permiso para esta acción».
+- El menú lateral muestra solo las entradas cuyo permiso tiene el usuario (`admin.*` es cualquier permiso de administración), y los botones se muestran según los permisos. Eso es solo comodidad: la comprobación real está en el servidor.
 - El archivo `src/proxy.ts` solo redirige a `/ingresar` cuando no hay cookie de sesión. No autoriza nada.
 
 ## Pruebas obligatorias

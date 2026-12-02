@@ -53,7 +53,7 @@ Una cuenta por perfil, más las cuentas especiales. Son las que se entregan a la
 | Usuario de Entra | Revisor | Dirección Regional del Biobío | Ingreso con Microsoft |
 
 - El dominio de los correos y las contraseñas se definen en la tarea T14.1. Las contraseñas no se escriben en el repositorio: la semilla las lee de variables de entorno.
-- Desde T1.1, `pnpm db:sembrar` crea la cuenta `administrador` con `SEMILLA_ADMINISTRADOR_CORREO` y `SEMILLA_ADMINISTRADOR_CLAVE`. En el equipo usa los valores de `.env.example`; fuera de desarrollo no acepta la contraseña de ejemplo.
+- Desde T1.1, `pnpm db:sembrar` crea la cuenta `administrador` con `SEMILLA_ADMINISTRADOR_CORREO` y `SEMILLA_ADMINISTRADOR_CLAVE`. Desde T1.4 crea además los ocho roles de sistema con la matriz de `docs/03-roles-y-permisos.md` y le asigna a esa cuenta «Administrador de plataforma» con alcance nacional. En el equipo usa los valores de `.env.example`; fuera de desarrollo no acepta la contraseña de ejemplo.
 - El documento de credenciales que va en la oferta se arma en la tarea T16.4.
 - Las cuentas de demostración llevan `esCuentaDemo = verdadero`: no se les puede cambiar la contraseña, el correo ni los roles, y no se pueden bloquear ni desactivar.
 

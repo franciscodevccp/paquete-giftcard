@@ -1,4 +1,5 @@
 import type { Prisma } from '@/generated/prisma/client';
+import { nivelEnElArbol } from '@/lib/unidades';
 import { ErrorNoEncontrado, ErrorSinPermiso } from '@/server/errores';
 
 import type { ClaveDePermiso } from './catalogo';
@@ -29,6 +30,22 @@ export function estaEnAlcance(
   ruta: string,
 ): boolean {
   return alcanceDe(usuario, permiso).some((raiz) => ruta.startsWith(raiz));
+}
+
+/**
+ * El usuario ejerce el permiso en toda la institución: su alcance incluye la Dirección Nacional, la
+ * única unidad en la raíz del árbol.
+ */
+export function tieneAlcanceNacional(usuario: ContextoDeUsuario, permiso: ClaveDePermiso): boolean {
+  return alcanceDe(usuario, permiso).some((raiz) => nivelEnElArbol(raiz) === 0);
+}
+
+/**
+ * Exige el permiso con alcance nacional, para lo que vale en toda la institución, como los roles
+ * (docs/03-roles-y-permisos.md, «Reglas de alcance»). Sin ese alcance responde «sin permiso».
+ */
+export function exigirPermisoNacional(usuario: ContextoDeUsuario, permiso: ClaveDePermiso): void {
+  if (!tieneAlcanceNacional(usuario, permiso)) throw new ErrorSinPermiso(permiso);
 }
 
 /**

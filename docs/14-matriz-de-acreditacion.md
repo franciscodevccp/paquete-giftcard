@@ -21,7 +21,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | Grupo | Total | Pendiente | Construido | Verificado o documentado |
 |---|---|---|---|---|
 | A. Requisitos generales | 3 | 1 | 2 | 0 |
-| B. Administración de usuarios y seguridad | 8 | 6 | 2 | 0 |
+| B. Administración de usuarios y seguridad | 8 | 5 | 3 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 9 | 0 | 0 |
 | D. Asignación y entrega | 6 | 6 | 0 | 0 |
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
@@ -31,8 +31,8 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 13 | 0 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
-| L. Implementación y capacitación | 18 | 18 | 0 | 0 |
-| **Obligatorios** | **130** | **126** | **4** | **0** |
+| L. Implementación y capacitación | 18 | 17 | 1 | 0 |
+| **Obligatorios** | **130** | **124** | **6** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -48,7 +48,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
 | B.1 | Administración de usuarios mediante perfiles y roles | Funcional | T1.4, T1.5 | 1 | Pendiente | | |
-| B.2 | Asignación de permisos diferenciados según funciones | Funcional | T1.4 | 1 | Pendiente | | |
+| B.2 | Asignación de permisos diferenciados según funciones | Funcional | T1.4 | 1 | Construido | `/administracion/roles` (llega a la DEMO al cerrar la fase 1) | |
 | B.3 | Registro y control de accesos | Funcional | T1.1, T1.5, T1.6 | 1, 13 | Pendiente | | |
 | B.4 | Bitácora de auditoría de acciones realizadas por los usuarios | Funcional | T0.4, T1.6 | 13 | Pendiente | | |
 | B.5 | Autenticación mediante usuario y contraseña | Funcional | T1.1 | 1 | Construido | `/ingresar` (llega a la DEMO al cerrar la fase 1) | |
@@ -207,7 +207,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
 | L.1 | Configuración y parametrización inicial de la plataforma | Mixto | T1.7 | 21 | Pendiente | | |
-| L.2 | Creación de perfiles de usuario y roles | Mixto | T1.4 | 1 | Pendiente | | |
+| L.2 | Creación de perfiles de usuario y roles | Mixto | T1.4 | 1 | Construido | `/administracion/roles/nuevo` (llega a la DEMO al cerrar la fase 1) | |
 | L.3 | Configuración de flujos de aprobación | Mixto | T5.1 | 11 | Pendiente | | |
 | L.4 | Parametrización de catálogos, estados y reglas de negocio | Mixto | T1.7, T2.2 | 21 | Pendiente | | |
 | L.5 | Carga inicial de datos, cuando corresponda | Mixto | T1.3, T1.5, T2.3 | 3 | Pendiente | | |

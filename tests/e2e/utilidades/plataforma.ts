@@ -1,0 +1,39 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+/** Bajo este ancho el menú lateral pasa a ser un panel deslizable (src/hooks/use-mobile.ts). */
+const ANCHO_DE_TELEFONO = 768;
+
+/** Ingresa desde /ingresar con la cuenta dada y espera llegar a Inicio. */
+export async function ingresar(page: Page, correo: string, clave: string): Promise<void> {
+  await page.goto('/ingresar');
+  // El botón se activa cuando el formulario ya responde en el navegador.
+  await expect(page.getByRole('button', { name: 'Ingresar' })).toBeEnabled();
+  await page.getByLabel('Correo').fill(correo);
+  await page.getByLabel('Contraseña').fill(clave);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await expect(page).toHaveURL(/\/inicio$/);
+}
+
+/** El menú principal, a la vista. En el teléfono se abre desde la barra superior. */
+export async function menuPrincipal(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 0) < ANCHO_DE_TELEFONO) {
+    await page.getByRole('banner').getByRole('button', { name: 'Abrir o cerrar el menú' }).click();
+  }
+  const menu = page.getByRole('navigation', { name: 'Menú principal' });
+  await expect(menu.getByRole('link', { name: 'Ayuda' })).toBeVisible();
+  return menu;
+}
+
+/** Elige una opción de un campo de selección (src/components/comunes/formulario.tsx). */
+export async function elegir(page: Page, etiqueta: string, opcion: string): Promise<void> {
+  await page.getByLabel(etiqueta, { exact: true }).click();
+  await page.getByRole('option', { name: opcion, exact: true }).click();
+}
+
+/**
+ * Sufijo para los códigos y nombres que crea una prueba: distinto en cada corrida y en cada perfil.
+ * Lleva solo mayúsculas y números, para que sirva en un código de unidad.
+ */
+export function sufijoDePrueba(perfil: string): string {
+  return `${perfil.charAt(0).toUpperCase()}${Date.now().toString(36).toUpperCase()}`;
+}
