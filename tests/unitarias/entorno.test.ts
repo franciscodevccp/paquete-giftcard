@@ -93,6 +93,13 @@ describe('BASE validación del entorno', () => {
     expect(resultado.valido && resultado.entorno.DEMO_TOPE_CORREOS_DIA).toBe(200);
   });
 
+  test('BASE acepta la DEMO con la firma desactivada', () => {
+    const resultado = validar({ FIRMA_PROVEEDOR: 'ninguno', FIRMAGOB_URL: undefined }, demo);
+
+    expect(problemas(resultado)).toEqual([]);
+    expect(resultado.valido && resultado.entorno.FIRMA_PROVEEDOR).toBe('ninguno');
+  });
+
   test('BASE prohíbe la firma simulada fuera de desarrollo', () => {
     for (const ENTORNO of ['demo', 'produccion']) {
       expect(problemas(validar({ ENTORNO, FIRMA_PROVEEDOR: 'simulada' }, demo))).toEqual([

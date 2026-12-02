@@ -119,8 +119,9 @@ export const esquemaEntorno = z
       z.coerce.number(mensaje('debe ser un número entero mayor que cero')).int().positive(),
     ),
 
+    // `ninguno` desactiva la firma: la DEMO lo usa hasta que T13.3 configure FirmaGob.
     FIRMA_PROVEEDOR: obligatoria(
-      z.enum(['firmagob', 'simulada'], mensaje('debe ser firmagob o simulada')),
+      z.enum(['firmagob', 'simulada', 'ninguno'], mensaje('debe ser firmagob, simulada o ninguno')),
     ),
     FIRMAGOB_URL: opcional(urlWeb),
     FIRMAGOB_API_TOKEN_KEY: opcional(texto),

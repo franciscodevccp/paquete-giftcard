@@ -22,7 +22,10 @@ test.describe('BASE páginas de estado', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'No encontramos lo que busca' }),
     ).toBeVisible();
-    await expect(page.getByRole('contentinfo')).toContainText('soporte@ejemplo.cl');
+    await expect(page.getByRole('contentinfo').getByRole('link')).toHaveAttribute(
+      'href',
+      /^mailto:.+@.+/,
+    );
   });
 
   test('BASE la página de mantención avisa que la plataforma está en mantención', async ({

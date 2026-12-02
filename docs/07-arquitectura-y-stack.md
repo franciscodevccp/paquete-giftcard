@@ -303,8 +303,9 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | `OCR_PROVEEDOR` | `vision`, `tesseract` o `ninguno` |
 | `CORREO_PROVEEDOR`, `RESEND_API_KEY`, `CORREO_REMITENTE`, `CORREO_SOPORTE` | Correo |
 | `DEMO_DOMINIOS_CORREO_PERMITIDOS`, `DEMO_TOPE_CORREOS_DIA` | Límites de correo en la DEMO |
-| `FIRMA_PROVEEDOR`, `FIRMAGOB_URL`, `FIRMAGOB_API_TOKEN_KEY`, `FIRMAGOB_SECRETO`, `FIRMAGOB_ENTIDAD`, `FIRMAGOB_PROPOSITO`, `FIRMAGOB_RUN` | Firma electrónica |
+| `FIRMA_PROVEEDOR`, `FIRMAGOB_URL`, `FIRMAGOB_API_TOKEN_KEY`, `FIRMAGOB_SECRETO`, `FIRMAGOB_ENTIDAD`, `FIRMAGOB_PROPOSITO`, `FIRMAGOB_RUN` | Firma electrónica. `FIRMA_PROVEEDOR` es `firmagob`, `simulada` (solo en desarrollo) o `ninguno` (firma desactivada: la DEMO lo usa hasta que T13.3 configure FirmaGob) |
 | `MONITOR_TOKEN` | Autoriza la consulta de salud detallada |
+| `VERSION_DE_LA_APLICACION` | Commit desplegado. Lo fija el despliegue y lo informa `/api/salud` con `MONITOR_TOKEN`. Opcional |
 
 ## Base de datos
 
@@ -345,6 +346,15 @@ Reglas de despliegue:
 5. Si el VPS ya usa otro mecanismo de despliegue (el de la demo anterior), se mantiene ese mecanismo y se adapta este documento.
 
 `/api/salud` responde el estado de la aplicación y de la base de datos. Un monitor externo, alojado fuera del servidor, la consulta cada minuto. De ahí sale el informe mensual de disponibilidad (K.14, K.15).
+
+Cómo quedó la DEMO (T0.5, aplicando la regla 5):
+
+- El VPS de Hostinger (`vps2`) es compartido con otros proyectos, que usan el nginx del servidor como proxy, con certificados de Let's Encrypt (certbot). La DEMO usa el mismo mecanismo: no lleva el servicio `proxy`.
+- Dominio `demo-giftcard.aeroconce.cl`, con el DNS en Cloudflare en modo «Solo DNS», como los demás sitios del servidor. Activar el proxy de Cloudflare (modo completo y estricto) queda para la protección de la DEMO (T14.2).
+- La aplicación escucha solo en `127.0.0.1:3070` y la base no publica puertos. Ambas tienen un límite de memoria, para no afectar a los otros proyectos.
+- Las imágenes se construyen en el servidor a partir del commit que se despliega (`scripts/desplegar-demo.sh`). Los secretos viven solo en `/srv/giftcard`, en el servidor.
+- nginx entrega la IP del usuario en `X-Real-IP`, y la aplicación solo confía en esa cabecera.
+- El procedimiento completo está en `docs/operacion/despliegue.md`.
 
 ## Respaldo y recuperación
 

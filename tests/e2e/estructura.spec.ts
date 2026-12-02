@@ -13,7 +13,11 @@ async function comprobarEstructura(page: Page, ancho: number) {
   await expect(page.getByRole('banner')).toContainText(
     'Plataforma de gestión de tarjetas Gift Card',
   );
-  await expect(page.getByRole('contentinfo')).toContainText('soporte@ejemplo.cl');
+  // El pie ofrece el correo de soporte del ambiente (CORREO_SOPORTE).
+  await expect(page.getByRole('contentinfo').getByRole('link')).toHaveAttribute(
+    'href',
+    /^mailto:.+@.+/,
+  );
 
   // Ninguna pantalla requiere desplazamiento horizontal de la página completa (O.7).
   const desborde = await page.evaluate(

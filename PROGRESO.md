@@ -5,8 +5,8 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 0. Base del proyecto
-- **Próxima tarea:** T0.5
-- **Último despliegue en la DEMO:** ninguno
+- **Próxima tarea:** T0.6
+- **Último despliegue en la DEMO:** 01/12/2026 22:40 (hora de Chile), commit «T0.5: despliegue de la DEMO», en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
 
@@ -19,7 +19,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T0.2 Base de datos · J.13
 - [x] T0.3 Estructura visual · A.1, O.7
 - [x] T0.4 Piezas transversales · B.4, B.6
-- [ ] T0.5 Despliegue de la DEMO · A.3, B.6, K.14, L.7 · ambos
+- [~] T0.5 Despliegue de la DEMO · A.3, B.6, K.14, L.7 · ambos
 - [ ] T0.6 Colas y tareas programadas · I.1
 - [ ] T0.7 Pruebas de viabilidad de los servicios externos · O.1, O.3, O.8, O.14 · persona
 ### Fase 1. Acceso, usuarios y auditoría (mié 2 y jue 3/12)
@@ -130,12 +130,17 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.2: la franja de la DEMO ya aparece con `ENTORNO=demo` dentro de la plataforma; faltan `noindex` y las páginas públicas.
   - O.7 sigue «Pendiente» en la matriz: su criterio exige que los 13 flujos del video pasen en los perfiles de teléfono (T15.3).
 - 01/12 · Avisos para tareas siguientes, derivados de las piezas de T0.4:
-  - T0.5: la redirección de HTTP a HTTPS va en el proxy de la DEMO. La IP de la bitácora se toma de `cf-connecting-ip`, así que todo el tráfico debe pasar por Cloudflare.
   - T1.1: conectar `obtenerSesion` en `src/server/acciones/cliente.ts` (hoy no hay sesión y toda acción se rechaza) y sumar a `src/proxy.ts` la redirección a `/ingresar`.
   - T1.4: `ContextoDeUsuario` debe sumar el alcance; `exigirPermiso` y `exigirAlcance` lanzan `ErrorSinPermiso` y `ErrorNoEncontrado` de `src/server/errores.ts`.
   - T1.6: reemplazar `bitacoraEnElRegistro` del cliente por la escritura en `evento_auditoria`, dentro de la transacción que recibe.
 - 01/12 · Pendiente de T0.3: `docs/08` (sección 4) pide Zod para los parámetros de la URL, y `leerParametrosDeListado` los valida con listas cerradas escritas a mano. Decidir si se pasa a Zod antes del primer listado (T1.3).
 - 01/12 · Los mensajes de validación de Zod salen en español (`z.config(z.locales.es())` en el cliente de acciones). Los esquemas igual deben traer su propio mensaje para cada campo.
+- 01/12 · DEMO (T0.5) en https://demo-giftcard.aeroconce.cl, con el mecanismo del servidor compartido (ver `docs/07`, «Despliegue», y `docs/operacion/despliegue.md`). Avisos:
+  - **Pendiente (persona):** configurar el monitor externo cada minuto con aviso al teléfono y comprobar que avisa al detener la aplicación (`docs/operacion/despliegue.md`, «Monitor externo»). Con eso T0.5 queda completa.
+  - La página de ingreso llega con T1.1; hasta entonces la DEMO muestra la portada.
+  - T0.6: agregar el servicio `worker` a `docker/demo/compose.yml` (misma imagen, otro comando).
+  - Para T15.4: el nginx del servidor anuncia su versión (`Server: nginx/1.24.0 (Ubuntu)`). `server_tokens off` es global y afecta a todos los sitios del servidor: decidirlo con la persona.
+  - La imagen de migraciones pesa unos 3,4 GB porque lleva todas las dependencias de desarrollo; comparte capas entre versiones. Se puede achicar más adelante.
 
 ## Bitácora de sesiones
 
@@ -151,4 +156,8 @@ Formato:
 - Siguiente paso: ...
 ```
 
-- (sin sesiones todavía)
+### 2026-12-01 · T0.1 a T0.5
+- Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales y DEMO publicada en https://demo-giftcard.aeroconce.cl.
+- Verificación: `pnpm verificar` con 56 pruebas. Pruebas de extremo a extremo en tres perfiles: 21 en local y 27 contra la DEMO. Ensayo de despliegue fallido con vuelta atrás automática en 20 s.
+- Pendiente: T0.5 a medias, falta el monitor externo (persona).
+- Siguiente paso: T0.6.

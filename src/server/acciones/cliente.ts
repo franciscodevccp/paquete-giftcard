@@ -218,15 +218,13 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
   };
 }
 
-/** IP y navegador de la petición. Detrás de Cloudflare, la IP real viene en `cf-connecting-ip`. */
+/**
+ * IP y navegador de la petición. La IP sale solo de `X-Real-IP`, que el nginx del servidor fija con
+ * la dirección de quien se conecta: las demás cabeceras las puede inventar cualquier visitante.
+ */
 async function origenDeLaPeticion() {
   const cabeceras = await headers();
-  const ip =
-    cabeceras.get('cf-connecting-ip') ??
-    cabeceras.get('x-real-ip') ??
-    cabeceras.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    null;
-  return { ip, agenteUsuario: cabeceras.get('user-agent') };
+  return { ip: cabeceras.get('x-real-ip'), agenteUsuario: cabeceras.get('user-agent') };
 }
 
 /**

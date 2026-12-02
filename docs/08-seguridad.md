@@ -107,7 +107,7 @@
 
 | Regla | Detalle |
 |---|---|
-| HTTPS | Obligatorio de punta a punta. HTTP redirige a HTTPS. Cloudflare en modo completo y estricto |
+| HTTPS | Obligatorio de punta a punta. HTTP redirige a HTTPS. Cloudflare en modo completo y estricto. En la DEMO, por ahora, el certificado es de Let's Encrypt en el nginx del servidor y Cloudflare solo resuelve el DNS; el proxy de Cloudflare se activa en T14.2 (ver `docs/07-arquitectura-y-stack.md`, «Despliegue») |
 | HSTS | `Strict-Transport-Security` con vigencia de un año |
 | Cabeceras | `Content-Security-Policy` restrictiva con `nonce`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `frame-ancestors 'none'` y `Permissions-Policy` que permite la cámara solo al propio sitio. El nonce, nuevo en cada petición, protege los scripts (`strict-dynamic`); los estilos admiten `'unsafe-inline'` porque React, Radix y sonner usan estilos en línea que un nonce no cubre. Por el nonce, todas las páginas se generan en cada petición |
 | Caché | Las páginas con sesión y los documentos llevan `Cache-Control: private, no-store` |

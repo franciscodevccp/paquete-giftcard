@@ -1,0 +1,77 @@
+# Compose de la DEMO (docs/operacion/despliegue.md). El despliegue lo copia a /srv/giftcard/compose.yml.
+#
+# Variables (en /srv/giftcard/.env, que genera docker/demo/preparar-servidor.sh):
+# - VERSION: commit desplegado; lo actualiza el despliegue.
+# - POSTGRES_PASSWORD, GIFTCARD_MIGRACIONES_CLAVE, GIFTCARD_APP_CLAVE: claves de la base.
+# La configuración de la aplicación está en /srv/giftcard/aplicacion.env.
+#
+# El servidor es compartido: la aplicación escucha solo en 127.0.0.1:3070, detrás del nginx del
+# servidor, y la base no publica puertos. Cada servicio tiene un límite de memoria.
+name: giftcard-demo
+
+services:
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      GIFTCARD_MIGRACIONES_CLAVE: ${GIFTCARD_MIGRACIONES_CLAVE:?falta GIFTCARD_MIGRACIONES_CLAVE en .env}
+      GIFTCARD_APP_CLAVE: ${GIFTCARD_APP_CLAVE:?falta GIFTCARD_APP_CLAVE en .env}
+    volumes:
+      - datos:/var/lib/postgresql
+      - ./postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '--host=127.0.0.1', '--username=postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 512m
+
+  # Se ejecuta en cada despliegue, antes de cambiar de versión: docker compose run --rm migraciones
+  migraciones:
+    image: giftcard-demo-migraciones:${VERSION:?falta VERSION en .env}
+    profiles: ['migraciones']
+    environment:
+      DATABASE_URL_MIGRACIONES: postgresql://giftcard_migraciones:${GIFTCARD_MIGRACIONES_CLAVE}@db:5432/giftcard
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+
+  app:
+    image: giftcard-demo:${VERSION:?falta VERSION en .env}
+    restart: unless-stopped
+    env_file: [aplicacion.env]
+    environment:
+      # El ensayo de despliegue fallido lo reemplaza por un valor inválido (docs/operacion/despliegue.md).
+      ENTORNO: ${ENTORNO_DE_LA_APLICACION:-demo}
+      VERSION_DE_LA_APLICACION: ${VERSION}
+    ports:
+      - '127.0.0.1:3070:3000'
+    volumes:
+      - almacen:/datos/almacen
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 512m
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/salud').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  datos:
+  almacen:

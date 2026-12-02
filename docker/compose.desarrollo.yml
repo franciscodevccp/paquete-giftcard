@@ -15,6 +15,8 @@ services:
       # Contraseñas de los dos usuarios de la plataforma (docker/postgres/inicializar.sh).
       GIFTCARD_MIGRACIONES_CLAVE: ejemplo-clave-migraciones
       GIFTCARD_APP_CLAVE: ejemplo-clave-app
+      # Crea también la base de pruebas, y deja que las migraciones creen su base sombra.
+      GIFTCARD_DESARROLLO: 'si'
     ports:
       # Solo en el propio equipo, y en el 5433 para no chocar con un PostgreSQL instalado.
       - '127.0.0.1:5433:5432'

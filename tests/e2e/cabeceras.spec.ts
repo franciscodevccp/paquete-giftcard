@@ -5,6 +5,18 @@ function nonceDe(politica: string | undefined): string | undefined {
 }
 
 test.describe('B.6 cabeceras de seguridad', () => {
+  test('B.6 una petición por HTTP redirige a HTTPS', async ({ request, baseURL }) => {
+    test.skip(!baseURL?.startsWith('https://'), 'Solo contra un servidor con HTTPS, como la DEMO');
+    const https = baseURL ?? '';
+
+    const respuesta = await request.get(`${https.replace('https://', 'http://')}/sin-permiso`, {
+      maxRedirects: 0,
+    });
+
+    expect(respuesta.status()).toBe(301);
+    expect(respuesta.headers()['location']).toBe(`${https}/sin-permiso`);
+  });
+
   test('B.6 las respuestas llevan HSTS y las cabeceras de seguridad', async ({ page }) => {
     const bloqueos: string[] = [];
     page.on('console', (mensaje) => {

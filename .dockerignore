@@ -1,0 +1,22 @@
+# Contexto de la imagen (docker/Dockerfile): solo lo que la construcción necesita. Sin documentación
+# ni pruebas: así un cambio solo de documentación no obliga a compilar de nuevo en el servidor.
+.git
+docs
+tests
+*.md
+node_modules
+.next
+src/generated
+coverage
+test-results
+playwright-report
+blob-report
+almacen-local
+tsconfig.tsbuildinfo
+
+# Secretos y configuración local: nunca entran en la imagen.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
