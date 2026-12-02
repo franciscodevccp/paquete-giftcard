@@ -1,8 +1,26 @@
 import type { NextConfig } from 'next';
 
+/**
+ * Cabeceras de seguridad de todas las respuestas (docs/08-seguridad.md, sección 8). La política de
+ * contenido, que lleva un nonce por petición, la agrega src/proxy.ts.
+ */
+const cabecerasDeSeguridad = [
+  // HTTPS obligatorio durante un año (B.6). El navegador la ignora si la respuesta llega por HTTP.
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // La cámara, solo para la propia plataforma (captura de boletas con el teléfono).
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=()' },
+];
+
 const nextConfig: NextConfig = {
   // Salida autónoma para la imagen de Docker (docs/07-arquitectura-y-stack.md, «Despliegue»).
   output: 'standalone',
+  // Sin la cabecera X-Powered-By, que anuncia el framework.
+  poweredByHeader: false,
+  headers() {
+    return Promise.resolve([{ source: '/:path*', headers: cabecerasDeSeguridad }]);
+  },
 };
 
 export default nextConfig;

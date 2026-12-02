@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 0. Base del proyecto
-- **Próxima tarea:** T0.4
+- **Próxima tarea:** T0.5
 - **Último despliegue en la DEMO:** ninguno
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -18,7 +18,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T0.1 Repositorio y herramientas · A.1
 - [x] T0.2 Base de datos · J.13
 - [x] T0.3 Estructura visual · A.1, O.7
-- [ ] T0.4 Piezas transversales · B.4, B.6
+- [x] T0.4 Piezas transversales · B.4, B.6
 - [ ] T0.5 Despliegue de la DEMO · A.3, B.6, K.14, L.7 · ambos
 - [ ] T0.6 Colas y tareas programadas · I.1
 - [ ] T0.7 Pruebas de viabilidad de los servicios externos · O.1, O.3, O.8, O.14 · persona
@@ -129,6 +129,13 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T10.3: la franja de mantención y la hora estimada de término en `/mantencion`.
   - T14.2: la franja de la DEMO ya aparece con `ENTORNO=demo` dentro de la plataforma; faltan `noindex` y las páginas públicas.
   - O.7 sigue «Pendiente» en la matriz: su criterio exige que los 13 flujos del video pasen en los perfiles de teléfono (T15.3).
+- 01/12 · Avisos para tareas siguientes, derivados de las piezas de T0.4:
+  - T0.5: la redirección de HTTP a HTTPS va en el proxy de la DEMO. La IP de la bitácora se toma de `cf-connecting-ip`, así que todo el tráfico debe pasar por Cloudflare.
+  - T1.1: conectar `obtenerSesion` en `src/server/acciones/cliente.ts` (hoy no hay sesión y toda acción se rechaza) y sumar a `src/proxy.ts` la redirección a `/ingresar`.
+  - T1.4: `ContextoDeUsuario` debe sumar el alcance; `exigirPermiso` y `exigirAlcance` lanzan `ErrorSinPermiso` y `ErrorNoEncontrado` de `src/server/errores.ts`.
+  - T1.6: reemplazar `bitacoraEnElRegistro` del cliente por la escritura en `evento_auditoria`, dentro de la transacción que recibe.
+- 01/12 · Pendiente de T0.3: `docs/08` (sección 4) pide Zod para los parámetros de la URL, y `leerParametrosDeListado` los valida con listas cerradas escritas a mano. Decidir si se pasa a Zod antes del primer listado (T1.3).
+- 01/12 · Los mensajes de validación de Zod salen en español (`z.config(z.locales.es())` en el cliente de acciones). Los esquemas igual deben traer su propio mensaje para cada campo.
 
 ## Bitácora de sesiones
 

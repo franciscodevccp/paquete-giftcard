@@ -35,7 +35,7 @@ Por qué esta forma:
 
 ## Versiones
 
-Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable, y por la misma regla de antigüedad `shadcn`, `lucide-react` y `@hookform/resolvers` pasaron a la 4.23.0, la 1.79.0 y la 7.0.9. Para la estructura visual (T0.3) se agregaron `@tailwindcss/postcss`, `cn`, `class-variance-authority` y `tw-animate-css`, que Tailwind 4 y shadcn exigen, y `@types/react-dom`, para los tipos de React DOM.
+Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable, y por la misma regla de antigüedad `shadcn`, `lucide-react` y `@hookform/resolvers` pasaron a la 4.23.0, la 1.79.0 y la 7.0.9. En T0.4, `rate-limiter-flexible` pasó de la 11.6.2 a la 11.5.0 por la misma regla, y se descartó `next-safe-action`. Para la estructura visual (T0.3) se agregaron `@tailwindcss/postcss`, `cn`, `class-variance-authority` y `tw-animate-css`, que Tailwind 4 y shadcn exigen, y `@types/react-dom`, para los tipos de React DOM.
 
 ### Base
 
@@ -59,8 +59,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `better-auth` | 1.7.29 | Autenticación. Mínimo seguro 1.7.16. Plugins: `admin`, `twoFactor` |
 | `@better-auth/sso` | 1.7.29 | Inicio de sesión único (O.1) |
 | `@node-rs/argon2` | 2.2.2 | Hash de contraseñas con Argon2id |
-| `next-safe-action` | 8.7.4 | Acciones de servidor con validación y middleware |
-| `rate-limiter-flexible` | 11.6.2 | Límite de peticiones |
+| `rate-limiter-flexible` | 11.5.0 | Límite de peticiones, en la memoria del proceso |
 | `pino` | 10.4.0 | Registros del servidor |
 | `date-fns` | 4.4.0 | Fechas |
 
@@ -119,6 +118,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `exceljs` | Sin mantención reciente y con una vulnerabilidad moderada |
 | NextAuth / Auth.js 5 | Sigue en beta |
 | `pdf-lib`, Puppeteer | Sin mantención, o demasiado pesado para generar comprobantes |
+| `next-safe-action` | Descartado el 01/12 (T0.4). Sus middleware dejan el evento de éxito de la bitácora lejos de la transacción del servicio; el cliente de acciones propio aplica el orden completo en un solo lugar |
 | `@react-email/components` | Obsoleto |
 | TypeScript 7, Prisma 8, ESLint 10, PostgreSQL 19 | Demasiado nuevos o incompatibles con el resto |
 
@@ -243,6 +243,13 @@ Todas las acciones se crean con `src/server/acciones/cliente.ts`, que aplica sie
 6. **Respuesta:** datos, o un error tipificado con mensaje para el usuario. Nunca una traza técnica.
 
 No se escribe ninguna acción «a mano» fuera de este cliente.
+
+Cómo funciona (T0.4):
+
+- La respuesta es `{ ok: true, datos }` o `{ ok: false, error: { tipo, mensaje, codigo, campos } }`. `campos` trae los errores de validación de cada campo y `codigo` es el código de referencia que el usuario entrega a soporte y que aparece en el registro del servidor.
+- Los errores tipificados están en `src/server/errores.ts`. Un servicio lanza `ErrorNoEncontrado`, `ErrorDeNegocio` o `ErrorDeConflicto`; cualquier otro error se responde como «error inesperado», sin detalles.
+- El servicio recibe `ctx.tx`, la transacción donde hace todas sus escrituras, y anota con `ctx.anotarEvento()` lo que la bitácora debe guardar (entidad, valores anterior y nuevo). El cliente escribe ese evento en la misma transacción.
+- La sesión y la bitácora entran como dependencias del cliente. Hasta T1.1 no hay sesión, así que toda acción se rechaza; hasta T1.6, la bitácora escribe en el registro del servidor.
 
 ### Transacciones
 

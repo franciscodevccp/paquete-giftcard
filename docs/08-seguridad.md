@@ -109,7 +109,7 @@
 |---|---|
 | HTTPS | Obligatorio de punta a punta. HTTP redirige a HTTPS. Cloudflare en modo completo y estricto |
 | HSTS | `Strict-Transport-Security` con vigencia de un año |
-| Cabeceras | `Content-Security-Policy` restrictiva con `nonce`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `frame-ancestors 'none'` y `Permissions-Policy` que permite la cámara solo al propio sitio |
+| Cabeceras | `Content-Security-Policy` restrictiva con `nonce`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `frame-ancestors 'none'` y `Permissions-Policy` que permite la cámara solo al propio sitio. El nonce, nuevo en cada petición, protege los scripts (`strict-dynamic`); los estilos admiten `'unsafe-inline'` porque React, Radix y sonner usan estilos en línea que un nonce no cubre. Por el nonce, todas las páginas se generan en cada petición |
 | Caché | Las páginas con sesión y los documentos llevan `Cache-Control: private, no-store` |
 | Falsificación de peticiones | Las acciones de servidor comprueban el origen. Las rutas API que cambian datos comprueban el origen y la sesión |
 | Buscadores | La DEMO lleva `noindex` |
@@ -125,6 +125,8 @@
 | OCR | 200 documentos por día en la DEMO |
 | Correo en la DEMO | Solo a dominios permitidos, con tope diario |
 | Búsqueda y reportes personalizados | Tiempo máximo de consulta y límite de filas |
+
+Los límites de ingreso, recuperación, subida y exportación están en `src/server/limites.ts`. Se cuentan en la memoria del proceso: sirven para un servidor con un solo proceso de aplicación, como la DEMO, y vuelven a cero al reiniciarlo.
 
 ## 10. Dependencias y cadena de suministro
 

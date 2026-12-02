@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 
@@ -14,7 +15,11 @@ export const metadata: Metadata = {
     'Registro, asignación, rendición de gastos, revisión, saldos, reportes y auditoría de las tarjetas Gift Card.',
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  // El nonce de la política de contenido es distinto en cada petición, así que ninguna página se
+  // genera por adelantado (docs/08-seguridad.md, sección 8).
+  await connection();
+
   return (
     <html lang="es-CL">
       <body className="min-h-svh antialiased">
