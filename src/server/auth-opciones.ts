@@ -33,6 +33,17 @@ export const opcionesDeEsquemaDeAuth = {
       ultimoAccesoEn: { type: 'date', required: false, input: false },
       /** Debe cambiar su contraseña antes de usar la plataforma (T1.2). */
       debeCambiarClave: { type: 'boolean', required: true, defaultValue: false, input: false },
+      /** Cargo del funcionario (T1.5). */
+      cargo: { type: 'string', required: false, input: false },
+      /**
+       * Unidad principal: fija el alcance del usuario y es la que muestra la barra superior (T1.5).
+       * El tipo UUID y la relación con la unidad se agregan en prisma/schema.prisma.
+       */
+      unidadPrincipalId: { type: 'string', required: true, input: false },
+      /** Cuenta de demostración: nadie la modifica (docs/08-seguridad.md, sección 12). */
+      esCuentaDemo: { type: 'boolean', required: true, defaultValue: false, input: false },
+      /** Concurrencia: cada edición y cada cambio de estado la compara y la aumenta (T1.5). */
+      version: { type: 'number', required: true, defaultValue: 0, input: false, returned: false },
     },
   },
   advanced: {

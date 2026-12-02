@@ -26,7 +26,8 @@ import { obtenerContextoDeUsuario } from '@/server/sesion';
  * servidor se crea con `definirAccion`, que aplica siempre, en este orden:
  *
  * 1. Sesión: sin sesión válida, rechaza.
- * 2. Permiso: la acción declara la clave que exige.
+ * 2. Permiso: la acción declara la clave que exige, o `SOBRE_SU_PROPIA_CUENTA` si cualquier usuario
+ *    la usa solo sobre su propia cuenta.
  * 3. Validación: la entrada pasa por el esquema Zod de la acción.
  * 4. Servicio: recibe la entrada validada, el usuario y la transacción.
  * 5. Bitácora: el evento de éxito se escribe en la misma transacción del servicio; si no se puede
@@ -40,6 +41,13 @@ z.config(z.locales.es());
 export type { ContextoDeUsuario } from '@/server/permisos/contexto';
 
 export type ClienteDeTransaccion = Prisma.TransactionClient;
+
+/**
+ * En lugar de una clave de permiso: cualquier usuario con sesión usa la acción, y solo sobre su
+ * propia cuenta (por ejemplo, cerrar una de sus sesiones desde Mi cuenta). El servicio trabaja con
+ * `ctx.usuario.id` y nunca con un usuario que venga en la entrada.
+ */
+export const SOBRE_SU_PROPIA_CUENTA = 'propia-cuenta' as const;
 
 /** Lo que la bitácora guarda de la operación (docs/04-modelo-de-datos.md, `EventoAuditoria`). */
 export type DetalleDeEvento = {
@@ -83,8 +91,8 @@ export type DefinicionDeAccion<E, S> = {
   accion: string;
   /** Descripción del evento si el servicio no anota uno propio. */
   descripcion: string;
-  /** Clave de permiso que exige la acción (docs/03-roles-y-permisos.md). */
-  permiso: ClaveDePermiso;
+  /** Clave de permiso que exige la acción (docs/03-roles-y-permisos.md), o `SOBRE_SU_PROPIA_CUENTA`. */
+  permiso: ClaveDePermiso | typeof SOBRE_SU_PROPIA_CUENTA;
   esquema: z.ZodType<E>;
   servicio: (entrada: E, ctx: ContextoDeServicio) => Promise<S>;
   /** Límite de uso por usuario (docs/08-seguridad.md, sección 9). */
@@ -138,7 +146,10 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
         const conSesion = usuario;
 
         // 2. Permiso, y límite de uso si la acción lo declara
-        if (!conSesion.permisos.has(definicion.permiso)) {
+        if (
+          definicion.permiso !== SOBRE_SU_PROPIA_CUENTA &&
+          !conSesion.permisos.has(definicion.permiso)
+        ) {
           throw new ErrorSinPermiso(definicion.permiso);
         }
         if (definicion.limite) await dependencias.exigirLimite(definicion.limite, conSesion.id);

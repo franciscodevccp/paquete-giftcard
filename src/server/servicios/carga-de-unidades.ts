@@ -1,14 +1,11 @@
-import Papa from 'papaparse';
-import { readSheet } from 'read-excel-file/node';
-
 import type { UnidadOrganizacional } from '@/generated/prisma/client';
 import { normalizarTexto, regionDesdeTexto, type CodigoDeRegion } from '@/lib/regiones';
 import { codigo as esquemaDeCodigo, type TipoDeUnidad } from '@/lib/unidades';
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
-import { ErrorDeNegocio, ErrorDeValidacion } from '@/server/errores';
-import { leerParametrosDeCarga } from '@/server/parametros';
+import { ErrorDeNegocio } from '@/server/errores';
 import { estaEnAlcance } from '@/server/permisos/verificar';
 
+import { leerFilasDelArchivo, type ArchivoDeCarga, type FormatoDeCarga } from './archivos-de-carga';
 import { insertarUnidad, problemaDeLugar } from './unidades';
 
 /**
@@ -23,31 +20,26 @@ import { insertarUnidad, problemaDeLugar } from './unidades';
 
 const PERMISO = 'admin.unidades';
 
-/** Tamaño máximo del archivo. Next.js acepta hasta 1 MB por acción de servidor. */
-export const TAMANO_MAXIMO_DE_CARGA = 1024 * 1024;
-
 type Columna = 'codigo' | 'nombre' | 'tipo' | 'codigo_superior' | 'region';
 
-/** Encabezados aceptados, ya normalizados (sin tildes, en minúsculas). */
-const ENCABEZADOS: Record<string, Columna> = {
-  codigo: 'codigo',
-  nombre: 'nombre',
-  tipo: 'tipo',
-  'codigo superior': 'codigo_superior',
-  codigo_superior: 'codigo_superior',
-  'unidad superior': 'codigo_superior',
-  region: 'region',
-};
-
-const COLUMNAS_OBLIGATORIAS: readonly Columna[] = ['codigo', 'nombre', 'tipo', 'codigo_superior'];
-
-/** Nombre de cada columna en los mensajes. */
-const NOMBRES_DE_COLUMNA: Record<Columna, string> = {
-  codigo: 'código',
-  nombre: 'nombre',
-  tipo: 'tipo',
-  codigo_superior: 'código superior',
-  region: 'región',
+const FORMATO: FormatoDeCarga<Columna> = {
+  encabezados: {
+    codigo: 'codigo',
+    nombre: 'nombre',
+    tipo: 'tipo',
+    'codigo superior': 'codigo_superior',
+    codigo_superior: 'codigo_superior',
+    'unidad superior': 'codigo_superior',
+    region: 'region',
+  },
+  obligatorias: ['codigo', 'nombre', 'tipo', 'codigo_superior'],
+  nombres: {
+    codigo: 'código',
+    nombre: 'nombre',
+    tipo: 'tipo',
+    codigo_superior: 'código superior',
+    region: 'región',
+  },
 };
 
 /** Superior inexistente o fuera del alcance: el mismo mensaje, para no revelar qué existe. */
@@ -68,8 +60,6 @@ const TIPOS: Record<string, TipoDeUnidad> = {
   otra: 'OTRA',
   'otra unidad': 'OTRA',
 };
-
-export type ArchivoDeCarga = { nombre: string; contenido: Uint8Array };
 
 /** Fila del archivo, con su número tal como se ve en la planilla. */
 export type FilaDeCarga = {
@@ -93,88 +83,17 @@ export type RevisionDeCarga = {
   conErrores: number;
 };
 
-function errorDeArchivo(mensaje: string): ErrorDeValidacion {
-  return new ErrorDeValidacion({ archivo: [mensaje] });
-}
-
-function texto(valor: unknown): string {
-  if (valor === null || valor === undefined) return '';
-  if (valor instanceof Date) return valor.toISOString();
-  return String(valor).trim();
-}
-
-async function leerCeldas(archivo: ArchivoDeCarga): Promise<unknown[][]> {
-  const extension = archivo.nombre.toLowerCase().split('.').at(-1);
-  if (archivo.contenido.byteLength > TAMANO_MAXIMO_DE_CARGA) {
-    throw errorDeArchivo('El archivo puede pesar hasta 1 MB.');
-  }
-
-  if (extension === 'xlsx') {
-    // Un .xlsx es un archivo ZIP: empieza con «PK».
-    const [p, k] = archivo.contenido;
-    if (p !== 0x50 || k !== 0x4b) throw errorDeArchivo('El archivo no es un Excel válido (.xlsx).');
-    try {
-      return await readSheet(Buffer.from(archivo.contenido));
-    } catch {
-      throw errorDeArchivo('No se pudo leer el archivo Excel. Revise que no esté dañado.');
-    }
-  }
-
-  if (extension === 'csv') {
-    let contenido: string;
-    try {
-      contenido = new TextDecoder('utf-8', { fatal: true }).decode(archivo.contenido);
-    } catch {
-      throw errorDeArchivo('El archivo CSV debe estar guardado en UTF-8.');
-    }
-    const resultado = Papa.parse<string[]>(contenido.replace(/^﻿/, ''), {
-      skipEmptyLines: 'greedy',
-    });
-    return resultado.data;
-  }
-
-  throw errorDeArchivo('Suba un archivo Excel (.xlsx) o CSV (.csv).');
-}
-
 /** Lee el archivo y devuelve sus filas. Un archivo que no se puede usar es un error del campo. */
 export async function leerArchivoDeUnidades(archivo: ArchivoDeCarga): Promise<FilaDeCarga[]> {
-  const [encabezado = [], ...datos] = await leerCeldas(archivo);
-
-  const posiciones = new Map<Columna, number>();
-  encabezado.forEach((celda, posicion) => {
-    const columna = ENCABEZADOS[normalizarTexto(texto(celda))];
-    if (columna && !posiciones.has(columna)) posiciones.set(columna, posicion);
-  });
-  const faltantes = COLUMNAS_OBLIGATORIAS.filter((columna) => !posiciones.has(columna));
-  if (faltantes.length > 0) {
-    throw errorDeArchivo(
-      `Faltan columnas en la primera fila: ${faltantes.map((columna) => NOMBRES_DE_COLUMNA[columna]).join(', ')}.`,
-    );
-  }
-
-  const filas = datos
-    .map((celdas, indice) => {
-      const valor = (columna: Columna) => {
-        const posicion = posiciones.get(columna);
-        return posicion === undefined ? '' : texto(celdas[posicion]);
-      };
-      return {
-        fila: indice + 2,
-        codigo: valor('codigo'),
-        nombre: valor('nombre'),
-        tipo: valor('tipo'),
-        codigoSuperior: valor('codigo_superior'),
-        region: valor('region'),
-      };
-    })
-    .filter((fila) => fila.codigo || fila.nombre || fila.tipo || fila.codigoSuperior);
-
-  if (filas.length === 0) throw errorDeArchivo('El archivo no tiene filas para cargar.');
-  const { maxFilas } = await leerParametrosDeCarga();
-  if (filas.length > maxFilas) {
-    throw errorDeArchivo(`El archivo tiene ${filas.length} filas: el máximo es ${maxFilas}.`);
-  }
-  return filas;
+  const filas = await leerFilasDelArchivo(archivo, FORMATO);
+  return filas.map(({ fila, valores }) => ({
+    fila,
+    codigo: valores.codigo,
+    nombre: valores.nombre,
+    tipo: valores.tipo,
+    codigoSuperior: valores.codigo_superior,
+    region: valores.region,
+  }));
 }
 
 /**

@@ -10,12 +10,15 @@ import { elegir, ingresar, menuPrincipal, sufijoDePrueba } from './utilidades/pl
 import { SIN_SESION } from './utilidades/sesion';
 
 /**
- * Administración (T1.3 y T1.4). El administrador de la semilla tiene el rol «Administrador de
+ * Administración (T1.3, T1.4 y T1.5). El administrador de la semilla tiene el rol «Administrador de
  * plataforma» con alcance nacional. Estas pruebas crean datos, así que corren solo con la base del
  * equipo: contra la DEMO se omiten.
  */
 const PANTALLAS = [
   '/administracion',
+  '/administracion/usuarios',
+  '/administracion/usuarios/nuevo',
+  '/administracion/usuarios/carga-masiva',
   '/administracion/roles',
   '/administracion/roles/nuevo',
   '/administracion/unidades',
@@ -44,7 +47,7 @@ test.describe('J.9 L.5 administración de unidades', () => {
     const unidades = page.getByRole('table', { name: 'Unidades organizacionales' });
 
     await page.goto('/administracion');
-    for (const seccion of ['Perfiles y roles', 'Centros de responsabilidad']) {
+    for (const seccion of ['Usuarios', 'Perfiles y roles', 'Centros de responsabilidad']) {
       await expect(principal.getByRole('link', { name: new RegExp(`^${seccion}`) })).toBeVisible();
     }
     await principal.getByRole('link', { name: /^Unidades organizacionales/ }).click();

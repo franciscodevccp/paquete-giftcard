@@ -18,9 +18,19 @@ async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'usuario') {
     const [clave, marca] = resto;
     if (!clave) throw new Error('Falta la contraseña');
-    const { id } = await db.$transaction((tx) =>
-      crearUsuarioConClave(tx, { nombre: 'Persona de prueba', correo, clave }),
-    );
+    // La semilla, que corre antes, ya creó la Dirección Nacional.
+    const { id } = await db.$transaction(async (tx) => {
+      const nacional = await tx.unidadOrganizacional.findFirstOrThrow({
+        where: { tipo: 'NACIONAL' },
+        select: { id: true },
+      });
+      return crearUsuarioConClave(tx, {
+        nombre: 'Persona de prueba',
+        correo,
+        clave,
+        unidadPrincipalId: nacional.id,
+      });
+    });
     if (marca === 'debe-cambiar') {
       await db.user.update({ where: { id }, data: { debeCambiarClave: true } });
     }

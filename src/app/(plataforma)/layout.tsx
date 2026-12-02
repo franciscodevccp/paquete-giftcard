@@ -8,6 +8,7 @@ import { rutasVisibles } from '@/components/estructura/menu-principal';
 import { PieDePagina } from '@/components/estructura/pie-de-pagina';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { miCuenta } from '@/server/consultas/usuarios';
 import { entorno } from '@/server/entorno';
 import { exigirSesion, obtenerContextoDeUsuario } from '@/server/sesion';
 
@@ -27,7 +28,10 @@ export default async function EstructuraDeLaPlataforma({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const sesion = await exigirSesion();
-  const usuario = await obtenerContextoDeUsuario();
+  const [usuario, cuenta] = await Promise.all([
+    obtenerContextoDeUsuario(),
+    miCuenta(sesion.usuario.id),
+  ]);
   const menuAbierto = (await cookies()).get(COOKIE_DEL_MENU)?.value !== 'false';
   const { ENTORNO, NEXT_PUBLIC_NOMBRE_PLATAFORMA, CORREO_SOPORTE } = entorno();
 
@@ -43,6 +47,7 @@ export default async function EstructuraDeLaPlataforma({
           <BarraSuperior
             nombrePlataforma={NEXT_PUBLIC_NOMBRE_PLATAFORMA}
             nombreUsuario={sesion.usuario.nombre}
+            unidadUsuario={cuenta.unidad}
           />
           <main id="contenido" className="flex-1 px-4 py-6 md:px-6">
             {children}

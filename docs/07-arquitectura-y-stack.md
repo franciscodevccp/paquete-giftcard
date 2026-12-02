@@ -246,7 +246,7 @@ Página o componente  →  Acción de servidor  →  Servicio  →  Prisma
 Todas las acciones se crean con `src/server/acciones/cliente.ts`, que aplica siempre, en este orden:
 
 1. **Sesión:** si no hay sesión válida, rechaza.
-2. **Permiso:** la acción declara la clave de permiso que exige.
+2. **Permiso:** la acción declara la clave de permiso que exige. Lo que cualquier usuario hace solo sobre su propia cuenta, como cerrar una de sus sesiones en Mi cuenta, declara `SOBRE_SU_PROPIA_CUENTA` en lugar de una clave, y su servicio trabaja solo con el usuario de la sesión (T1.5).
 3. **Validación:** la entrada pasa por un esquema Zod.
 4. **Servicio:** recibe la entrada validada y el contexto del usuario. Dentro comprueba el alcance sobre el registro concreto.
 5. **Bitácora:** registra el resultado: correcto, denegado o error.

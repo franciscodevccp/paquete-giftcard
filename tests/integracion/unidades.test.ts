@@ -23,10 +23,11 @@ import { db } from '@/server/db';
 import type { ResultadoDeAccion } from '@/server/errores';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { crearRegistro } from '@/server/registro';
+import { asignarRolDeSistema, crearRolesDeSistema } from '@/server/servicios/roles';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
-import { crearUsuarioConClave } from '@/server/servicios/usuarios';
 
 import { desconectarDueno, limpiarBase } from './utilidades/base';
+import { crearUsuarioDePrueba } from './utilidades/usuarios';
 
 /**
  * Unidades organizacionales, centros de responsabilidad y carga masiva de unidades (T1.3: J.9, D.1,
@@ -43,13 +44,12 @@ let administradorId: string;
 
 beforeEach(async () => {
   await limpiarBase();
-  const { id } = await db.$transaction((tx) =>
-    crearUsuarioConClave(tx, {
-      nombre: 'Administración de prueba',
-      correo: 'administracion@ejemplo.cl',
-      clave: 'clave-de-prueba-larga',
-    }),
-  );
+  // Su unidad principal es la Dirección Nacional: la única unidad antes de cada prueba.
+  const { id } = await crearUsuarioDePrueba({
+    nombre: 'Administración de prueba',
+    correo: 'administracion@ejemplo.cl',
+    clave: 'clave-de-prueba-larga',
+  });
   administradorId = id;
 });
 
@@ -393,6 +393,52 @@ describe('J.9 unidades organizacionales', () => {
       datosAntes: { activa: true },
       datosDespues: { activa: false },
     });
+  });
+
+  test('J.9 una unidad con usuarios activos o con roles vigentes no se desactiva', async () => {
+    const acciones = accionesComo(administrador());
+    await crearResidencia(acciones);
+    const aromos = await unidad('RF-041');
+    const desactivar = async () => {
+      const fila = await unidad('RF-041');
+      return acciones.cambiarEstadoDeUnidad({ id: fila.id, version: fila.version, activa: false });
+    };
+    const { id: personaId } = await crearUsuarioDePrueba({
+      nombre: 'Encargada de prueba',
+      correo: 'encargada@ejemplo.cl',
+      clave: 'clave-de-prueba-larga',
+      unidadPrincipalId: aromos.id,
+    });
+    const usuarioActivo =
+      'Tiene 1 usuario activo. Cámbiele la unidad principal o desactívelo primero.';
+
+    expect(rechazo(await desactivar()).mensaje).toBe(usuarioActivo);
+    // Un usuario bloqueado también cuenta: al desbloquearlo vuelve a ingresar.
+    await db.user.update({ where: { id: personaId }, data: { estado: 'BLOQUEADO' } });
+    expect(rechazo(await desactivar()).mensaje).toBe(usuarioActivo);
+
+    // Desactivado, ya no cuenta; un rol vigente con alcance en ella, sí.
+    await db.user.update({ where: { id: personaId }, data: { estado: 'INACTIVO' } });
+    await db.$transaction(async (tx) => {
+      await crearRolesDeSistema(tx);
+      await asignarRolDeSistema(tx, {
+        usuarioId: administradorId,
+        nombreDeRol: 'Auditor',
+        unidadId: aromos.id,
+      });
+    });
+    expect(rechazo(await desactivar()).mensaje).toBe(
+      'Hay 1 rol vigente con alcance en ella. Quítelo primero.',
+    );
+
+    // Un rol quitado termina su vigencia y deja de contar.
+    const asignacion = await db.usuarioRol.findFirstOrThrow({ where: { unidadId: aromos.id } });
+    await db.usuarioRol.update({
+      where: { id: asignacion.id },
+      data: { vigenteHasta: asignacion.vigenteDesde },
+    });
+    datos(await desactivar());
+    expect(await unidad('RF-041')).toMatchObject({ activa: false });
   });
 
   test('J.9 una unidad desactivada no se ofrece para asignar ni recibe unidades nuevas, y se reactiva desde arriba', async () => {
@@ -788,9 +834,7 @@ describe('L.5 carga masiva de unidades', () => {
   });
 
   test('L.5 una unidad del archivo puede depender de otra del mismo archivo, aunque venga más abajo', async () => {
-    await db.unidadOrganizacional.create({
-      data: { tipo: 'NACIONAL', codigo: 'NAC', nombre: 'Dirección Nacional', ruta: '/nac/' },
-    });
+    // Solo existe la Dirección Nacional, que crea la preparación de cada prueba.
     const acciones = accionesComo(administrador());
     const archivo = archivoCsv([
       'codigo,nombre,tipo,codigo_superior,region',

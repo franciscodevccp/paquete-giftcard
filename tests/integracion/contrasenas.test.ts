@@ -13,9 +13,9 @@ import {
   ErrorLimiteExcedido,
 } from '@/server/errores';
 import { crearLimitador, crearLimitadorDeFallos, LIMITES } from '@/server/limites';
-import { crearUsuarioConClave } from '@/server/servicios/usuarios';
 
 import { desconectarDueno, limpiarBase } from './utilidades/base';
+import { crearUsuarioDePrueba } from './utilidades/usuarios';
 
 const CORREO = 'rendidora@ejemplo.cl';
 const NOMBRE = 'Rendidora de prueba';
@@ -75,9 +75,11 @@ beforeEach(async () => {
   await limpiarBase();
   correo.enviados.length = 0;
   reemplazarCorreo(correo);
-  ({ id: usuarioId } = await db.$transaction((tx) =>
-    crearUsuarioConClave(tx, { nombre: NOMBRE, correo: CORREO, clave: CLAVE }),
-  ));
+  ({ id: usuarioId } = await crearUsuarioDePrueba({
+    nombre: NOMBRE,
+    correo: CORREO,
+    clave: CLAVE,
+  }));
 });
 
 afterEach(() => {
@@ -91,13 +93,11 @@ afterAll(async () => {
 
 describe('B.7 recuperación de acceso', () => {
   test('B.7 la respuesta de recuperación es idéntica exista o no el correo', async () => {
-    const inactiva = await db.$transaction((tx) =>
-      crearUsuarioConClave(tx, {
-        nombre: 'Persona inactiva',
-        correo: 'inactiva@ejemplo.cl',
-        clave: CLAVE,
-      }),
-    );
+    const inactiva = await crearUsuarioDePrueba({
+      nombre: 'Persona inactiva',
+      correo: 'inactiva@ejemplo.cl',
+      clave: CLAVE,
+    });
     await db.user.update({ where: { id: inactiva.id }, data: { estado: 'INACTIVO' } });
 
     const resultados = await Promise.all(

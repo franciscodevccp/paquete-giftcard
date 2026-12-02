@@ -8,12 +8,19 @@ import { ErrorDeNegocio } from '@/server/errores';
  * 2. Una misma persona no aprueba dos niveles de la misma rendición, salvo el parámetro
  *    `revision.permite_mismo_aprobador_en_niveles` (T5.2).
  * 3. Nadie cambia sus propios roles, ni los permisos de un rol que tiene vigente (T1.4), ni se
- *    desbloquea a sí mismo (T1.5).
+ *    desbloquea a sí mismo (T1.5). Tampoco se bloquea ni se desactiva a sí mismo (supuesto, T1.5).
  * 4. Nadie edita ni borra la bitácora: lo garantiza la base de datos (T1.6).
  */
 
 export const NO_CAMBIA_SUS_ROLES =
   'No puede cambiar sus propios roles. Pídaselo a otra persona que administre la plataforma.';
+
+export const NO_SE_DESBLOQUEA_A_SI_MISMO =
+  'No puede desbloquear su propia cuenta. Pídaselo a otra persona que administre la plataforma.';
+
+export const NO_SE_BLOQUEA_A_SI_MISMO = 'No puede bloquear su propia cuenta.';
+
+export const NO_SE_DESACTIVA_A_SI_MISMO = 'No puede desactivar su propia cuenta.';
 
 export const NO_CAMBIA_UN_ROL_QUE_TIENE =
   'No puede cambiar un rol que usted tiene asignado. Pídaselo a otra persona que administre la plataforma.';

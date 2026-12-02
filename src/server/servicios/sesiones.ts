@@ -57,3 +57,30 @@ export async function cerrarSesionesVencidas(
   }
   return cerradas;
 }
+
+/** Por qué se cierran las sesiones de un usuario: queda en el registro de accesos. */
+export type MotivoDeRevocacion = 'BLOQUEO_MANUAL' | 'DESACTIVACION' | 'ADMINISTRADOR' | 'MI_CUENTA';
+
+/**
+ * Cierra en el acto las sesiones de un usuario, o solo una de ellas, y lo registra con un evento
+ * `SESIONES_REVOCADAS` (B.3, B.8). Devuelve cuántas cerró; si no había ninguna, no registra nada.
+ */
+export async function revocarSesiones(
+  tx: Prisma.TransactionClient,
+  { usuarioId, sesionId }: { usuarioId: string; sesionId?: string },
+  motivo: MotivoDeRevocacion,
+  ahora: Date,
+): Promise<number> {
+  const { count } = await tx.session.deleteMany({
+    where: { userId: usuarioId, ...(sesionId ? { id: sesionId } : {}) },
+  });
+  if (count > 0) {
+    await registrarAcceso(tx, {
+      evento: 'SESIONES_REVOCADAS',
+      usuarioId,
+      detalle: { motivo, sesiones: count },
+      fecha: ahora,
+    });
+  }
+  return count;
+}

@@ -91,9 +91,14 @@ Lleva la auditoría de fila (`creadoEn`, `creadoPorId`, `actualizadoEn`). Árbol
 
 ### Campos adicionales de `user`
 
-`cargo`, `unidadPrincipalId`, `estado` (`ACTIVO`, `BLOQUEADO`, `INACTIVO`), `debeCambiarClave`, `intentosFallidos`, `bloqueadoHasta`, `ultimoAccesoEn`, `esCuentaDemo`.
+`cargo`, `unidadPrincipalId`, `estado` (`ACTIVO`, `BLOQUEADO`, `INACTIVO`), `debeCambiarClave`, `intentosFallidos`, `bloqueadoHasta`, `ultimoAccesoEn`, `esCuentaDemo`, `version`.
 
-Se declaran en `src/server/auth-opciones.ts` con `input: false`: Better Auth nunca los acepta desde una petición. T1.1 agregó `estado` (texto con restricción `CHECK`), `intentosFallidos`, `bloqueadoHasta` y `ultimoAccesoEn`; T1.2, `debeCambiarClave`. Los demás llegan con su tarea. El correo se guarda en minúsculas (`CHECK`), como lo busca Better Auth al ingresar.
+Se declaran en `src/server/auth-opciones.ts` con `input: false`: Better Auth nunca los acepta desde una petición. T1.1 agregó `estado` (texto con restricción `CHECK`), `intentosFallidos`, `bloqueadoHasta` y `ultimoAccesoEn`; T1.2, `debeCambiarClave`; T1.5, `cargo`, `unidadPrincipalId`, `esCuentaDemo` y `version` (concurrencia, como en las entidades con estado). El correo se guarda en minúsculas (`CHECK`), como lo busca Better Auth al ingresar.
+
+- `name`: de 3 a 150 caracteres. `cargo`: opcional, hasta 100 (supuestos: las bases no los fijan).
+- `unidadPrincipalId`: obligatoria. Ver y administrar al usuario exige `admin.usuarios` sobre ella (`docs/03-roles-y-permisos.md`, «Reglas de alcance»); lo que el usuario puede hacer, y dónde, lo dan sus roles. Es la unidad que muestra la barra superior. La CLI de Better Auth la declara como texto; el tipo UUID, la relación con `UnidadOrganizacional` y su índice se agregan en el esquema, y la CLI conserva los campos que ya existen. Los usuarios creados antes de T1.5 quedaron en la Dirección Nacional.
+- `esCuentaDemo`: solo la marca la semilla. Protege la cuenta como lo dice `docs/03-roles-y-permisos.md`, «Ciclo de vida del usuario».
+- Un bloqueo manual deja `estado = BLOQUEADO`; el automático usa `bloqueadoHasta` y no cambia el estado. Desbloquear limpia los dos.
 
 En `session`, `updatedAt` es la última actividad: la validación de cada petición lo adelanta como mucho una vez por minuto, y de él se mide la inactividad (`docs/08-seguridad.md`, sección 2).
 

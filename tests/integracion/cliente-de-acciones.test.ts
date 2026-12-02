@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   crearClienteDeAcciones,
+  SOBRE_SU_PROPIA_CUENTA,
   type ContextoDeServicio,
   type ContextoDeUsuario,
   type EventoDeBitacora,
@@ -59,6 +60,8 @@ type Opciones = {
   servicio?: Servicio;
   bitacoraFalla?: boolean;
   conLimite?: boolean;
+  /** La acción no exige un permiso: cualquier usuario la usa sobre su propia cuenta. */
+  sobreSuPropiaCuenta?: boolean;
 };
 
 async function insertar(ctx: ContextoDeServicio, nombre: string): Promise<void> {
@@ -129,7 +132,7 @@ function escenario(opciones: Opciones = {}) {
     modulo: 'pruebas',
     accion: 'CREAR',
     descripcion: 'Registro de prueba creado',
-    permiso: 'tarjetas.crear',
+    permiso: opciones.sobreSuPropiaCuenta ? SOBRE_SU_PROPIA_CUENTA : 'tarjetas.crear',
     limite: opciones.conLimite ? 'exportacion' : undefined,
     esquema: z
       .object({ nombre: z.string().trim().min(3, 'Escriba al menos 3 caracteres.') })
@@ -205,6 +208,28 @@ describe('B.4 cliente de acciones', () => {
       }),
     ]);
     expect(await registrosGuardados()).toEqual([]);
+  });
+
+  test('B.3 una acción sobre la propia cuenta no exige un permiso, pero sí la sesión', async () => {
+    const { orden, eventos, accion } = escenario({
+      sesion: 'sin-permiso',
+      sobreSuPropiaCuenta: true,
+    });
+
+    expect(await accion({ nombre: 'Tarjeta 1' })).toEqual({
+      ok: true,
+      datos: { nombre: 'Tarjeta 1' },
+    });
+    expect(orden).toEqual(['sesion', 'validacion', 'servicio', 'bitacora:OK']);
+    expect(eventos).toEqual([expect.objectContaining({ resultado: 'OK' })]);
+
+    const sinSesion = escenario({ sesion: 'sin-sesion', sobreSuPropiaCuenta: true });
+    expect(await sinSesion.accion({ nombre: 'Tarjeta 2' })).toMatchObject({
+      ok: false,
+      error: { tipo: 'NO_AUTENTICADO' },
+    });
+    expect(sinSesion.eventos).toEqual([expect.objectContaining({ resultado: 'DENEGADO' })]);
+    expect(await registrosGuardados()).toEqual(['Tarjeta 1']);
   });
 
   test('BASE rechaza una entrada inválida con el error de cada campo', async () => {

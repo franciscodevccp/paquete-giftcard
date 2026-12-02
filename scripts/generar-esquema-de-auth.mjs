@@ -7,6 +7,11 @@
 // La CLI escribe el identificador como `dbgenerated("pg_catalog.gen_random_uuid()")`, y PostgreSQL
 // lo guarda como `gen_random_uuid()`. Prisma vería siempre esa diferencia y pediría una migración
 // nueva en cada `migrate dev`, así que el script deja la expresión como la guarda la base.
+// La CLI también deja una línea en blanco entre cada comentario `///` y su modelo o enumeración, y
+// así el comentario deja de documentarlo: el script la quita.
+//
+// La CLI agrega los campos nuevos y conserva los que ya existen: el tipo UUID y la relación de
+// `unidadPrincipalId` se escriben a mano en el esquema y no se pierden al volver a generarlo.
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -23,9 +28,8 @@ execSync(
 const esquema = readFileSync(ESQUEMA, 'utf8');
 writeFileSync(
   ESQUEMA,
-  esquema.replaceAll(
-    'dbgenerated("pg_catalog.gen_random_uuid()")',
-    'dbgenerated("gen_random_uuid()")',
-  ),
+  esquema
+    .replaceAll('dbgenerated("pg_catalog.gen_random_uuid()")', 'dbgenerated("gen_random_uuid()")')
+    .replace(/(\/\/\/[^\n]*\n)\n+(?=(?:model|enum) )/g, '$1'),
 );
 execSync('pnpm exec prisma format', { stdio: 'inherit' });

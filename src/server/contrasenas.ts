@@ -26,6 +26,10 @@ import { registro } from '@/server/registro';
 const ENLACE_INVALIDO =
   'El enlace no es válido o ya venció. Pida uno nuevo en «¿Olvidó su contraseña?».';
 
+/** Las cuentas de demostración no cambian su contraseña (docs/08-seguridad.md, sección 12). */
+export const CLAVE_DE_CUENTA_DEMO =
+  'La contraseña de una cuenta de demostración no se cambia: así la DEMO sigue disponible para todos.';
+
 function codigoDeError(error: unknown): string | null {
   if (!isAPIError(error)) return null;
   const cuerpo: unknown = error.body;
@@ -70,9 +74,16 @@ export async function solicitarRecuperacion(
   const correoIntentado = correo.trim().toLowerCase();
   const usuario = await db.user.findUnique({
     where: { email: correoIntentado },
-    select: { id: true, estado: true },
+    select: { id: true, estado: true, esCuentaDemo: true },
   });
-  const impedimento = usuario && usuario.estado !== 'ACTIVO' ? `CUENTA_${usuario.estado}` : null;
+  // Una cuenta de demostración tampoco recibe enlace: su contraseña no se cambia.
+  const impedimento = !usuario
+    ? null
+    : usuario.estado !== 'ACTIVO'
+      ? `CUENTA_${usuario.estado}`
+      : usuario.esCuentaDemo
+        ? 'CUENTA_DEMO'
+        : null;
   await registrarAcceso(db, {
     evento: 'RECUPERACION_SOLICITADA',
     usuarioId: usuario?.id ?? null,
@@ -96,6 +107,15 @@ export async function solicitarRecuperacion(
 }
 
 /**
+ * Envía el enlace para restablecer la contraseña a pedido del administrador (B.7), después de que
+ * src/server/servicios/usuarios.ts comprobó el permiso, el alcance y que la cuenta lo pueda recibir.
+ * El envío no es parte de esa transacción: si falla, el error sube a quien lo pidió.
+ */
+export async function enviarEnlaceDeRestablecimiento(correo: string): Promise<void> {
+  await auth().api.requestPasswordReset({ body: { email: correo } });
+}
+
+/**
  * Crea la contraseña nueva con el enlace del correo. Si el enlace no existe, ya se usó o venció,
  * responde lo mismo. Al lograrlo, cierra todas las sesiones del usuario y levanta el bloqueo
  * temporal por intentos fallidos: quien recibió el correo demostró ser el dueño de la cuenta.
@@ -113,9 +133,9 @@ export async function restablecerClave(
     enlace &&
     (await db.user.findUnique({
       where: { id: enlace.value },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, esCuentaDemo: true },
     }));
-  if (!usuario) throw new ErrorDeNegocio(ENLACE_INVALIDO);
+  if (!usuario || usuario.esCuentaDemo) throw new ErrorDeNegocio(ENLACE_INVALIDO);
   await exigirPolitica(clave, { correo: usuario.email, nombre: usuario.name });
 
   try {
@@ -148,6 +168,11 @@ export async function cambiarClave(
   { actual, clave }: { actual: string; clave: string },
   { cabeceras, ahora, sesion }: { cabeceras: Headers; ahora: Date; sesion: SesionValida },
 ): Promise<{ cookies: string[] }> {
+  const cuenta = await db.user.findUniqueOrThrow({
+    where: { id: sesion.usuario.id },
+    select: { esCuentaDemo: true },
+  });
+  if (cuenta.esCuentaDemo) throw new ErrorDeNegocio(CLAVE_DE_CUENTA_DEMO);
   await exigirPolitica(clave, sesion.usuario);
   if (clave === actual) {
     throw new ErrorDeValidacion({ clave: ['La contraseña nueva debe ser distinta de la actual.'] });

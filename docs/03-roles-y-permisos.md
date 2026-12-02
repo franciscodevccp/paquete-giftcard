@@ -159,7 +159,8 @@ La semilla carga esta matriz. Después es un dato editable, no código.
 | Bitácora y accesos | Sin filtro de unidad: se controla solo por permiso |
 | Unidad organizacional, centro de responsabilidad | La propia unidad; la del centro, en su caso |
 | Rol y su matriz de permisos | Toda la institución: se consultan, crean, editan y desactivan con `admin.roles` de alcance nacional. Sin ese alcance, la pantalla y las acciones responden «sin permiso» |
-| Asignación de un rol a un usuario | Su unidad de alcance. Asignar y quitar exigen `admin.usuarios` sobre esa unidad |
+| Asignación de un rol a un usuario | Su unidad de alcance. Asignar y quitar exigen `admin.usuarios` sobre esa unidad. Un rol que da algún permiso de administración (`admin.*`) solo lo asigna o lo quita quien además tiene `admin.roles` con alcance nacional: así nadie con alcance regional crea otros administradores |
+| Usuario | Su unidad principal. Verlo y administrarlo exige `admin.usuarios` sobre esa unidad; cambiarle la unidad exige el permiso también sobre la nueva |
 
 - Toda consulta de lectura recibe el contexto del usuario y filtra por alcance. No existe ninguna consulta «sin alcance» accesible desde la interfaz.
 - Un registro fuera del alcance se responde como «no encontrado» (404), no como «sin permiso», para no revelar que existe.
@@ -171,28 +172,32 @@ Reglas fijas, que ningún rol puede saltarse:
 
 1. Quien creó o envió una rendición no puede revisarla ni aprobarla.
 2. Una misma persona no puede aprobar dos niveles de la misma rendición.
-3. Un usuario no puede cambiar sus propios roles, ni los permisos de un rol que tiene vigente, ni desbloquearse a sí mismo.
+3. Un usuario no puede cambiar sus propios roles, ni los permisos de un rol que tiene vigente, ni desbloquearse a sí mismo. Tampoco puede bloquearse ni desactivarse a sí mismo (supuesto: así nadie deja su propia cuenta fuera por error).
 4. Nadie, ni el administrador, puede editar o borrar la bitácora.
 
 La regla 2 se puede relajar con el parámetro `revision.permite_mismo_aprobador_en_niveles`, que por defecto está en falso.
 
-Las reglas 1 a 3 están en `src/server/permisos/segregacion.ts`. La 3 rige desde T1.4 para los roles y desde T1.5 para el desbloqueo; la 1 y la 2 las aplica la revisión (T5.2); la 4 la garantiza la base de datos (T1.6).
+Las reglas 1 a 3 están en `src/server/permisos/segregacion.ts`. La 3 rige desde T1.4 para los roles y desde T1.5 para el bloqueo, el desbloqueo y la desactivación; la 1 y la 2 las aplica la revisión (T5.2); la 4 la garantiza la base de datos (T1.6).
 
 ## Ciclo de vida del usuario
 
 | Acción | Quién | Efecto | Requisito |
 |---|---|---|---|
-| Crear | Administrador | Queda activo y debe cambiar su contraseña en el primer ingreso | B.1 |
-| Carga masiva de usuarios | Administrador | Archivo Excel o CSV con vista previa | L.5, J.9 |
+| Crear | Administrador | Queda activo, con una contraseña temporal que define el administrador, y debe cambiarla en el primer ingreso | B.1 |
+| Carga masiva de usuarios | Administrador | Archivo Excel o CSV con vista previa: nombre, correo, cargo, código de la unidad principal y, si se quiere, un rol con alcance en esa unidad. Se guardan todos o ninguno. El archivo no lleva contraseñas: cada persona define la suya con el enlace de recuperación | L.5, J.9 |
 | Editar datos y roles | Administrador | Queda en la bitácora con valores anterior y nuevo | B.1, B.2 |
-| Bloquear | Administrador | No puede ingresar y sus sesiones se cierran | B.8 |
-| Desbloquear | Administrador | Vuelve a poder ingresar | B.8 |
+| Bloquear | Administrador, con motivo | No puede ingresar y sus sesiones se cierran en el acto | B.8 |
+| Desbloquear | Administrador | Vuelve a poder ingresar. Levanta también el bloqueo automático | B.8 |
 | Bloqueo automático | Sistema | Tras 5 intentos fallidos, por 15 minutos (parámetros) | B.3, B.8 |
-| Desactivar | Administrador | Baja lógica: conserva su historia y no puede ingresar | B.1 |
+| Desactivar | Administrador, con motivo | Baja lógica: conserva su historia, no puede ingresar y sus sesiones se cierran | B.1 |
+| Reactivar | Administrador | Vuelve a quedar activo (supuesto: las bases no lo piden, pero sin él una baja por error no tendría vuelta) | B.1 |
+| Forzar el cambio de contraseña | Administrador | Debe cambiarla en el próximo ingreso | B.7 |
 | Restablecer contraseña | Administrador o el propio usuario | Enlace de un solo uso por correo | B.7 |
 | Cerrar sesiones | Administrador | Revoca las sesiones abiertas del usuario | B.3 |
 
 No existe registro público de usuarios. No existe borrado de usuarios.
+
+Las cuentas de demostración (`esCuentaDemo`, `docs/09-datos-demo.md`) no se editan, no se bloquean ni se desactivan, y nadie les cambia la contraseña, el correo ni los roles, ni les fuerza el cambio de contraseña, ni les cierra las sesiones desde la administración. Tampoco reciben el enlace de recuperación (`docs/08-seguridad.md`, sección 12).
 
 ## Cómo se implementa
 

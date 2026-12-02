@@ -227,6 +227,9 @@ Ninguna de las dos pantallas tiene botones para editar o borrar.
 | Ruta | Pantalla | Contenido y acciones | Requisitos |
 |---|---|---|---|
 | `/administracion/usuarios` | Usuarios | Listado con estado, roles y último acceso. Crear, editar, bloquear, desbloquear, desactivar, restablecer contraseña, cerrar sesiones, restablecer segundo factor y carga masiva | B.1, B.8, J.9 |
+| `/administracion/usuarios/nuevo` | Nuevo usuario | Nombre, correo, cargo, unidad principal y contraseña temporal, que el usuario debe cambiar en su primer ingreso | B.1, J.9 |
+| `/administracion/usuarios/carga-masiva` | Carga masiva de usuarios | Subir un archivo Excel o CSV con nombre, correo, cargo, código de unidad y rol opcional, revisar la vista previa con el resultado de cada fila y confirmar. Se guardan todos los usuarios o ninguno | J.9, L.5 |
+| `/administracion/usuarios/[id]` | Ficha de usuario | Datos y estado; editar, bloquear, desbloquear, desactivar, reactivar, forzar el cambio de contraseña y enviar el enlace para restablecerla; roles vigentes con «Asignar rol» y «Quitar rol»; sesiones abiertas con «Cerrar sesiones» | B.1, B.3, B.7, B.8 |
 | `/administracion/roles` | Perfiles y roles | Lista de roles. Al abrir uno, matriz de permisos por módulo con casillas | B.1, B.2, L.2 |
 | `/administracion/roles/nuevo` | Nuevo rol | Nombre, descripción y matriz de permisos por módulo con casillas | B.2, L.2 |
 | `/administracion/roles/[id]` | Ficha de rol | Edición del nombre, la descripción y la matriz de permisos; desactivar y reactivar un rol creado por el administrador; usuarios con el rol vigente, con «Asignar rol» (correo del usuario y unidad de alcance) y «Quitar rol» | B.1, B.2, L.2 |

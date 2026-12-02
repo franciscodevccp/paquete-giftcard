@@ -16,6 +16,7 @@ import {
   ErrorDeValidacion,
   ErrorNoEncontrado,
 } from '@/server/errores';
+import { vigentesEn } from '@/server/permisos/contexto';
 import { exigirAlcance } from '@/server/permisos/verificar';
 
 /**
@@ -239,6 +240,27 @@ export async function cambiarEstadoDeUnidad(
         centrosActivos === 1
           ? 'Tiene 1 centro de responsabilidad activo. Desactívelo primero.'
           : `Tiene ${centrosActivos} centros de responsabilidad activos. Desactívelos primero.`,
+      );
+    }
+    // Usuarios que la tienen como unidad principal y no están desactivados (T1.5).
+    const usuariosActivos = await ctx.tx.user.count({
+      where: { unidadPrincipalId: unidad.id, estado: { not: 'INACTIVO' } },
+    });
+    if (usuariosActivos > 0) {
+      throw new ErrorDeNegocio(
+        usuariosActivos === 1
+          ? 'Tiene 1 usuario activo. Cámbiele la unidad principal o desactívelo primero.'
+          : `Tiene ${usuariosActivos} usuarios activos. Cámbieles la unidad principal o desactívelos primero.`,
+      );
+    }
+    const rolesVigentes = await ctx.tx.usuarioRol.count({
+      where: { AND: [{ unidadId: unidad.id }, vigentesEn(new Date())] },
+    });
+    if (rolesVigentes > 0) {
+      throw new ErrorDeNegocio(
+        rolesVigentes === 1
+          ? 'Hay 1 rol vigente con alcance en ella. Quítelo primero.'
+          : `Hay ${rolesVigentes} roles vigentes con alcance en ella. Quítelos primero.`,
       );
     }
   } else if (unidad.padreId) {

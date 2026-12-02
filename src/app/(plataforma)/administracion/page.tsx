@@ -21,6 +21,13 @@ const SECCIONES: readonly {
   nacional?: boolean;
 }[] = [
   {
+    titulo: 'Usuarios',
+    descripcion:
+      'Crear, editar, bloquear, desbloquear y desactivar usuarios. Roles, sesiones y carga masiva.',
+    ruta: '/administracion/usuarios',
+    permiso: 'admin.usuarios',
+  },
+  {
     titulo: 'Perfiles y roles',
     descripcion: 'Roles con su matriz de permisos y los usuarios que tienen cada uno.',
     ruta: '/administracion/roles',

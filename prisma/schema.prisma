@@ -33,7 +33,7 @@ model User {
   registroAccesos  RegistroAcceso[]
 
   debeCambiarClave       Boolean                 @default(false)
-  unidadOrganizacionals  UnidadOrganizacional[]
+  unidadOrganizacionals  UnidadOrganizacional[]  @relation("UnidadesCreadas")
   centroResponsabilidads CentroResponsabilidad[]
 
   /// Roles del usuario, cada uno con su unidad de alcance (T1.4).
@@ -42,7 +42,17 @@ model User {
   rolesAsignados UsuarioRol[] @relation("RolesAsignados")
   rolesCreados   Rol[]
 
+  cargo             String?
+  /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
+  /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
+  unidadPrincipalId String               @db.Uuid
+  unidadPrincipal   UnidadOrganizacional @relation("UnidadPrincipalDelUsuario", fields: [unidadPrincipalId], references: [id])
+  /// Cuenta de demostración: nadie la modifica (docs/08, sección 12).
+  esCuentaDemo      Boolean              @default(false)
+  version           Int                  @default(0)
+
   @@unique([email])
+  @@index([unidadPrincipalId])
   @@map("user")
 }
 
@@ -124,11 +134,13 @@ model UnidadOrganizacional {
   version       Int                     @default(0)
   creadoEn      DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
   creadoPorId   String?                 @map("creado_por_id") @db.Uuid
-  creadoPor     User?                   @relation(fields: [creadoPorId], references: [id])
+  creadoPor     User?                   @relation("UnidadesCreadas", fields: [creadoPorId], references: [id])
   actualizadoEn DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   centros       CentroResponsabilidad[]
   /// Roles asignados con alcance en esta unidad (T1.4).
   asignaciones  UsuarioRol[]
+  /// Usuarios que tienen esta unidad como principal (T1.5).
+  usuarios      User[]                  @relation("UnidadPrincipalDelUsuario")
 
   @@index([padreId])
   @@index([ruta])
@@ -228,7 +240,6 @@ model UsuarioRol {
 // 8. Auditoría
 
 /// Evento del registro de accesos (docs/04, «RegistroAcceso»).
-
 enum EventoAcceso {
   INGRESO_OK
   INGRESO_FALLIDO
@@ -247,7 +258,6 @@ enum EventoAcceso {
 }
 
 /// Cómo se intentó ingresar.
-
 enum MetodoAcceso {
   CLAVE
   SSO
@@ -255,7 +265,6 @@ enum MetodoAcceso {
 
 /// Registro y control de accesos (B.3). Solo inserción: la aplicación no tiene permiso para
 /// modificarlo y un disparador rechaza cualquier cambio o borrado (docs/04, «RegistroAcceso»).
-
 model RegistroAcceso {
   id              String        @id @default(uuid(7)) @db.Uuid
   fecha           DateTime      @default(now()) @db.Timestamptz(3)
@@ -280,7 +289,6 @@ model RegistroAcceso {
 
 /// Ejecución de una tarea programada: una fila por tarea y franja. La clave única impide que una
 /// tarea que corre dos veces duplique sus efectos (docs/04, «Tareas en segundo plano»).
-
 model EjecucionTarea {
   id         String   @id @default(uuid(7)) @db.Uuid
   tarea      String

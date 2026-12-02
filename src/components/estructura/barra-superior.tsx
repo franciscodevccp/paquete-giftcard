@@ -7,15 +7,17 @@ import { cerrarSesionDeLaPlataforma } from '@/server/acciones/acceso';
 
 /**
  * Barra superior (docs/06-modulos-y-pantallas.md, «Menú principal»): botón del menú, nombre de la
- * plataforma, usuario de la sesión y el menú de la cuenta, con «Mi cuenta» (T1.2) y «Cerrar sesión»
- * (T1.1). La unidad del usuario llega con T1.3 y la campana de notificaciones con T7.2.
+ * plataforma, usuario de la sesión con su unidad principal (T1.5) y el menú de la cuenta, con «Mi
+ * cuenta» (T1.2) y «Cerrar sesión» (T1.1). La campana de notificaciones llega con T7.2.
  */
 export function BarraSuperior({
   nombrePlataforma,
   nombreUsuario,
+  unidadUsuario,
 }: {
   nombrePlataforma: string;
   nombreUsuario: string;
+  unidadUsuario: string;
 }) {
   return (
     <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-2 md:px-4">
@@ -23,9 +25,10 @@ export function BarraSuperior({
       <p className="min-w-0 flex-1 truncate text-sm font-semibold md:text-base">
         {nombrePlataforma}
       </p>
-      <p className="hidden max-w-48 truncate text-sm text-muted-foreground sm:block">
-        {nombreUsuario}
-      </p>
+      <div className="hidden max-w-56 min-w-0 text-right sm:block">
+        <p className="truncate text-sm">{nombreUsuario}</p>
+        <p className="truncate text-xs text-muted-foreground">{unidadUsuario}</p>
+      </div>
       <Button asChild variant="ghost" size="sm">
         <Link href="/mi-cuenta" aria-label="Mi cuenta">
           <UserRound aria-hidden="true" />

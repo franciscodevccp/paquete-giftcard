@@ -30,6 +30,8 @@ import {
 } from '@/server/permisos/segregacion';
 import { exigirAlcance, exigirPermisoNacional } from '@/server/permisos/verificar';
 
+import { CUENTA_DEMO_PROTEGIDA } from './usuarios';
+
 /**
  * Roles, permisos y asignaciones de roles (B.1, B.2, L.2; docs/03-roles-y-permisos.md).
  *
@@ -306,9 +308,24 @@ export async function cambiarEstadoDeRol(
 }
 
 /**
+ * Un rol que da algún permiso de administración (`admin.*`) solo lo asigna o lo quita quien tiene
+ * además `admin.roles` con alcance nacional: así nadie con alcance regional crea otros
+ * administradores (docs/03-roles-y-permisos.md, «Reglas de alcance»).
+ */
+async function exigirPermisoParaRolDeAdministracion(
+  ctx: ContextoDeServicio,
+  rolId: string,
+): Promise<void> {
+  const deAdministracion = await ctx.tx.rolPermiso.count({
+    where: { rolId, permiso: { clave: { startsWith: 'admin.' } } },
+  });
+  if (deAdministracion > 0) exigirPermisoNacional(ctx.usuario, PERMISO_DE_ROLES);
+}
+
+/**
  * Asigna un rol a un usuario, con alcance en una unidad y sus dependientes (B.1). La unidad debe
- * estar activa y dentro del alcance de quien asigna; el usuario, ser otra persona y no estar
- * desactivado. La asignación rige desde ese momento y sin término.
+ * estar activa y dentro del alcance de quien asigna; el usuario, ser otra persona, no ser una cuenta
+ * de demostración y no estar desactivado. La asignación rige desde ese momento y sin término.
  */
 export async function asignarRol(
   entrada: AsignacionDeRol,
@@ -334,15 +351,17 @@ export async function asignarRol(
   if (!rol.activo) {
     throw new ErrorDeNegocio('El rol está desactivado. Reactívelo antes de asignarlo.');
   }
+  await exigirPermisoParaRolDeAdministracion(ctx, rol.id);
 
   const usuario = await ctx.tx.user.findUnique({
     where: { email: entrada.correo },
-    select: { id: true, name: true, email: true, estado: true },
+    select: { id: true, name: true, email: true, estado: true, esCuentaDemo: true },
   });
   if (!usuario) {
     throw new ErrorDeValidacion({ correo: ['No hay un usuario con ese correo.'] });
   }
   exigirOtraPersona(ctx.usuario.id, usuario.id, NO_CAMBIA_SUS_ROLES);
+  if (usuario.esCuentaDemo) throw new ErrorDeNegocio(CUENTA_DEMO_PROTEGIDA);
   if (usuario.estado === 'INACTIVO') {
     throw new ErrorDeValidacion({ correo: ['El usuario está desactivado.'] });
   }
@@ -403,14 +422,16 @@ export async function quitarRol(
   if (!asignacion) throw new ErrorNoEncontrado(`Asignación ${entrada.id} inexistente`);
   exigirAlcance(ctx.usuario, PERMISO_DE_ASIGNACION, asignacion.unidad.ruta);
   exigirOtraPersona(ctx.usuario.id, asignacion.usuarioId, NO_CAMBIA_SUS_ROLES);
+  await exigirPermisoParaRolDeAdministracion(ctx, asignacion.rolId);
   const rol = await ctx.tx.rol.findUniqueOrThrow({
     where: { id: asignacion.rolId },
     select: { nombre: true },
   });
   const usuario = await ctx.tx.user.findUniqueOrThrow({
     where: { id: asignacion.usuarioId },
-    select: { name: true, email: true },
+    select: { name: true, email: true, esCuentaDemo: true },
   });
+  if (usuario.esCuentaDemo) throw new ErrorDeNegocio(CUENTA_DEMO_PROTEGIDA);
 
   const ahora = new Date();
   // Una asignación que todavía no empieza termina en su propio inicio.

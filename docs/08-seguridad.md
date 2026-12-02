@@ -164,7 +164,7 @@ La DEMO debe seguir operativa desde el 21/12 hasta la adjudicación, aunque algu
 
 | Riesgo | Medida |
 |---|---|
-| Alguien cambia la contraseña de una cuenta de demostración | Las cuentas marcadas `esCuentaDemo` no pueden cambiar su contraseña ni su correo, activar el segundo factor, ni ser bloqueadas, desactivadas o editadas por otro usuario |
+| Alguien cambia la contraseña de una cuenta de demostración | Las cuentas marcadas `esCuentaDemo` no pueden cambiar su contraseña ni su correo, activar el segundo factor, ni ser bloqueadas, desactivadas o editadas por otro usuario. Tampoco reciben el enlace de recuperación, y desde la administración nadie les cambia los roles, les fuerza el cambio de contraseña ni les cierra las sesiones |
 | Alguien borra o estropea los datos | No hay borrado físico. Además, los datos ficticios se restauran cada noche |
 | Alguien quita permisos al rol de demostración | Los roles de sistema se restauran en el reinicio nocturno |
 | Alguien cambia la contraseña del usuario de prueba de Entra | El reinicio nocturno la restablece, o un control diario avisa si el ingreso falla |

@@ -2,14 +2,27 @@ import type { Metadata } from 'next';
 
 import { FormularioDeCambioDeClave } from '@/components/acceso/formulario-de-cambio-de-clave';
 import { AvisoDeAcceso } from '@/components/acceso/pantalla-de-acceso';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { BotonCerrarSesionPropia } from '@/components/usuarios/boton-cerrar-sesion-propia';
+import { formatearFechaHora } from '@/lib/formato';
+import { miCuenta, misSesiones } from '@/server/consultas/usuarios';
 import { leerParametrosDeSeguridad } from '@/server/parametros';
 import { exigirSesion } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Mi cuenta' };
 
 /**
- * Mi cuenta (B.7; docs/06-modulos-y-pantallas.md, «Acceso»): datos personales y cambio de contraseña.
- * Las sesiones abiertas, con la opción de cerrarlas, llegan con la tarea T1.5 (B.3).
+ * Mi cuenta (B.3, B.7; docs/06-modulos-y-pantallas.md, «Acceso»): datos personales, cambio de
+ * contraseña y sesiones abiertas, con la opción de cerrar las de otros equipos. Una cuenta de
+ * demostración no cambia su contraseña ni cierra sesiones, y no muestra las IP de sus sesiones: la
+ * usan varias personas.
  */
 export default async function MiCuenta({
   searchParams,
@@ -18,7 +31,11 @@ export default async function MiCuenta({
 }) {
   const { aviso } = await searchParams;
   const sesion = await exigirSesion();
-  const { claveLargoMinimo } = await leerParametrosDeSeguridad();
+  const [{ claveLargoMinimo }, cuenta, sesiones] = await Promise.all([
+    leerParametrosDeSeguridad(),
+    miCuenta(sesion.usuario.id),
+    misSesiones(sesion),
+  ]);
 
   return (
     <div className="space-y-8">
@@ -33,6 +50,10 @@ export default async function MiCuenta({
           <dd>{sesion.usuario.nombre}</dd>
           <dt className="text-muted-foreground">Correo</dt>
           <dd className="break-all">{sesion.usuario.correo}</dd>
+          <dt className="text-muted-foreground">Cargo</dt>
+          <dd>{cuenta.cargo ?? '—'}</dd>
+          <dt className="text-muted-foreground">Unidad principal</dt>
+          <dd>{cuenta.unidad}</dd>
         </dl>
       </section>
 
@@ -40,17 +61,73 @@ export default async function MiCuenta({
         <h2 id="cambio-de-clave" className="text-lg font-semibold">
           Cambiar contraseña
         </h2>
-        <p className="text-sm text-muted-foreground">
-          Al cambiarla se cierran sus sesiones en otros equipos.
-        </p>
-        {aviso === 'clave-cambiada' && (
-          <div className="max-w-sm">
-            <AvisoDeAcceso tipo="exito">
-              Su contraseña se cambió. Se cerraron sus demás sesiones.
-            </AvisoDeAcceso>
-          </div>
+        {cuenta.esCuentaDemo ? (
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Es una cuenta de demostración: su contraseña no se cambia, para que la DEMO siga
+            disponible para todos.
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Al cambiarla se cierran sus sesiones en otros equipos.
+            </p>
+            {aviso === 'clave-cambiada' && (
+              <div className="max-w-sm">
+                <AvisoDeAcceso tipo="exito">
+                  Su contraseña se cambió. Se cerraron sus demás sesiones.
+                </AvisoDeAcceso>
+              </div>
+            )}
+            <FormularioDeCambioDeClave largoMinimo={claveLargoMinimo} />
+          </>
         )}
-        <FormularioDeCambioDeClave largoMinimo={claveLargoMinimo} />
+      </section>
+
+      <section aria-labelledby="sesiones-abiertas" className="space-y-3">
+        <div className="space-y-1">
+          <h2 id="sesiones-abiertas" className="text-lg font-semibold">
+            Sesiones abiertas
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            {cuenta.esCuentaDemo
+              ? 'Es una cuenta de demostración: la usan varias personas, así que aquí no se cierran sesiones ni se muestran sus IP.'
+              : 'Si no reconoce una sesión, ciérrela y cambie su contraseña.'}
+          </p>
+        </div>
+        <div className="rounded-lg border">
+          <Table aria-label="Sesiones abiertas">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="sticky left-0 z-10 bg-background">Navegador</TableHead>
+                <TableHead>Inicio</TableHead>
+                <TableHead>Última actividad</TableHead>
+                {!cuenta.esCuentaDemo && <TableHead>IP</TableHead>}
+                {!cuenta.esCuentaDemo && <TableHead>Acciones</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sesiones.map((abierta) => (
+                <TableRow key={abierta.id}>
+                  <TableCell className="sticky left-0 bg-background font-medium">
+                    {abierta.navegador}
+                  </TableCell>
+                  <TableCell>{formatearFechaHora(abierta.inicio)}</TableCell>
+                  <TableCell>{formatearFechaHora(abierta.ultimaActividad)}</TableCell>
+                  {!cuenta.esCuentaDemo && <TableCell>{abierta.ip ?? '—'}</TableCell>}
+                  {!cuenta.esCuentaDemo && (
+                    <TableCell>
+                      {abierta.esLaActual ? (
+                        <span className="text-sm text-muted-foreground">Esta sesión</span>
+                      ) : (
+                        <BotonCerrarSesionPropia id={abierta.id} navegador={abierta.navegador} />
+                      )}
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </section>
     </div>
   );

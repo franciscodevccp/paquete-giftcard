@@ -5,9 +5,9 @@ import { db } from '@/server/db';
 import { ErrorDeIngresoRechazado, ErrorDeValidacion, ErrorLimiteExcedido } from '@/server/errores';
 import { crearLimitadorDeFallos, LIMITES } from '@/server/limites';
 import { cerrarSesionesVencidas } from '@/server/servicios/sesiones';
-import { crearUsuarioConClave } from '@/server/servicios/usuarios';
 
 import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
+import { crearUsuarioDePrueba } from './utilidades/usuarios';
 
 const CORREO = 'rendidora@ejemplo.cl';
 const CLAVE = 'clave-de-prueba-larga';
@@ -59,9 +59,11 @@ let usuarioId: string;
 
 beforeEach(async () => {
   await limpiarBase();
-  ({ id: usuarioId } = await db.$transaction((tx) =>
-    crearUsuarioConClave(tx, { nombre: 'Rendidora de prueba', correo: CORREO, clave: CLAVE }),
-  ));
+  ({ id: usuarioId } = await crearUsuarioDePrueba({
+    nombre: 'Rendidora de prueba',
+    correo: CORREO,
+    clave: CLAVE,
+  }));
 });
 
 afterAll(async () => {
@@ -111,9 +113,7 @@ describe('B.5 ingreso con correo y contraseña', () => {
 
   test('B.5 no se crea una cuenta con una contraseña que no cumple la política', async () => {
     const crear = (clave: string) =>
-      db.$transaction((tx) =>
-        crearUsuarioConClave(tx, { nombre: 'Otra persona', correo: 'otra@ejemplo.cl', clave }),
-      );
+      crearUsuarioDePrueba({ nombre: 'Otra persona', correo: 'otra@ejemplo.cl', clave });
 
     await expect(crear('corta-11ca')).rejects.toThrow(ErrorDeValidacion);
     await expect(crear('otra@ejemplo.cl')).rejects.toThrow(ErrorDeValidacion);

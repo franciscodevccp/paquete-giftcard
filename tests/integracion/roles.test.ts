@@ -38,9 +38,10 @@ import {
   sincronizarPermisos,
 } from '@/server/servicios/roles';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
-import { crearUsuarioConClave } from '@/server/servicios/usuarios';
+import { CUENTA_DEMO_PROTEGIDA, marcarComoCuentaDemo } from '@/server/servicios/usuarios';
 
 import { desconectarDueno, limpiarBase } from './utilidades/base';
+import { crearUsuarioDePrueba } from './utilidades/usuarios';
 
 /**
  * Roles, permisos y alcance (T1.4: B.1, B.2, L.2, J.9). Cada acción arma el contexto del usuario con
@@ -78,9 +79,7 @@ afterAll(async () => {
 });
 
 async function crearPersona(nombre: string, correo: string): Promise<Persona> {
-  const { id } = await db.$transaction((tx) =>
-    crearUsuarioConClave(tx, { nombre, correo, clave: 'clave-de-prueba-larga' }),
-  );
+  const { id } = await crearUsuarioDePrueba({ nombre, correo, clave: 'clave-de-prueba-larga' });
   return { id, nombre, correo };
 }
 
@@ -640,6 +639,37 @@ describe('B.1 asignación de roles', () => {
       NO_ENCONTRADO,
     );
   });
+
+  test('B.1 a una cuenta de demostración no se le asignan ni se le quitan roles', async () => {
+    const demo = await crearPersona('Cuenta de demostración', 'demo@ejemplo.cl');
+    const auditor = await rolPorNombre('Auditor');
+    const revisor = await rolPorNombre('Revisor');
+    const asignacion = await asignarComo(administrador, auditor.id, demo.correo, 'NAC');
+    await db.$transaction((tx) => marcarComoCuentaDemo(tx, demo.id));
+    const acciones = accionesComo(administrador);
+    const nacional = await unidad('NAC');
+
+    const errores = [
+      rechazo(
+        await acciones.asignarRol({
+          rolId: revisor.id,
+          correo: demo.correo,
+          unidadId: nacional.id,
+        }),
+      ),
+      rechazo(await acciones.quitarRol({ id: asignacion })),
+    ];
+
+    for (const error of errores) {
+      expect(error).toMatchObject({ tipo: 'REGLA_DE_NEGOCIO', mensaje: CUENTA_DEMO_PROTEGIDA });
+    }
+    expect(
+      await db.usuarioRol.findMany({
+        where: { usuarioId: demo.id },
+        select: { rolId: true, vigenteHasta: true },
+      }),
+    ).toEqual([{ rolId: auditor.id, vigenteHasta: null }]);
+  });
 });
 
 describe('B.1 B.2 segregación de funciones', () => {
@@ -810,6 +840,47 @@ describe('B.1 B.2 L.2 permisos y alcance de las acciones de roles', () => {
     );
     expect(visibles.filas.map((fila) => fila.id)).toEqual([enValparaiso]);
     datos(await acciones.quitarRol({ id: enValparaiso }));
+  });
+
+  test('B.1 solo quien administra los roles de toda la institución asigna o quita un rol que da permisos de administración', async () => {
+    const regional = await crearPersona('Administración de Valparaíso', 'regional@ejemplo.cl');
+    const deValparaiso = await crearPersona('Encargado de Valparaíso', 'valparaiso@ejemplo.cl');
+    const deUsuarios = await crearRolComo(administrador, 'Usuarios de la región', [
+      'admin.usuarios',
+    ]);
+    await asignarComo(administrador, deUsuarios, regional.correo, 'R05');
+    const deUnidades = await crearRolComo(administrador, 'Unidades de la región', [
+      'admin.unidades',
+    ]);
+    const delAdministrador = await rolPorNombre(ROL_DEL_ADMINISTRADOR);
+    const acciones = accionesComo(regional);
+    const r05 = await unidad('R05');
+
+    // Con admin.usuarios en su región no da permisos de administración, ni siquiera en ella.
+    for (const rolId of [deUnidades, deUsuarios, delAdministrador.id]) {
+      expect(
+        rechazo(
+          await acciones.asignarRol({ rolId, correo: deValparaiso.correo, unidadId: r05.id }),
+        ),
+      ).toMatchObject(SIN_PERMISO);
+    }
+    const enValparaiso = await asignarComo(administrador, deUnidades, deValparaiso.correo, 'R05');
+    expect(rechazo(await acciones.quitarRol({ id: enValparaiso }))).toMatchObject(SIN_PERMISO);
+    expect(
+      await db.usuarioRol.count({ where: { usuarioId: deValparaiso.id, vigenteHasta: null } }),
+    ).toBe(1);
+
+    // Un rol sin permisos de administración, sí.
+    const auditor = await rolPorNombre('Auditor');
+    datos(
+      await acciones.asignarRol({
+        rolId: auditor.id,
+        correo: deValparaiso.correo,
+        unidadId: r05.id,
+      }),
+    );
+    // Quien administra los roles de toda la institución quita también los de administración.
+    datos(await accionesComo(administrador).quitarRol({ id: enValparaiso }));
   });
 });
 

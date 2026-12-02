@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 import {
   esquemaDeCentroNuevo,
   esquemaDeEdicionDeCentro,
@@ -7,6 +5,7 @@ import {
   esquemaDeEstado,
   esquemaDeUnidadNueva,
 } from '@/lib/unidades';
+import { contenidoDe, esquemaDeArchivoDeCarga } from '@/server/servicios/archivos-de-carga';
 import {
   cargarUnidades,
   leerArchivoDeUnidades,
@@ -23,15 +22,8 @@ import type { DefinicionDeAccion } from '../cliente';
  * pruebas las ejecutan con un usuario de prueba.
  */
 
-const esquemaDeArchivo = z.object({
-  archivo: z.instanceof(File, { error: 'Elija un archivo Excel (.xlsx) o CSV (.csv).' }),
-});
-
 async function filasDelArchivo(archivo: File) {
-  return leerArchivoDeUnidades({
-    nombre: archivo.name,
-    contenido: new Uint8Array(await archivo.arrayBuffer()),
-  });
+  return leerArchivoDeUnidades(await contenidoDe(archivo));
 }
 
 function definicion<E, S>(def: DefinicionDeAccion<E, S>): DefinicionDeAccion<E, S> {
@@ -68,7 +60,7 @@ export const accionesDeUnidades = {
     accion: 'REVISAR_CARGA',
     descripcion: 'Revisó un archivo de carga masiva de unidades',
     permiso: 'admin.unidades',
-    esquema: esquemaDeArchivo,
+    esquema: esquemaDeArchivoDeCarga,
     servicio: async ({ archivo }, ctx) => revisarCarga(await filasDelArchivo(archivo), ctx),
   }),
   cargarUnidades: definicion({
@@ -76,7 +68,7 @@ export const accionesDeUnidades = {
     accion: 'CARGA_MASIVA',
     descripcion: 'Cargó unidades organizacionales desde un archivo',
     permiso: 'admin.unidades',
-    esquema: esquemaDeArchivo,
+    esquema: esquemaDeArchivoDeCarga,
     servicio: async ({ archivo }, ctx) => cargarUnidades(await filasDelArchivo(archivo), ctx),
   }),
   crearCentro: definicion({

@@ -53,7 +53,7 @@ export const esquemaDeEstadoDeRol = z.object({
 export type CambioDeEstadoDeRol = z.output<typeof esquemaDeEstadoDeRol>;
 
 export const esquemaDeAsignacionDeRol = z.object({
-  rolId: z.uuid(),
+  rolId: z.uuid('Elija el rol.'),
   correo: z
     .string()
     .trim()

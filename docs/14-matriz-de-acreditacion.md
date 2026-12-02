@@ -21,7 +21,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | Grupo | Total | Pendiente | Construido | Verificado o documentado |
 |---|---|---|---|---|
 | A. Requisitos generales | 3 | 1 | 2 | 0 |
-| B. Administración de usuarios y seguridad | 8 | 5 | 3 | 0 |
+| B. Administración de usuarios y seguridad | 8 | 2 | 6 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 9 | 0 | 0 |
 | D. Asignación y entrega | 6 | 6 | 0 | 0 |
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
@@ -29,10 +29,10 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 13 | 0 | 0 |
 | I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
-| J. Crecimiento y escalabilidad | 13 | 13 | 0 | 0 |
+| J. Crecimiento y escalabilidad | 13 | 12 | 1 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
 | L. Implementación y capacitación | 18 | 17 | 1 | 0 |
-| **Obligatorios** | **130** | **124** | **6** | **0** |
+| **Obligatorios** | **130** | **120** | **10** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -47,14 +47,14 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| B.1 | Administración de usuarios mediante perfiles y roles | Funcional | T1.4, T1.5 | 1 | Pendiente | | |
+| B.1 | Administración de usuarios mediante perfiles y roles | Funcional | T1.4, T1.5 | 1 | Construido | `/administracion/usuarios` (llega a la DEMO al cerrar la fase 1) | |
 | B.2 | Asignación de permisos diferenciados según funciones | Funcional | T1.4 | 1 | Construido | `/administracion/roles` (llega a la DEMO al cerrar la fase 1) | |
 | B.3 | Registro y control de accesos | Funcional | T1.1, T1.5, T1.6 | 1, 13 | Pendiente | | |
 | B.4 | Bitácora de auditoría de acciones realizadas por los usuarios | Funcional | T0.4, T1.6 | 13 | Pendiente | | |
 | B.5 | Autenticación mediante usuario y contraseña | Funcional | T1.1 | 1 | Construido | `/ingresar` (llega a la DEMO al cerrar la fase 1) | |
 | B.6 | Conexión segura mediante protocolo HTTPS | Funcional | T0.4, T0.5 | 1 | Construido | https://demo-giftcard.aeroconce.cl (HTTP redirige a HTTPS) | |
-| B.7 | Gestión de contraseñas y recuperación de acceso | Funcional | T1.2, T1.5 | 1 | Pendiente | | |
-| B.8 | Bloqueo y desbloqueo de usuarios | Funcional | T1.5 | 1 | Pendiente | | |
+| B.7 | Gestión de contraseñas y recuperación de acceso | Funcional | T1.2, T1.5 | 1 | Construido | `/recuperar-acceso`, `/mi-cuenta` y la ficha de cada usuario en `/administracion/usuarios` (llegan a la DEMO al cerrar la fase 1) | |
+| B.8 | Bloqueo y desbloqueo de usuarios | Funcional | T1.5 | 1 | Construido | Ficha de cada usuario en `/administracion/usuarios` (llega a la DEMO al cerrar la fase 1) | |
 
 ## C. Administración de tarjetas Gift Card
 
@@ -164,7 +164,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J.6 | Crecimiento de 30% sin costos adicionales para el Servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
 | J.7 | Escalabilidad sin requerir reemplazos de infraestructura o cambios de arquitectura | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
 | J.8 | Escalabilidad sin interrupciones relevantes del servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| J.9 | Incorporación de nuevos usuarios, perfiles y unidades organizacionales | Mixto | T1.3, T1.4, T1.5 | 1 | Pendiente | | |
+| J.9 | Incorporación de nuevos usuarios, perfiles y unidades organizacionales | Mixto | T1.3, T1.4, T1.5 | 1 | Construido | `/administracion/usuarios`, `/administracion/roles` y `/administracion/unidades` (llegan a la DEMO al cerrar la fase 1) | |
 | J.10 | Incremento de la cantidad de tarjetas administradas y rendiciones procesadas | Mixto | T2.4, T14.3 | 3 | Pendiente | | |
 | J.11 | Incremento de la capacidad de almacenamiento documental | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
 | J.12 | Incorporación de nuevas reglas de negocio, flujos de aprobación y parametrizaciones | Mixto | T1.7, T5.1 | 21 | Pendiente | | |
