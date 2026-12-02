@@ -23,11 +23,11 @@
 | Contraseñas | Hash Argon2id (`@node-rs/argon2`), con los mínimos que recomienda OWASP: 19 MiB de memoria, 2 pasadas y un hilo. Nunca se guardan ni se registran en claro |
 | Política | Largo mínimo de 12 caracteres (parámetro). Se rechazan las contraseñas iguales al correo o al nombre |
 | Primer ingreso | Cambio de contraseña obligatorio |
-| Recuperación | Enlace de un solo uso, con vencimiento de 30 minutos. La respuesta es idéntica exista o no el correo |
+| Recuperación | Enlace de un solo uso, con vencimiento de 30 minutos. La respuesta es idéntica exista o no el correo. El código va después de `#` en el enlace: el navegador no lo envía al servidor y no queda en los registros. Una cuenta inactiva o bloqueada no recibe enlace. Restablecer la contraseña cierra todas las sesiones del usuario y levanta el bloqueo temporal por intentos fallidos |
 | Intentos fallidos | Bloqueo temporal tras 5 intentos (parámetros). Además, límite por IP: de intentos fallidos en el ingreso y de solicitudes en la recuperación |
 | Mensajes | «Correo o contraseña incorrectos». Nunca se indica cuál de los dos falló, ni si la cuenta existe o está bloqueada: bajo el formulario hay un aviso fijo con la regla de bloqueo, igual para todos. Una cuenta bloqueada se rechaza sin revisar la contraseña, pero tardando lo mismo |
 | Bloqueo | Un usuario bloqueado o inactivo no puede ingresar y sus sesiones se revocan en el acto |
-| Cambio de contraseña | Revoca las demás sesiones del usuario |
+| Cambio de contraseña | Pide la contraseña actual y revoca las demás sesiones del usuario. La de quien la cambia sigue, con una cookie nueva |
 | Segundo factor | TOTP con códigos de respaldo (O.2). El secreto se guarda cifrado |
 | Inicio de sesión único | Emisor fijo a un directorio. Sin alta automática. Solo el administrador registra proveedores (O.1) |
 

@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 
-import { RUTA_DE_INGRESO } from '@/lib/acceso';
+import { RUTA_DE_CAMBIO_OBLIGATORIO, RUTA_DE_INGRESO } from '@/lib/acceso';
 
 import { validarSesion, type SesionValida } from './acceso';
 
@@ -15,9 +15,15 @@ export const obtenerSesion = cache(async (): Promise<SesionValida | null> =>
   validarSesion(await headers(), new Date()),
 );
 
-/** Sesión de la petición, o redirección a `/ingresar` si no hay una válida. */
-export async function exigirSesion(): Promise<SesionValida> {
+/**
+ * Sesión de la petición, o redirección a `/ingresar` si no hay una válida. Quien debe cambiar su
+ * contraseña va a `/cambiar-clave`, salvo en esa misma pantalla.
+ */
+export async function exigirSesion({
+  aunqueDebaCambiarClave = false,
+}: { aunqueDebaCambiarClave?: boolean } = {}): Promise<SesionValida> {
   const sesion = await obtenerSesion();
   if (!sesion) redirect(RUTA_DE_INGRESO);
+  if (sesion.debeCambiarClave && !aunqueDebaCambiarClave) redirect(RUTA_DE_CAMBIO_OBLIGATORIO);
   return sesion;
 }

@@ -190,6 +190,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 │   │   ├── db.ts              Cliente de Prisma (único punto de creación)
 │   │   ├── auth.ts            Configuración de Better Auth (y auth-opciones.ts, que define sus tablas)
 │   │   ├── acceso.ts          Ingreso, cierre y validación de sesiones. Usa las cabeceras de la petición
+│   │   ├── contrasenas.ts     Cambio de contraseña y recuperación de acceso. También usa las cabeceras
 │   │   ├── sesion.ts          Contexto del usuario: identidad, permisos y alcance
 │   │   ├── claves.ts          Hash de contraseñas con Argon2id
 │   │   ├── parametros.ts      Parámetros de docs/05 (editables desde T1.7)
@@ -269,7 +270,7 @@ Cada servicio externo tiene una interfaz y dos implementaciones: la real y una l
 |---|---|---|
 | Almacenamiento | Google Cloud Storage | Carpeta en disco |
 | OCR | Google Cloud Vision | Tesseract, o ninguno |
-| Correo | Resend | Consola y tabla `CorreoEnviado` |
+| Correo | Resend | Consola y tabla `CorreoEnviado`. Desde T1.2 existe la interfaz con el adaptador de consola: en desarrollo escribe el correo completo; en otro ambiente solo deja constancia, sin el contenido, porque los enlaces de recuperación valen como una contraseña. Resend llega con T7.3 |
 | Firma | FirmaGob | Simulada (solo en pruebas; **nunca** en la DEMO) |
 
 ## Tareas en segundo plano

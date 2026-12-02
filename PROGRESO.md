@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 1. Acceso, usuarios y auditoría. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T1.2
+- **Próxima tarea:** T1.3
 - **Último despliegue en la DEMO:** 01/12/2026 23:02 (hora de Chile), commit «T0.6: colas y tareas programadas», en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -24,7 +24,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T0.7 Pruebas de viabilidad de los servicios externos · O.1, O.3, O.8, O.14 · persona
 ### Fase 1. Acceso, usuarios y auditoría (mié 2 y jue 3/12)
 - [x] T1.1 Inicio de sesión · B.5, B.3
-- [ ] T1.2 Contraseñas y recuperación de acceso · B.7
+- [x] T1.2 Contraseñas y recuperación de acceso · B.7
 - [ ] T1.3 Unidades organizacionales y centros de responsabilidad · J.9, D.1, L.5
 - [ ] T1.4 Roles, permisos y alcance · B.1, B.2, L.2, J.9
 - [ ] T1.5 Administración de usuarios · B.1, B.8, B.3, J.9, L.5
@@ -152,12 +152,18 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Los parámetros `seguridad.*` salen de `src/server/parametros.ts` con los valores de `docs/05` hasta T1.7.
   - En desarrollo, Next.js ya no escribe en la consola los argumentos de las acciones (`logging.serverFunctions: false`): mostraba la contraseña.
 - 02/12 · Avisos para tareas siguientes, derivados de T1.1:
-  - T1.2: el enlace «¿Olvidó su contraseña?» en `/ingresar` y «Mi cuenta» en la barra superior. El cambio de contraseña usa `revisarClaveNueva` y `calcularHashDeClave`, revoca las demás sesiones y registra `CLAVE_CAMBIADA`. Si Better Auth borra los tokens de `verification` al usarlos, su migración da `DELETE` en esa tabla.
   - T1.3: `unidadPrincipalId` es un campo adicional de `user`: se declara en `src/server/auth-opciones.ts` y se genera con `pnpm auth:esquema`. La barra superior muestra la unidad.
   - T1.4: `usuarioDeLaSesion()` (`src/server/acciones/cliente.ts`) entrega permisos vacíos, así que toda acción con permiso se rechaza. Sumar roles, permisos y alcance, y filtrar el menú.
   - T1.5: bloquear o desactivar borra en el acto las sesiones del usuario y registra `BLOQUEO_MANUAL` y `SESIONES_REVOCADAS`. `validarSesion` ya cierra, como respaldo, la sesión de una cuenta que no está activa.
   - T13.2: montar `/api/auth/[...all]` solo con las rutas del inicio de sesión único (`disabledPaths` para el resto).
   - Cierre de la fase 1 (despliegue): crear en el servidor la cuenta del administrador con `pnpm db:sembrar`. La persona fija `SEMILLA_ADMINISTRADOR_CLAVE`. La semilla necesita el entorno de la aplicación, que el contenedor de migraciones no trae: resolverlo en ese despliegue. Las pruebas de extremo a extremo contra la DEMO ingresan con `E2E_CORREO` y `E2E_CLAVE`.
+- 02/12 · Contraseñas y recuperación (T1.2). Decisiones y avisos:
+  - B.7 sigue «Pendiente»: también pide que el administrador pueda forzar el cambio en el próximo ingreso, y esa acción necesita T1.4 y T1.5. La matriz dice ahora «T1.2, T1.5». El mecanismo ya existe: `debeCambiarClave` lleva a `/cambiar-clave`.
+  - T1.5: forzar el cambio (marcar `debeCambiarClave`) al crear un usuario y al restablecer su contraseña; las cuentas con `esCuentaDemo` no pueden cambiar su contraseña (hoy cualquiera puede); las sesiones abiertas, con la opción de cerrarlas, en `/mi-cuenta` (B.3).
+  - T1.4: `cambiarMiClave` es una acción pública que exige la sesión ella misma. Al definir los permisos, evaluar una variante del cliente de acciones para lo que hace cualquier usuario sobre su propia cuenta.
+  - T7.3: con Resend, enviar el correo de recuperación sin que el ingreso espere (por ejemplo, `advanced.backgroundTasks` de Better Auth o la cola `correo.enviar`): hoy se espera el envío, y con un proveedor real la demora delataría qué cuentas existen. Hasta T7.3, en la DEMO la recuperación no envía correos.
+  - Después de una acción que cambia la cookie de la sesión (como cambiar la contraseña), Next.js vuelve a dibujar la página con las cabeceras viejas: esas acciones terminan con `redirect` para que la pantalla siguiente se pida con la cookie nueva.
+  - Para T15.4: el cambio de contraseña en `/mi-cuenta` no limita los intentos con la contraseña actual equivocada (quien lo intente ya tiene una sesión abierta). Evaluar un límite por usuario.
 
 ## Bitácora de sesiones
 
@@ -174,7 +180,7 @@ Formato:
 ```
 
 ### 2026-12-01 · T0.1 a T1.1
-- Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales, DEMO publicada en https://demo-giftcard.aeroconce.cl, proceso de trabajos con pg-boss, cuya tarea de ejemplo corre cada 15 minutos en la DEMO, e inicio de sesión con Better Auth (todavía no desplegado).
-- Verificación: `pnpm verificar` con 87 pruebas. Pruebas de extremo a extremo en tres perfiles: 34 en local; contra la DEMO, 27 al desplegar T0.6. Ensayo de despliegue fallido con vuelta atrás automática en 20 s. En la DEMO, `sistema.latido` dejó su fila de las 23:00 (hora de Chile).
-- Pendiente: T0.5 a medias, falta el monitor externo (persona). Crear el `.env` local desde `.env.example` (persona). El commit de T0.6 y el de T1.1 no están en GitHub.
-- Siguiente paso: T1.2.
+- Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales, DEMO publicada en https://demo-giftcard.aeroconce.cl, proceso de trabajos con pg-boss, cuya tarea de ejemplo corre cada 15 minutos en la DEMO, inicio de sesión con Better Auth y contraseñas con recuperación de acceso (estas dos, todavía no desplegadas).
+- Verificación: `pnpm verificar` con 101 pruebas. Pruebas de extremo a extremo en tres perfiles: 46 en local; contra la DEMO, 27 al desplegar T0.6. Ensayo de despliegue fallido con vuelta atrás automática en 20 s. En la DEMO, `sistema.latido` dejó su fila de las 23:00 (hora de Chile).
+- Pendiente: T0.5 a medias, falta el monitor externo (persona). Crear el `.env` local desde `.env.example` (persona). Los commits de T0.6, T1.1 y T1.2 no están en GitHub.
+- Siguiente paso: T1.3.

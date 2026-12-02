@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { RUTA_DE_INGRESO } from '@/lib/acceso';
+import {
+  RUTA_DE_CAMBIO_OBLIGATORIO,
+  RUTA_DE_INGRESO,
+  RUTA_DE_RECUPERACION,
+  RUTA_DE_RESTABLECIMIENTO,
+} from '@/lib/acceso';
 import { validarSesion, type SesionValida } from '@/server/acceso';
 import { entorno } from '@/server/entorno';
 import { generarNonce, politicaDeContenido } from '@/server/politica-de-contenido';
@@ -15,10 +20,16 @@ import { registro } from '@/server/registro';
  *   la pantalla pedida (docs/06-modulos-y-pantallas.md, «Pantallas de estado»). La sesión se valida
  *   en cada petición, también al navegar dentro de la plataforma: así vence por inactividad aunque
  *   la página no se recargue. Las acciones de servidor la comprueban ellas mismas.
+ * - Quien debe cambiar su contraseña solo llega a `/cambiar-clave` hasta que la cambie (B.7).
  */
 
 /** Pantallas que se ven sin sesión. */
-const RUTAS_PUBLICAS = [RUTA_DE_INGRESO, '/mantencion'];
+const RUTAS_PUBLICAS = [
+  RUTA_DE_INGRESO,
+  RUTA_DE_RECUPERACION,
+  RUTA_DE_RESTABLECIMIENTO,
+  '/mantencion',
+];
 
 function esPublica(ruta: string): boolean {
   return RUTAS_PUBLICAS.some((publica) => ruta === publica || ruta.startsWith(`${publica}/`));
@@ -52,11 +63,19 @@ export async function proxy(peticion: NextRequest) {
   const nonce = generarNonce();
   const politica = politicaDeContenido(nonce, process.env.NODE_ENV === 'development');
 
-  const protegida = !esPublica(peticion.nextUrl.pathname) && !peticion.headers.has('next-action');
-  if (protegida && !(await sesionDe(peticion))) {
-    const respuesta = NextResponse.redirect(direccionDeIngreso(peticion));
-    respuesta.headers.set('Content-Security-Policy', politica);
-    return respuesta;
+  const ruta = peticion.nextUrl.pathname;
+  if (!esPublica(ruta) && !peticion.headers.has('next-action')) {
+    const sesion = await sesionDe(peticion);
+    const destino = !sesion
+      ? direccionDeIngreso(peticion)
+      : sesion.debeCambiarClave && ruta !== RUTA_DE_CAMBIO_OBLIGATORIO
+        ? new URL(RUTA_DE_CAMBIO_OBLIGATORIO, entorno().APP_URL)
+        : null;
+    if (destino) {
+      const respuesta = NextResponse.redirect(destino);
+      respuesta.headers.set('Content-Security-Policy', politica);
+      return respuesta;
+    }
   }
 
   const cabecerasDePeticion = new Headers(peticion.headers);

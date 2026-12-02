@@ -17,11 +17,13 @@ const urlExterna = process.env.E2E_URL;
 const urlLocal = 'http://localhost:3000';
 
 /**
- * En el equipo no hay nginx que fije `X-Real-IP`: cada corrida se presenta con una IP propia, del
- * rango reservado para documentación, para que sus intentos fallidos no se sumen al límite por IP de
- * la corrida anterior. Contra la DEMO no se envía: ahí la fija el nginx del servidor.
+ * En el equipo no hay nginx que fije `X-Real-IP`: cada corrida y cada perfil se presentan con una IP
+ * propia, del rango reservado para documentación, para que sus intentos no se sumen a los límites por
+ * IP de otra corrida o de otro perfil. Contra la DEMO no se envía: ahí la fija el nginx del servidor.
  */
 const ipDeLaCorrida = `2001:db8::${(Date.now() % 0xffff).toString(16)}`;
+const cabecerasDelPerfil = (perfil: number): Record<string, string> =>
+  urlExterna ? {} : { 'x-real-ip': `${ipDeLaCorrida}:${perfil}` };
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -34,23 +36,38 @@ export default defineConfig({
     locale: 'es-CL',
     timezoneId: 'America/Santiago',
     trace: 'on-first-retry',
-    extraHTTPHeaders: urlExterna ? {} : { 'x-real-ip': ipDeLaCorrida },
   },
   projects: [
-    { name: 'preparacion', testMatch: /.*\.setup\.ts/ },
+    {
+      name: 'preparacion',
+      testMatch: /.*\.setup\.ts/,
+      use: { extraHTTPHeaders: cabecerasDelPerfil(0) },
+    },
     {
       name: 'escritorio',
-      use: { ...devices['Desktop Chrome'], storageState: ARCHIVO_DE_SESION },
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: ARCHIVO_DE_SESION,
+        extraHTTPHeaders: cabecerasDelPerfil(1),
+      },
       dependencies: ['preparacion'],
     },
     {
       name: 'android',
-      use: { ...devices['Pixel 7'], storageState: ARCHIVO_DE_SESION },
+      use: {
+        ...devices['Pixel 7'],
+        storageState: ARCHIVO_DE_SESION,
+        extraHTTPHeaders: cabecerasDelPerfil(2),
+      },
       dependencies: ['preparacion'],
     },
     {
       name: 'iphone',
-      use: { ...devices['iPhone 15'], storageState: ARCHIVO_DE_SESION },
+      use: {
+        ...devices['iPhone 15'],
+        storageState: ARCHIVO_DE_SESION,
+        extraHTTPHeaders: cabecerasDelPerfil(3),
+      },
       dependencies: ['preparacion'],
     },
   ],

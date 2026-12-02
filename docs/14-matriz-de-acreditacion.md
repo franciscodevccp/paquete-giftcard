@@ -53,7 +53,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | B.4 | Bitácora de auditoría de acciones realizadas por los usuarios | Funcional | T0.4, T1.6 | 13 | Pendiente | | |
 | B.5 | Autenticación mediante usuario y contraseña | Funcional | T1.1 | 1 | Construido | `/ingresar` (llega a la DEMO al cerrar la fase 1) | |
 | B.6 | Conexión segura mediante protocolo HTTPS | Funcional | T0.4, T0.5 | 1 | Construido | https://demo-giftcard.aeroconce.cl (HTTP redirige a HTTPS) | |
-| B.7 | Gestión de contraseñas y recuperación de acceso | Funcional | T1.2 | 1 | Pendiente | | |
+| B.7 | Gestión de contraseñas y recuperación de acceso | Funcional | T1.2, T1.5 | 1 | Pendiente | | |
 | B.8 | Bloqueo y desbloqueo de usuarios | Funcional | T1.5 | 1 | Pendiente | | |
 
 ## C. Administración de tarjetas Gift Card

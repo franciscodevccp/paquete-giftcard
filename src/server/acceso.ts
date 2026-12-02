@@ -58,7 +58,7 @@ function esCredencialIncorrecta(error: unknown): boolean {
 export async function ingresar(
   { correo, clave }: { correo: string; clave: string },
   { cabeceras, ahora, limite = limiteDeIngreso }: ContextoDeIngreso,
-): Promise<{ usuarioId: string; cookies: string[] }> {
+): Promise<{ usuarioId: string; debeCambiarClave: boolean; cookies: string[] }> {
   const origen = origenDeLaPeticion(cabeceras);
   const correoIntentado = correo.trim().toLowerCase();
   const base = { correoIntentado, metodo: 'CLAVE', ...origen, fecha: ahora } as const;
@@ -115,7 +115,11 @@ export async function ingresar(
       });
       await registrarAcceso(tx, { ...base, evento: 'INGRESO_OK', usuarioId });
     });
-    return { usuarioId, cookies: cabecerasDeRespuesta.getSetCookie() };
+    return {
+      usuarioId,
+      debeCambiarClave: response.user.debeCambiarClave,
+      cookies: cabecerasDeRespuesta.getSetCookie(),
+    };
   } catch (error) {
     if (!esCredencialIncorrecta(error)) throw error;
   }
@@ -168,6 +172,8 @@ export async function cerrarSesion(cabeceras: Headers): Promise<void> {
 export type SesionValida = {
   sesionId: string;
   usuario: { id: string; nombre: string; correo: string };
+  /** Debe cambiar su contraseña antes de usar la plataforma (T1.2). */
+  debeCambiarClave: boolean;
 };
 
 /**
@@ -217,5 +223,6 @@ export async function validarSesion(cabeceras: Headers, ahora: Date): Promise<Se
   return {
     sesionId: sesion.id,
     usuario: { id: usuario.id, nombre: usuario.name, correo: usuario.email },
+    debeCambiarClave: usuario.debeCambiarClave,
   };
 }

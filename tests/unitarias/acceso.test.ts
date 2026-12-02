@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest';
 
-import { avisoDeBloqueo, esquemaDeIngreso, rutaDeRetornoSegura } from '@/lib/acceso';
+import {
+  avisoDeBloqueo,
+  esquemaDeCambioDeClave,
+  esquemaDeIngreso,
+  esquemaDeRestablecimiento,
+  rutaDeRetornoSegura,
+} from '@/lib/acceso';
 
 describe('B.5 formulario de ingreso', () => {
   test('B.5 el ingreso pide correo y contraseña, con mensajes junto a cada campo', () => {
@@ -52,5 +58,50 @@ describe('BASE retorno después de ingresar', () => {
     ]) {
       expect(rutaDeRetornoSegura(volver)).toBe('/inicio');
     }
+  });
+});
+
+describe('B.7 formularios de contraseña', () => {
+  test('B.7 la contraseña nueva cumple el largo mínimo y su confirmación coincide', () => {
+    const esquema = esquemaDeRestablecimiento(12);
+    expect(
+      esquema.safeParse({ token: 'abc', clave: 'corta', confirmacion: 'corta' }).error?.flatten()
+        .fieldErrors,
+    ).toEqual({ clave: ['La contraseña debe tener al menos 12 caracteres.'] });
+    expect(
+      esquema
+        .safeParse({ token: 'abc', clave: 'una-clave-larga', confirmacion: 'otra-clave-larga' })
+        .error?.flatten().fieldErrors,
+    ).toEqual({ confirmacion: ['Las contraseñas no coinciden.'] });
+    expect(
+      esquema
+        .safeParse({ token: '', clave: 'una-clave-larga', confirmacion: 'una-clave-larga' })
+        .error?.flatten().fieldErrors,
+    ).toEqual({ token: ['El enlace no es válido.'] });
+  });
+
+  test('B.7 el cambio de contraseña pide la actual y una nueva distinta', () => {
+    const esquema = esquemaDeCambioDeClave(12);
+    expect(
+      esquema
+        .safeParse({ actual: '', clave: 'una-clave-larga', confirmacion: 'una-clave-larga' })
+        .error?.flatten().fieldErrors,
+    ).toEqual({ actual: ['Ingrese su contraseña actual.'] });
+    expect(
+      esquema
+        .safeParse({
+          actual: 'una-clave-larga',
+          clave: 'una-clave-larga',
+          confirmacion: 'una-clave-larga',
+        })
+        .error?.flatten().fieldErrors,
+    ).toEqual({ clave: ['La contraseña nueva debe ser distinta de la actual.'] });
+    expect(
+      esquema.safeParse({
+        actual: 'la-clave-de-antes',
+        clave: 'una-clave-larga',
+        confirmacion: 'una-clave-larga',
+      }).success,
+    ).toBe(true);
   });
 });

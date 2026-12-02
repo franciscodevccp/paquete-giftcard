@@ -32,6 +32,8 @@ model User {
   accounts         Account[]
   registroAccesos  RegistroAcceso[]
 
+  debeCambiarClave Boolean @default(false)
+
   @@unique([email])
   @@map("user")
 }

@@ -1,0 +1,41 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+import { parse } from 'dotenv';
+
+/**
+ * Prepara datos en la base del equipo con tests/e2e/utilidades/preparar-datos.ts. Solo sirve sin
+ * `E2E_URL`: contra otro servidor no hay acceso a su base.
+ */
+function preparar(argumentos: string[]): string {
+  return execFileSync(
+    process.execPath,
+    ['--import', 'tsx', 'tests/e2e/utilidades/preparar-datos.ts', ...argumentos],
+    {
+      env: { ...process.env, ...parse(readFileSync('.env.example', 'utf8')) },
+      encoding: 'utf8',
+    },
+  );
+}
+
+export const hayBaseLocal = !process.env.E2E_URL;
+
+export const MOTIVO_SIN_BASE_LOCAL = 'Necesita la base del equipo para preparar sus datos';
+
+/** Correo propio de una prueba: cada corrida y cada perfil usa uno distinto. */
+export function correoDePrueba(nombre: string, perfil: string): string {
+  return `${nombre}-${perfil}-${Date.now()}@ejemplo.cl`;
+}
+
+export function crearUsuarioDePrueba(
+  correo: string,
+  clave: string,
+  { debeCambiarClave = false } = {},
+): void {
+  preparar(['usuario', correo, clave, ...(debeCambiarClave ? ['debe-cambiar'] : [])]);
+}
+
+/** Código del último enlace de recuperación de la cuenta, como si se abriera el correo. */
+export function codigoDelEnlaceDeRecuperacion(correo: string): string {
+  return preparar(['enlace', correo]).trim();
+}

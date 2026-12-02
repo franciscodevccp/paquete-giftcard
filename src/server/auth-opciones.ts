@@ -31,6 +31,8 @@ export const opcionesDeEsquemaDeAuth = {
       bloqueadoHasta: { type: 'date', required: false, input: false, returned: false },
       /** Último ingreso correcto. */
       ultimoAccesoEn: { type: 'date', required: false, input: false },
+      /** Debe cambiar su contraseña antes de usar la plataforma (T1.2). */
+      debeCambiarClave: { type: 'boolean', required: true, defaultValue: false, input: false },
     },
   },
   advanced: {

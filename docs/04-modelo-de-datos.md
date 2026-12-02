@@ -84,7 +84,7 @@ ReportePersonalizado            ParametrosGuardados      PanelUsuario     Busque
 
 `cargo`, `unidadPrincipalId`, `estado` (`ACTIVO`, `BLOQUEADO`, `INACTIVO`), `debeCambiarClave`, `intentosFallidos`, `bloqueadoHasta`, `ultimoAccesoEn`, `esCuentaDemo`.
 
-Se declaran en `src/server/auth-opciones.ts` con `input: false`: Better Auth nunca los acepta desde una petición. T1.1 agregó `estado` (texto con restricción `CHECK`), `intentosFallidos`, `bloqueadoHasta` y `ultimoAccesoEn`. Los demás llegan con su tarea. El correo se guarda en minúsculas (`CHECK`), como lo busca Better Auth al ingresar.
+Se declaran en `src/server/auth-opciones.ts` con `input: false`: Better Auth nunca los acepta desde una petición. T1.1 agregó `estado` (texto con restricción `CHECK`), `intentosFallidos`, `bloqueadoHasta` y `ultimoAccesoEn`; T1.2, `debeCambiarClave`. Los demás llegan con su tarea. El correo se guarda en minúsculas (`CHECK`), como lo busca Better Auth al ingresar.
 
 En `session`, `updatedAt` es la última actividad: la validación de cada petición lo adelanta como mucho una vez por minuto, y de él se mide la inactividad (`docs/08-seguridad.md`, sección 2).
 
@@ -390,7 +390,9 @@ Registro y control de accesos (B.3). Solo inserción: la aplicación no tiene pe
 | `correoIntentado` | Correo escrito en un intento de ingreso. Nunca la contraseña |
 | `metodo` | Opcional: no aplica a cierres ni expiraciones |
 | `agenteUsuario` | Recortado a 500 caracteres |
-| `detalle` | JSON breve, por ejemplo `{"motivo": "CREDENCIALES", "intento": 3}`. Motivos de rechazo: `CREDENCIALES`, `BLOQUEO_TEMPORAL`, `CUENTA_INACTIVO`, `CUENTA_BLOQUEADO`, `LIMITE_POR_IP`. Motivos de expiración: `INACTIVIDAD`, `VIDA_MAXIMA` |
+| `detalle` | JSON breve, por ejemplo `{"motivo": "CREDENCIALES", "intento": 3}`. Motivos de rechazo: `CREDENCIALES`, `BLOQUEO_TEMPORAL`, `CUENTA_INACTIVO`, `CUENTA_BLOQUEADO`, `LIMITE_POR_IP`. Motivos de expiración: `INACTIVIDAD`, `VIDA_MAXIMA`. Medio del cambio de contraseña: `CAMBIO`, `CAMBIO_OBLIGATORIO`, `RECUPERACION` |
+
+Los enlaces de recuperación de acceso son filas de `verification` (de Better Auth): `identifier` es `reset-password:` y el código del enlace, `value` es el usuario. Se borran al usarse, así que la aplicación tiene `DELETE` en esa tabla (T1.2).
 
 ---
 

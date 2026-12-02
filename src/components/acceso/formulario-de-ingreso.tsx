@@ -1,27 +1,17 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { BotonEnviar, CampoTexto } from '@/components/comunes/formulario';
-import { esquemaDeIngreso, type DatosDeIngreso } from '@/lib/acceso';
+import { useFormularioListo } from '@/hooks/use-formulario-listo';
+import { esquemaDeIngreso, RUTA_DE_RECUPERACION, type DatosDeIngreso } from '@/lib/acceso';
 import { ingresarALaPlataforma } from '@/server/acciones/acceso';
 
-const sinCambios = () => () => {};
-
-/**
- * Verdadero cuando React ya maneja el formulario en el navegador. Antes, enviarlo lo mandaría como
- * un formulario común y se perdería lo escrito.
- */
-function useFormularioListo(): boolean {
-  return useSyncExternalStore(
-    sinCambios,
-    () => true,
-    () => false,
-  );
-}
+import { AvisoDeAcceso } from './pantalla-de-acceso';
 
 /**
  * Formulario de `/ingresar` (B.5). Si el ingreso es correcto, la acción lleva a la pantalla pedida.
@@ -60,14 +50,7 @@ export function FormularioDeIngreso({
 
   return (
     <form method="post" onSubmit={(evento) => void enviar(evento)} noValidate className="space-y-4">
-      {rechazo && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          {rechazo}
-        </p>
-      )}
+      {rechazo && <AvisoDeAcceso tipo="error">{rechazo}</AvisoDeAcceso>}
       <CampoTexto
         control={formulario.control}
         nombre="correo"
@@ -89,6 +72,11 @@ export function FormularioDeIngreso({
       >
         Ingresar
       </BotonEnviar>
+      <p className="text-sm">
+        <Link href={RUTA_DE_RECUPERACION} className="underline underline-offset-4">
+          ¿Olvidó su contraseña?
+        </Link>
+      </p>
       <p className="text-xs text-muted-foreground">{avisoDeBloqueo}</p>
     </form>
   );
