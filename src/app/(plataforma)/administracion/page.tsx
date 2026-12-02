@@ -1,0 +1,61 @@
+import { ChevronRight } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+
+import type { ClaveDePermiso } from '@/server/permisos/catalogo';
+import { tienePermiso } from '@/server/permisos/verificar';
+import { exigirAlgunPermisoEnPagina } from '@/server/sesion';
+
+export const metadata: Metadata = { title: 'Administración' };
+
+/**
+ * Secciones de Administración que ya existen (docs/06-modulos-y-pantallas.md, «13. Administración»).
+ * Cada tarea suma la suya al construir su pantalla.
+ */
+const SECCIONES: readonly {
+  titulo: string;
+  descripcion: string;
+  ruta: string;
+  permiso: ClaveDePermiso;
+}[] = [
+  {
+    titulo: 'Unidades organizacionales',
+    descripcion: 'Árbol de unidades. Crear, editar, desactivar y carga masiva.',
+    ruta: '/administracion/unidades',
+    permiso: 'admin.unidades',
+  },
+  {
+    titulo: 'Centros de responsabilidad',
+    descripcion: 'Catálogo ligado a unidades.',
+    ruta: '/administracion/centros-responsabilidad',
+    permiso: 'admin.unidades',
+  },
+];
+
+/** Administración: entrada a las secciones que permite el perfil del usuario. */
+export default async function Administracion() {
+  const usuario = await exigirAlgunPermisoEnPagina(SECCIONES.map((seccion) => seccion.permiso));
+  const visibles = SECCIONES.filter((seccion) => tienePermiso(usuario, seccion.permiso));
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">Administración</h1>
+      <ul className="grid gap-3 md:grid-cols-2">
+        {visibles.map((seccion) => (
+          <li key={seccion.ruta}>
+            <Link
+              href={seccion.ruta}
+              className="flex min-h-11 items-center justify-between gap-4 rounded-lg border p-4 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <span className="space-y-1">
+                <span className="block font-medium">{seccion.titulo}</span>
+                <span className="block text-sm text-muted-foreground">{seccion.descripcion}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

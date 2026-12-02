@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 1. Acceso, usuarios y auditoría. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T1.3
+- **Próxima tarea:** T1.4
 - **Último despliegue en la DEMO:** 01/12/2026 23:02 (hora de Chile), commit «T0.6: colas y tareas programadas», en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -25,7 +25,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 ### Fase 1. Acceso, usuarios y auditoría (mié 2 y jue 3/12)
 - [x] T1.1 Inicio de sesión · B.5, B.3
 - [x] T1.2 Contraseñas y recuperación de acceso · B.7
-- [ ] T1.3 Unidades organizacionales y centros de responsabilidad · J.9, D.1, L.5
+- [x] T1.3 Unidades organizacionales y centros de responsabilidad · J.9, D.1, L.5
 - [ ] T1.4 Roles, permisos y alcance · B.1, B.2, L.2, J.9
 - [ ] T1.5 Administración de usuarios · B.1, B.8, B.3, J.9, L.5
 - [ ] T1.6 Bitácora de auditoría y registro de accesos · B.4, B.3, J.13, K.22
@@ -130,7 +130,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 01/12 · Avisos para tareas siguientes, derivados de las piezas de T0.4:
   - T1.4: `ContextoDeUsuario` debe sumar el alcance; `exigirPermiso` y `exigirAlcance` lanzan `ErrorSinPermiso` y `ErrorNoEncontrado` de `src/server/errores.ts`.
   - T1.6: reemplazar `bitacoraEnElRegistro` del cliente por la escritura en `evento_auditoria`, dentro de la transacción que recibe.
-- 01/12 · Pendiente de T0.3: `docs/08` (sección 4) pide Zod para los parámetros de la URL, y `leerParametrosDeListado` los valida con listas cerradas escritas a mano. Decidir si se pasa a Zod antes del primer listado (T1.3).
 - 01/12 · Los mensajes de validación de Zod salen en español (`z.config(z.locales.es())` en el cliente de acciones). Los esquemas igual deben traer su propio mensaje para cada campo.
 - 01/12 · DEMO (T0.5) en https://demo-giftcard.aeroconce.cl, con el mecanismo del servidor compartido (ver `docs/07`, «Despliegue», y `docs/operacion/despliegue.md`). Avisos:
   - **Pendiente (persona):** configurar el monitor externo cada minuto con aviso al teléfono y comprobar que avisa al detener la aplicación (`docs/operacion/despliegue.md`, «Monitor externo»). Con eso T0.5 queda completa.
@@ -164,6 +163,20 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T7.3: con Resend, enviar el correo de recuperación sin que el ingreso espere (por ejemplo, `advanced.backgroundTasks` de Better Auth o la cola `correo.enviar`): hoy se espera el envío, y con un proveedor real la demora delataría qué cuentas existen. Hasta T7.3, en la DEMO la recuperación no envía correos.
   - Después de una acción que cambia la cookie de la sesión (como cambiar la contraseña), Next.js vuelve a dibujar la página con las cabeceras viejas: esas acciones terminan con `redirect` para que la pantalla siguiente se pida con la cookie nueva.
   - Para T15.4: el cambio de contraseña en `/mi-cuenta` no limita los intentos con la contraseña actual equivocada (quien lo intente ya tiene una sesión abierta). Evaluar un límite por usuario.
+- 02/12 · Unidades y centros de responsabilidad (T1.3). Decisiones y supuestos:
+  - Árbol con ruta materializada (`/nac/r08/rf-041/`). El alcance de un permiso es una lista de rutas raíz, y `exigirAlcance` y `unidadesEnAlcance` comparan por prefijo (`docs/03` y `docs/04`).
+  - Supuestos, porque las bases no lo fijan: código de hasta 20 letras, números o guiones; nombre de 3 a 150 caracteres; la Dirección Nacional la crea la semilla y no se desactiva; para desactivar una unidad se desactivan antes sus unidades y centros activos, y para reactivarla su superior debe estar activo.
+  - Carga masiva de unidades: se guardan todas las filas o ninguna, hasta 5.000 filas (`src/server/parametros.ts`, a la tabla de parámetros en T1.7) y 1 MB. El superior puede venir en el mismo archivo.
+  - `leerParametrosDeListado` valida con Zod los parámetros de la URL (`docs/08`, sección 4). Con eso se cierra el pendiente de T0.3.
+- 02/12 · Avisos para tareas siguientes, derivados de T1.3:
+  - T1.4: `obtenerContextoDeUsuario` (`src/server/sesion.ts`) entrega permisos y alcances vacíos, así que Administración responde «sin permiso». El rol guarda la unidad y su ruta se lee al armar el contexto. Ampliar `tests/e2e/administracion.spec.ts` con el flujo del administrador: crear una residencia, verla en el árbol y cargar un archivo.
+  - La portada `/administracion` muestra solo las secciones que existen (`SECCIONES` en su página): cada tarea suma la suya.
+  - T1.5: elegir la unidad del usuario con `unidadesAsignables(usuario, 'admin.usuarios')`. Al desactivar una unidad, comprobar que no tenga usuarios activos (`cambiarEstadoDeUnidad`). Lo mismo con tarjetas y asignaciones vigentes en las fases 2 y 3.
+  - T1.6: la pestaña «Historial» de las fichas de unidad y de centro (`docs/06`, regla 8). La semilla crea la estructura base sin eventos de bitácora.
+  - T14.1: un archivo de ejemplo de carga masiva de unidades entre los casos preparados.
+  - T15.4: `read-excel-file` no limita el tamaño descomprimido de un `.xlsx`, y un archivo de 1 MB puede expandirse mucho al leerse. Evaluar un límite.
+  - Despliegue del cierre de la fase 1: aplica la migración `20261202034441_unidades_y_centros`, y la semilla crea las 17 unidades base.
+  - En la base local quedaron datos de la revisión a mano: RF-041, RF-200, FAE-201 y el centro CR-041.
 
 ## Bitácora de sesiones
 
@@ -178,6 +191,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-02 · T1.3
+- Hecho: unidades organizacionales (árbol con la Dirección Nacional y las 16 direcciones regionales; crear, editar, desactivar, reactivar y carga masiva desde Excel o CSV con vista previa) y catálogo de centros de responsabilidad, en `/administracion`.
+- Verificación: `pnpm verificar` con 130 pruebas (29 nuevas). Pruebas de extremo a extremo: 49 en tres perfiles. Pantallas revisadas a mano en local con el permiso puesto en forma temporal, sin commit.
+- Pendiente: las pantallas de Administración responden «sin permiso» hasta T1.4. Lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.3 no están en GitHub.
+- Siguiente paso: T1.4.
 
 ### 2026-12-01 · T0.1 a T1.1
 - Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales, DEMO publicada en https://demo-giftcard.aeroconce.cl, proceso de trabajos con pg-boss, cuya tarea de ejemplo corre cada 15 minutos en la DEMO, inicio de sesión con Better Auth y contraseñas con recuperación de acceso (estas dos, todavía no desplegadas).

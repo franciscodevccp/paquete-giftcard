@@ -156,6 +156,7 @@ La semilla carga esta matriz. Después es un dato editable, no código.
 | Alerta | Unidad del registro que la origina |
 | Ticket | Unidad de quien lo creó |
 | Bitácora y accesos | Sin filtro de unidad: se controla solo por permiso |
+| Unidad organizacional, centro de responsabilidad | La propia unidad; la del centro, en su caso |
 
 - Toda consulta de lectura recibe el contexto del usuario y filtra por alcance. No existe ninguna consulta «sin alcance» accesible desde la interfaz.
 - Un registro fuera del alcance se responde como «no encontrado» (404), no como «sin permiso», para no revelar que existe.
@@ -191,8 +192,8 @@ No existe registro público de usuarios. No existe borrado de usuarios.
 ## Cómo se implementa
 
 - `src/server/permisos/catalogo.ts`: lista de permisos con su clave, módulo y descripción.
-- `src/server/sesion.ts`: devuelve el contexto del usuario (identidad, permisos efectivos y unidades de alcance por permiso). Se calcula una vez por petición.
-- `src/server/permisos/verificar.ts`: funciones `exigirPermiso(ctx, clave)` y `exigirAlcance(ctx, clave, unidadId)`. Lanzan un error tipificado que el cliente de acciones convierte en respuesta y en evento de bitácora con resultado «Denegado».
+- `src/server/sesion.ts`: devuelve el contexto del usuario (identidad, permisos efectivos y unidades de alcance por permiso). Se calcula una vez por petición. El alcance de cada permiso es la lista de rutas materializadas de sus unidades raíz (`/nac/r08/`): el rol guarda la unidad, y su ruta se lee al armar el contexto, porque cambia si cambia un código.
+- `src/server/permisos/verificar.ts`: funciones `exigirPermiso(ctx, clave)` y `exigirAlcance(ctx, clave, ruta)`, que exige que la ruta de la unidad del registro empiece con alguna ruta del alcance. Lanzan un error tipificado que el cliente de acciones convierte en respuesta y en evento de bitácora con resultado «Denegado». `unidadesEnAlcance(ctx, clave)` entrega el mismo filtro para aplicarlo dentro de las consultas.
 - El menú y los botones se muestran según los permisos, pero eso es solo comodidad. La comprobación real está en el servidor.
 - El archivo `src/proxy.ts` solo redirige a `/ingresar` cuando no hay cookie de sesión. No autoriza nada.
 

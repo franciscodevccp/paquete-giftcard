@@ -25,3 +25,14 @@ export const PARAMETROS_DE_SEGURIDAD_INICIALES: Readonly<ParametrosDeSeguridad> 
 export function leerParametrosDeSeguridad(): Promise<ParametrosDeSeguridad> {
   return Promise.resolve({ ...PARAMETROS_DE_SEGURIDAD_INICIALES });
 }
+
+export type ParametrosDeCarga = {
+  /** `carga.max_filas`: filas por archivo de carga masiva. */
+  maxFilas: number;
+};
+
+export const PARAMETROS_DE_CARGA_INICIALES: Readonly<ParametrosDeCarga> = { maxFilas: 5000 };
+
+export function leerParametrosDeCarga(): Promise<ParametrosDeCarga> {
+  return Promise.resolve({ ...PARAMETROS_DE_CARGA_INICIALES });
+}

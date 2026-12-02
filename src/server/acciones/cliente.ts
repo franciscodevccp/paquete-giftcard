@@ -16,8 +16,10 @@ import {
   type ResultadoDeAccion,
 } from '@/server/errores';
 import { exigirLimite, type NombreDeLimite } from '@/server/limites';
+import type { ClaveDePermiso } from '@/server/permisos/catalogo';
+import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import { registro } from '@/server/registro';
-import { obtenerSesion } from '@/server/sesion';
+import { obtenerContextoDeUsuario } from '@/server/sesion';
 
 /**
  * Cliente de acciones (docs/07-arquitectura-y-stack.md, «El cliente de acciones»). Toda acción de
@@ -35,13 +37,7 @@ import { obtenerSesion } from '@/server/sesion';
 // Mensajes de validación de Zod en español para los esquemas sin mensaje propio.
 z.config(z.locales.es());
 
-/** Usuario de la sesión. La tarea T1.4 agrega el alcance de cada permiso. */
-export type ContextoDeUsuario = {
-  id: string;
-  nombre: string;
-  rol: string | null;
-  permisos: ReadonlySet<string>;
-};
+export type { ContextoDeUsuario } from '@/server/permisos/contexto';
 
 export type ClienteDeTransaccion = Prisma.TransactionClient;
 
@@ -88,7 +84,7 @@ export type DefinicionDeAccion<E, S> = {
   /** Descripción del evento si el servicio no anota uno propio. */
   descripcion: string;
   /** Clave de permiso que exige la acción (docs/03-roles-y-permisos.md). */
-  permiso: string;
+  permiso: ClaveDePermiso;
   esquema: z.ZodType<E>;
   servicio: (entrada: E, ctx: ContextoDeServicio) => Promise<S>;
   /** Límite de uso por usuario (docs/08-seguridad.md, sección 9). */
@@ -291,19 +287,9 @@ const bitacoraEnElRegistro: Bitacora = {
   },
 };
 
-/**
- * Usuario de la sesión de la petición. Hasta que T1.4 asigne roles y permisos, nadie tiene permisos:
- * toda acción que exige uno se rechaza como «sin permiso».
- */
-async function usuarioDeLaSesion(): Promise<ContextoDeUsuario | null> {
-  const sesion = await obtenerSesion();
-  if (!sesion) return null;
-  return { id: sesion.usuario.id, nombre: sesion.usuario.nombre, rol: null, permisos: new Set() };
-}
-
 /** Cliente de la aplicación. */
 export const definirAccion = crearClienteDeAcciones({
-  obtenerSesion: usuarioDeLaSesion,
+  obtenerSesion: obtenerContextoDeUsuario,
   obtenerOrigen: origenDeLaPeticion,
   bitacora: bitacoraEnElRegistro,
   enTransaccion: (trabajo) => db.$transaction(trabajo),

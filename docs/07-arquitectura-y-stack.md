@@ -110,6 +110,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `dotenv` | 18.0.10 |
 | `esbuild` | 0.28.2 (empaqueta `src/worker.ts` en un solo archivo para la imagen) |
 | `@types/node`, `@types/react`, `@types/react-dom` | 26.6.7, 19.3.1, 19.3.0 |
+| `@types/papaparse` | 5.5.2 (tipos de `papaparse`, que no los trae; se agregó en T1.3) |
 
 ### Descartados
 

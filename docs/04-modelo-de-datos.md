@@ -60,16 +60,19 @@ ReportePersonalizado            ParametrosGuardados      PanelUsuario     Busque
 | Campo | Tipo | Notas |
 |---|---|---|
 | `tipo` | enum | `NACIONAL`, `DIRECCION_REGIONAL`, `RESIDENCIA_FAMILIAR`, `PROGRAMA_FAE`, `OTRA` |
-| `codigo` | texto único | Código corto, usado en cargas masivas |
-| `nombre` | texto | |
+| `codigo` | texto único | Código corto, usado en cargas masivas: hasta 20 letras mayúsculas, números o guiones (`RF-041`) |
+| `nombre` | texto | De 3 a 150 caracteres |
 | `padreId` | FK a sí misma | Nulo solo en la unidad nacional |
-| `regionCodigo` | texto | Código de una de las 16 regiones. Nulo en la nacional |
-| `ruta` | texto | Ruta materializada del árbol (`/nac/r08/rf-012/`), para filtrar descendientes con un índice |
-| `activa` | booleano | |
+| `regionCodigo` | texto | Código de una de las 16 regiones (`01` a `16`). Nulo en la nacional. Las residencias y los programas toman la de su unidad superior |
+| `ruta` | texto | Ruta materializada del árbol (`/nac/r08/rf-012/`), para filtrar descendientes con un índice. Se arma con los códigos en minúsculas: cambiar un código cambia la ruta de la unidad y de todas las que dependen de ella |
+| `activa` | booleano | Una unidad desactivada no recibe unidades, centros ni asignaciones nuevas |
+| `version` | entero | Concurrencia: cada edición y cada cambio de estado la compara y la aumenta |
+
+Lleva la auditoría de fila (`creadoEn`, `creadoPorId`, `actualizadoEn`). Árbol: la Dirección Nacional es la raíz; de ella dependen las direcciones regionales y las unidades `OTRA`; de una dirección regional, las residencias, los programas y otras unidades `OTRA`. Hay una sola Dirección Nacional y una dirección regional por región. La semilla crea la nacional (`NAC`) y las 16 regionales (`R01` a `R16`).
 
 ### CentroResponsabilidad
 
-`codigo` único, `nombre`, `unidadId`, `activo`. Requisito D.1.
+`codigo` único (mismo formato que el de las unidades), `nombre`, `unidadId`, `activo`, `version` y la auditoría de fila. Requisito D.1. Se crea solo en una unidad activa, y para reactivarlo su unidad debe estar activa.
 
 ### Rol, Permiso, RolPermiso, UsuarioRol
 
@@ -465,7 +468,9 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `registro_acceso` | (`fecha`), (`usuario_id`, `fecha`); disparador `solo_insercion` | Consulta del registro de accesos; inalterable |
 | `user` | Único en `email`; `CHECK` de correo en minúsculas y de `estado` válido | Ingreso (B.5) |
 | `alerta` | Único en `clave`; (`estado`, `unidad_id`) | Sin duplicados; centro de alertas |
-| `unidad_organizacional` | (`ruta`) con operador de prefijo | Alcance por descendientes |
+| `unidad_organizacional` | (`ruta`) con intercalación `C`, para que la búsqueda por prefijo (`LIKE '/nac/r08/%'`) use el índice; (`padre_id`) | Alcance por descendientes |
+| `unidad_organizacional` | Único parcial: una sola `NACIONAL` y una `DIRECCION_REGIONAL` por `region_codigo`. `CHECK` del formato de `codigo` y `ruta`, de la región y del lugar en el árbol (solo la nacional sin superior ni región) | J.9 |
+| `centro_responsabilidad` | Único en `codigo`; (`unidad_id`); `CHECK` del formato de `codigo` | D.1 |
 | Montos | `CHECK (monto >= 0)` o `> 0` según el caso | Integridad |
 
 ## Extensiones de PostgreSQL

@@ -228,8 +228,14 @@ Ninguna de las dos pantallas tiene botones para editar o borrar.
 |---|---|---|---|
 | `/administracion/usuarios` | Usuarios | Listado con estado, roles y último acceso. Crear, editar, bloquear, desbloquear, desactivar, restablecer contraseña, cerrar sesiones, restablecer segundo factor y carga masiva | B.1, B.8, J.9 |
 | `/administracion/roles` | Perfiles y roles | Lista de roles. Al abrir uno, matriz de permisos por módulo con casillas | B.1, B.2, L.2 |
+| `/administracion` | Administración | Entrada a las secciones de administración que permite el perfil del usuario | J.9 |
 | `/administracion/unidades` | Unidades organizacionales | Árbol de unidades. Crear, editar, desactivar y carga masiva | J.9, L.5 |
+| `/administracion/unidades/nueva` | Nueva unidad | Tipo, código, nombre, unidad superior y, en una dirección regional, la región | J.9 |
+| `/administracion/unidades/carga-masiva` | Carga masiva de unidades | Subir un archivo Excel o CSV, revisar la vista previa con el resultado de cada fila y confirmar. Se guardan todas las unidades o ninguna | J.9, L.5 |
+| `/administracion/unidades/[id]` | Ficha de unidad | Datos de la unidad, edición del código y el nombre, desactivar y reactivar | J.9 |
 | `/administracion/centros-responsabilidad` | Centros de responsabilidad | Catálogo ligado a unidades | D.1 |
+| `/administracion/centros-responsabilidad/nuevo` | Nuevo centro de responsabilidad | Código, nombre y unidad activa | D.1 |
+| `/administracion/centros-responsabilidad/[id]` | Ficha de centro de responsabilidad | Datos del centro, edición del código y el nombre, desactivar y reactivar | D.1 |
 | `/administracion/catalogos` | Catálogos | Proveedores, orígenes de adquisición, imputaciones, cuentas contables, finalidades, categorías, motivos y tipos documentales | L.4, C.4, C.6 |
 | `/administracion/estados` | Estados | Etiqueta, color y descripción de cada estado; subestados; transiciones habilitadas y si exigen motivo | L.4, C.8 |
 | `/administracion/parametros` | Parámetros y reglas de negocio | Plazos, límites y reglas, agrupados por módulo, con el valor actual y quién lo cambió | L.1, L.4, J.12 |

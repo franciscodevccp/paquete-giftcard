@@ -1,12 +1,13 @@
 /**
  * Semilla de datos ficticios (docs/09-datos-demo.md): `pnpm db:sembrar`.
  *
- * Por ahora crea solo la cuenta del administrador (T1.1), para poder ingresar. La tarea T14.1 la
- * completa con las demás cuentas de demostración y los datos de la DEMO.
+ * Por ahora crea la cuenta del administrador (T1.1), para poder ingresar, y la estructura base de
+ * unidades: la Dirección Nacional y las 16 direcciones regionales (T1.3). La tarea T14.1 la completa
+ * con las demás cuentas de demostración y los datos de la DEMO.
  *
  * - Usa el usuario de migraciones (docs/07-arquitectura-y-stack.md, «Base de datos»).
  * - Crea los datos con los servicios de la aplicación, no insertando filas.
- * - Es determinista: si la cuenta ya existe, no la toca.
+ * - Es determinista: lo que ya existe no se toca.
  * - Correo y contraseña salen de `SEMILLA_ADMINISTRADOR_CORREO` y `SEMILLA_ADMINISTRADOR_CLAVE`.
  *   Fuera de desarrollo no acepta los valores de ejemplo de `.env.example`.
  *
@@ -39,6 +40,7 @@ async function sembrar(correoAdministrador: string, claveAdministrador: string) 
   process.env.DATABASE_URL = DATABASE_URL_MIGRACIONES;
   const { db } = await import('../../src/server/db');
   const { crearUsuarioConClave } = await import('../../src/server/servicios/usuarios');
+  const { crearEstructuraBase } = await import('../../src/server/servicios/unidades');
 
   const correo = correoAdministrador.trim().toLowerCase();
   const existente = await db.user.findUnique({ where: { email: correo }, select: { id: true } });
@@ -54,6 +56,13 @@ async function sembrar(correoAdministrador: string, claveAdministrador: string) 
     );
     console.info(`Se creó la cuenta ${correo}.`);
   }
+
+  const { creadas } = await db.$transaction((tx) => crearEstructuraBase(tx));
+  console.info(
+    creadas === 0
+      ? 'La Dirección Nacional y las direcciones regionales ya existen: no se tocan.'
+      : `Se crearon ${creadas} unidades de la estructura base.`,
+  );
   await db.$disconnect();
 }
 

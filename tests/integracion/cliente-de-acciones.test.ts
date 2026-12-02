@@ -86,9 +86,10 @@ function escenario(opciones: Opciones = {}) {
         nombre: 'Ana Pérez',
         rol: 'Encargada de unidad',
         permisos: new PermisosQueAnotan(
-          opciones.sesion === 'sin-permiso' ? [] : ['pruebas.crear'],
+          opciones.sesion === 'sin-permiso' ? [] : ['tarjetas.crear'],
           orden,
         ),
+        alcances: new Map(),
       };
       return Promise.resolve(opciones.sesion === 'sin-sesion' ? null : usuario);
     },
@@ -128,7 +129,7 @@ function escenario(opciones: Opciones = {}) {
     modulo: 'pruebas',
     accion: 'CREAR',
     descripcion: 'Registro de prueba creado',
-    permiso: 'pruebas.crear',
+    permiso: 'tarjetas.crear',
     limite: opciones.conLimite ? 'exportacion' : undefined,
     esquema: z
       .object({ nombre: z.string().trim().min(3, 'Escriba al menos 3 caracteres.') })

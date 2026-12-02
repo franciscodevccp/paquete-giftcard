@@ -1,9 +1,11 @@
+import { z } from 'zod';
+
 /**
  * Parámetros de los listados (docs/06-modulos-y-pantallas.md, regla 3).
  *
  * La búsqueda, la página, el tamaño, el orden y los filtros viajan en la URL, para poder compartir
- * el enlace. El servidor los valida contra una lista cerrada: un valor desconocido vuelve al valor
- * por defecto y nunca llega a la consulta.
+ * el enlace. El servidor los valida con Zod contra una lista cerrada (docs/08-seguridad.md, sección
+ * 4): un valor desconocido vuelve al valor por defecto y nunca llega a la consulta.
  */
 
 export const TAMANOS_DE_PAGINA = [10, 25, 50] as const;
@@ -37,41 +39,45 @@ function primerValor(valor: string | string[] | undefined): string | undefined {
   return Array.isArray(valor) ? valor[0] : valor;
 }
 
+/** Un parámetro de la URL: si viene repetido, vale el primero. */
+function parametro<T extends z.ZodType>(esquema: T) {
+  return z.preprocess((valor) => (Array.isArray(valor) ? (valor as unknown[])[0] : valor), esquema);
+}
+
 /** Lee y valida los parámetros de un listado. Lo desconocido o inválido toma el valor por defecto. */
 export function leerParametrosDeListado<O extends string, F extends string = never>(
   parametros: ParametrosDeBusqueda,
   configuracion: ConfiguracionDeListado<O, F>,
 ): ParametrosDeListado<O, F> {
-  const busqueda = (primerValor(parametros.q) ?? '').trim().slice(0, LARGO_MAXIMO_DE_BUSQUEDA);
-
-  const paginaPedida = Number(primerValor(parametros.pagina));
-  const pagina = Number.isSafeInteger(paginaPedida) && paginaPedida >= 1 ? paginaPedida : 1;
-
-  const tamanoPedido = Number(primerValor(parametros.tamano));
-  const tamano = TAMANOS_DE_PAGINA.find((permitido) => permitido === tamanoPedido);
-
-  const ordenPedido = primerValor(parametros.orden);
-  const orden = configuracion.ordenes.find((permitido) => permitido === ordenPedido);
-
-  const direccionPedida = primerValor(parametros.dir);
-  const direccion =
-    direccionPedida === 'asc' || direccionPedida === 'desc'
-      ? direccionPedida
-      : (configuracion.direccionPorDefecto ?? 'asc');
+  const esquema = z.object({
+    q: parametro(
+      z.string().transform((texto) => texto.trim().slice(0, LARGO_MAXIMO_DE_BUSQUEDA)),
+    ).catch(''),
+    pagina: parametro(z.coerce.number().int().min(1)).catch(1),
+    tamano: parametro(
+      z.coerce
+        .number()
+        .refine((tamano) => (TAMANOS_DE_PAGINA as readonly number[]).includes(tamano)),
+    ).catch(TAMANO_DE_PAGINA_POR_DEFECTO),
+    orden: parametro(z.enum(configuracion.ordenes)).catch(configuracion.ordenPorDefecto),
+    dir: parametro(z.enum(['asc', 'desc'])).catch(configuracion.direccionPorDefecto ?? 'asc'),
+  });
+  const leidos = esquema.parse(parametros);
 
   const filtros: Partial<Record<F, string>> = {};
   const permitidos = (configuracion.filtros ?? {}) as Readonly<Record<F, readonly string[]>>;
   for (const clave of Object.keys(permitidos) as F[]) {
-    const valor = primerValor(parametros[clave]);
-    if (valor !== undefined && permitidos[clave].includes(valor)) filtros[clave] = valor;
+    const valor = parametro(z.string().refine((texto) => permitidos[clave].includes(texto)));
+    const resultado = valor.safeParse(parametros[clave]);
+    if (resultado.success) filtros[clave] = resultado.data;
   }
 
   return {
-    busqueda,
-    pagina,
-    tamano: tamano ?? TAMANO_DE_PAGINA_POR_DEFECTO,
-    orden: orden ?? configuracion.ordenPorDefecto,
-    direccion,
+    busqueda: leidos.q,
+    pagina: leidos.pagina,
+    tamano: leidos.tamano,
+    orden: leidos.orden as O,
+    direccion: leidos.dir,
     filtros,
   };
 }

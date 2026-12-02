@@ -32,7 +32,9 @@ model User {
   accounts         Account[]
   registroAccesos  RegistroAcceso[]
 
-  debeCambiarClave Boolean @default(false)
+  debeCambiarClave       Boolean                 @default(false)
+  unidadOrganizacionals  UnidadOrganizacional[]
+  centroResponsabilidads CentroResponsabilidad[]
 
   @@unique([email])
   @@map("user")
@@ -84,6 +86,64 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+// Unidades organizacionales y centros de responsabilidad (T1.3)
+
+/// Tipo de unidad organizacional (docs/03, «Unidades organizacionales»).
+enum TipoUnidad {
+  NACIONAL
+  DIRECCION_REGIONAL
+  RESIDENCIA_FAMILIAR
+  PROGRAMA_FAE
+  OTRA
+}
+
+/// Unidad organizacional (J.9; docs/04, «UnidadOrganizacional»): Dirección Nacional, direcciones
+/// regionales y, bajo ellas, residencias y programas. No se borra: se desactiva.
+model UnidadOrganizacional {
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  tipo          TipoUnidad
+  /// Código corto y único, en mayúsculas. Se usa en las cargas masivas y en la ruta.
+  codigo        String                  @unique
+  nombre        String
+  padreId       String?                 @map("padre_id") @db.Uuid
+  padre         UnidadOrganizacional?   @relation("ArbolDeUnidades", fields: [padreId], references: [id])
+  hijas         UnidadOrganizacional[]  @relation("ArbolDeUnidades")
+  /// Código de una de las 16 regiones (src/lib/regiones.ts). Nulo solo en la Dirección Nacional.
+  regionCodigo  String?                 @map("region_codigo")
+  /// Ruta materializada del árbol, con los códigos en minúsculas: `/nac/r08/rf-012/`.
+  ruta          String
+  activa        Boolean                 @default(true)
+  version       Int                     @default(0)
+  creadoEn      DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?                 @map("creado_por_id") @db.Uuid
+  creadoPor     User?                   @relation(fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  centros       CentroResponsabilidad[]
+
+  @@index([padreId])
+  @@index([ruta])
+  @@map("unidad_organizacional")
+}
+
+/// Centro de responsabilidad (D.1): catálogo ligado a una unidad. Lo usan las asignaciones (T3.2).
+model CentroResponsabilidad {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  /// Código corto y único, en mayúsculas.
+  codigo        String               @unique
+  nombre        String
+  unidadId      String               @map("unidad_id") @db.Uuid
+  unidad        UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  activo        Boolean              @default(true)
+  version       Int                  @default(0)
+  creadoEn      DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?              @map("creado_por_id") @db.Uuid
+  creadoPor     User?                @relation(fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@index([unidadId])
+  @@map("centro_responsabilidad")
 }
 
 // 8. Auditoría
