@@ -31,12 +31,15 @@
     "db:desplegar": "prisma migrate deploy",
     "db:generar": "prisma generate",
     "db:sembrar": "prisma db seed",
-    "db:volumen": "tsx scripts/volumen.ts"
+    "db:volumen": "tsx scripts/volumen.ts",
+    "auth:esquema": "node scripts/generar-esquema-de-auth.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.9",
+    "@node-rs/argon2": "2.2.2",
     "@prisma/adapter-pg": "7.9.1",
     "@prisma/client": "7.9.1",
+    "better-auth": "1.7.28",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "lucide-react": "1.79.0",

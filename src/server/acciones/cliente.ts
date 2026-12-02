@@ -12,10 +12,12 @@ import {
   ErrorSinPermiso,
   generarCodigoDeReferencia,
   MENSAJE_DE_ERROR_INTERNO,
+  type ErrorDeRespuesta,
   type ResultadoDeAccion,
 } from '@/server/errores';
 import { exigirLimite, type NombreDeLimite } from '@/server/limites';
 import { registro } from '@/server/registro';
+import { obtenerSesion } from '@/server/sesion';
 
 /**
  * Cliente de acciones (docs/07-arquitectura-y-stack.md, «El cliente de acciones»). Toda acción de
@@ -202,17 +204,68 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
         }
 
         // 6. Respuesta, sin detalles técnicos
-        return {
-          ok: false,
-          error: conocido
-            ? {
-                tipo: conocido.tipo,
-                mensaje: conocido.mensajeParaUsuario,
-                codigo,
-                ...(conocido instanceof ErrorDeValidacion ? { campos: conocido.campos } : {}),
-              }
-            : { tipo: 'ERROR_INTERNO', mensaje: MENSAJE_DE_ERROR_INTERNO, codigo },
-        };
+        return respuestaDeRechazo(conocido, codigo);
+      }
+    };
+  };
+}
+
+/** Respuesta de una acción rechazada: el mensaje para el usuario y el código de referencia. */
+function respuestaDeRechazo(
+  conocido: ErrorDeAplicacion | null,
+  codigo: string,
+): { ok: false; error: ErrorDeRespuesta } {
+  return {
+    ok: false,
+    error: conocido
+      ? {
+          tipo: conocido.tipo,
+          mensaje: conocido.mensajeParaUsuario,
+          codigo,
+          ...(conocido instanceof ErrorDeValidacion ? { campos: conocido.campos } : {}),
+        }
+      : { tipo: 'ERROR_INTERNO', mensaje: MENSAJE_DE_ERROR_INTERNO, codigo },
+  };
+}
+
+export type DefinicionDeAccionPublica<E, S> = {
+  modulo: string;
+  accion: string;
+  esquema: z.ZodType<E>;
+  servicio: (entrada: E) => Promise<S>;
+};
+
+/**
+ * Acción pública: solo el ingreso y el cierre de sesión, que no pueden exigir una sesión válida.
+ * Valida con Zod y responde igual que las demás acciones. Sus eventos no van a la bitácora sino al
+ * registro de accesos, que escribe src/server/acceso.ts.
+ */
+export function crearAccionPublica(dependencias: Pick<DependenciasDelCliente, 'registro'>) {
+  return function definirAccionPublica<E, S>(definicion: DefinicionDeAccionPublica<E, S>) {
+    return async function ejecutarAccionPublica(entrada: unknown): Promise<ResultadoDeAccion<S>> {
+      try {
+        const validacion = definicion.esquema.safeParse(entrada);
+        if (!validacion.success) throw new ErrorDeValidacion(erroresPorCampo(validacion.error));
+        return { ok: true, datos: await definicion.servicio(validacion.data) };
+      } catch (error) {
+        // redirect() de Next.js sigue su curso.
+        unstable_rethrow(error);
+
+        const codigo = generarCodigoDeReferencia();
+        const conocido = error instanceof ErrorDeAplicacion ? error : null;
+        const diagnostico = { codigo, modulo: definicion.modulo, accion: definicion.accion };
+        if (conocido) {
+          dependencias.registro.info(
+            { ...diagnostico, tipo: conocido.tipo, detalle: conocido.message },
+            'Acción rechazada',
+          );
+        } else {
+          dependencias.registro.error(
+            { ...diagnostico, err: error },
+            'Error inesperado en una acción',
+          );
+        }
+        return respuestaDeRechazo(conocido, codigo);
       }
     };
   };
@@ -239,14 +292,24 @@ const bitacoraEnElRegistro: Bitacora = {
 };
 
 /**
- * Cliente de la aplicación. Hasta T1.1 no hay sesión, así que toda acción se rechaza como «no
- * autenticado»; T1.1 y T1.4 entregan el usuario con sus permisos.
+ * Usuario de la sesión de la petición. Hasta que T1.4 asigne roles y permisos, nadie tiene permisos:
+ * toda acción que exige uno se rechaza como «sin permiso».
  */
+async function usuarioDeLaSesion(): Promise<ContextoDeUsuario | null> {
+  const sesion = await obtenerSesion();
+  if (!sesion) return null;
+  return { id: sesion.usuario.id, nombre: sesion.usuario.nombre, rol: null, permisos: new Set() };
+}
+
+/** Cliente de la aplicación. */
 export const definirAccion = crearClienteDeAcciones({
-  obtenerSesion: () => Promise.resolve(null),
+  obtenerSesion: usuarioDeLaSesion,
   obtenerOrigen: origenDeLaPeticion,
   bitacora: bitacoraEnElRegistro,
   enTransaccion: (trabajo) => db.$transaction(trabajo),
   registro,
   exigirLimite,
 });
+
+/** Acciones públicas de la aplicación: el ingreso y el cierre de sesión. */
+export const definirAccionPublica = crearAccionPublica({ registro });

@@ -59,7 +59,7 @@ La barra superior muestra el nombre de la plataforma, la unidad del usuario, la 
 | `/inicio` | Panel | Indicadores, gráficos y listas según el rol. «Personalizar panel». Indicador «Actualizado hace N segundos» | O.9, O.10, O.11 |
 | `/inicio/graficos` | Gráficos | Gráficos de uso y de ejecución, con filtros y «Ver datos» | O.11 |
 
-Hasta la fase 12, `/inicio` muestra un panel fijo simple: mis pendientes, alertas activas y accesos directos.
+Hasta la fase 12, `/inicio` muestra un panel fijo simple: mis pendientes, alertas activas y accesos directos. Desde T1.1 saluda y muestra el ingreso anterior del usuario; los pendientes, las alertas y los accesos directos llegan con sus módulos.
 
 ## 3. Tarjetas
 

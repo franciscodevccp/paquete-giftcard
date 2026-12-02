@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES } from './utilidades/sesion';
+
 /** Anchos que exige la tarea T0.3: teléfono, tableta y escritorio. */
 const ANCHOS = [1280, 768, 360];
 
@@ -51,6 +53,9 @@ async function comprobarEstructura(page: Page, ancho: number) {
 }
 
 test.describe('O.7 estructura de la plataforma', () => {
+  // La estructura se ve dentro de la plataforma, con la sesión de la preparación.
+  test.skip(!credencialesDePrueba(), MOTIVO_SIN_CREDENCIALES);
+
   test('O.7 la estructura se usa bien a 360, 768 y 1.280 píxeles de ancho', async ({
     page,
   }, informacion) => {

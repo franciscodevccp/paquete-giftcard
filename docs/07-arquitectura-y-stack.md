@@ -35,7 +35,7 @@ Por qué esta forma:
 
 ## Versiones
 
-Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable, y por la misma regla de antigüedad `shadcn`, `lucide-react` y `@hookform/resolvers` pasaron a la 4.23.0, la 1.79.0 y la 7.0.9. En T0.4, `rate-limiter-flexible` pasó de la 11.6.2 a la 11.5.0 por la misma regla, y se descartó `next-safe-action`. En T0.6, `pg-boss` pasó de la 12.40.0 a la 12.39.0 por la misma regla, y se agregó `esbuild` para empaquetar el proceso de trabajos. Para la estructura visual (T0.3) se agregaron `@tailwindcss/postcss`, `cn`, `class-variance-authority` y `tw-animate-css`, que Tailwind 4 y shadcn exigen, y `@types/react-dom`, para los tipos de React DOM.
+Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerabilidades. **Se instalan con la versión exacta, sin `^`, sin `~` y sin `latest`.** El 01/12/2026 se ajustaron `vitest`, `@types/node` y `@types/react` a la última versión con al menos 7 días de publicada, porque las anotadas el 30/11 no cumplían la antigüedad mínima de `docs/08-seguridad.md` (sección 10). El mismo día, Prisma bajó de la 7.10.1 a la 7.9.1, la última cuya CLI tiene procedencia verificable, y por la misma regla de antigüedad `shadcn`, `lucide-react` y `@hookform/resolvers` pasaron a la 4.23.0, la 1.79.0 y la 7.0.9. En T0.4, `rate-limiter-flexible` pasó de la 11.6.2 a la 11.5.0 por la misma regla, y se descartó `next-safe-action`. En T0.6, `pg-boss` pasó de la 12.40.0 a la 12.39.0 por la misma regla, y se agregó `esbuild` para empaquetar el proceso de trabajos. En T1.1, `better-auth` pasó de la 1.7.29 a la 1.7.28 por la misma regla: las notas de la 1.7.29 no traen arreglos de seguridad, y los avisos publicados para la 1.7.x se corrigieron en la 1.7.16 o antes. Para la estructura visual (T0.3) se agregaron `@tailwindcss/postcss`, `cn`, `class-variance-authority` y `tw-animate-css`, que Tailwind 4 y shadcn exigen, y `@types/react-dom`, para los tipos de React DOM.
 
 ### Base
 
@@ -56,8 +56,8 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `pg` | 8.23.1 | Controlador de PostgreSQL |
 | `pg-boss` | 12.39.0 | Colas y tareas programadas sobre PostgreSQL |
 | `zod` | 4.6.7 | Validación de toda entrada |
-| `better-auth` | 1.7.29 | Autenticación. Mínimo seguro 1.7.16. Plugins: `admin`, `twoFactor` |
-| `@better-auth/sso` | 1.7.29 | Inicio de sesión único (O.1) |
+| `better-auth` | 1.7.28 | Autenticación. Mínimo seguro 1.7.16. Plugins: `admin`, `twoFactor` |
+| `@better-auth/sso` | La misma de `better-auth` | Inicio de sesión único (O.1). Se agrega en T13.2, en la versión de `better-auth` vigente en el proyecto |
 | `@node-rs/argon2` | 2.2.2 | Hash de contraseñas con Argon2id |
 | `rate-limiter-flexible` | 11.5.0 | Límite de peticiones, en la memoria del proceso |
 | `pino` | 10.4.0 | Registros del servidor |
@@ -147,6 +147,8 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Prisma 7 | La CLI descarga el motor de migraciones la primera vez que lo necesita, así que el script de instalación de `@prisma/engines` queda bloqueado. La imagen que aplique migraciones necesita ese motor: descargarlo al construirla |
 | pnpm 12 | Si el archivo de bloqueo y `node_modules` están al día, `pnpm install` no ejecuta el `postinstall` del proyecto. Por eso `pnpm verificar` genera el cliente de Prisma al empezar |
 | Better Auth | Sin registro público. Las tablas las genera su herramienta y no se renombran |
+| Better Auth | Su CLI es el paquete `auth`, en la misma versión de `better-auth`. `pnpm auth:esquema` (`scripts/generar-esquema-de-auth.mjs`) la ejecuta con las opciones de `src/server/auth-opciones.ts` y deja el identificador como lo guarda PostgreSQL (`gen_random_uuid()` en lugar de `pg_catalog.gen_random_uuid()`); si no, Prisma pediría una migración en cada `migrate dev`. Después: `pnpm db:migrar` |
+| Better Auth | No se publica su API HTTP (`/api/auth/*`): el ingreso y el cierre pasan por acciones de servidor que llaman a `auth.api`, con el bloqueo por intentos, el límite por IP y el registro de accesos. Así nadie salta esos controles. El ingreso con Microsoft (T13.2) montará la ruta solo con las rutas que necesite (`disabledPaths` para el resto) |
 | Better Auth SSO | Por defecto cualquier usuario autenticado puede registrar proveedores. Hay que limitarlo |
 | `sharp` | La versión precompilada no decodifica HEIC |
 | shadcn 4.23 | Los componentes de `src/components/ui/` se adaptaron: textos en español, controles de 44 píxeles en pantallas angostas, `SidebarInset` como `<div>`, `PaginationLink` con el `Link` de Next.js, `use-mobile` con `useSyncExternalStore` y `sonner` sin `next-themes`. No usar `shadcn add --overwrite` sobre ellos |
@@ -186,8 +188,11 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 │   ├── hooks/                 Hooks de React (use-mobile, de shadcn)
 │   ├── server/
 │   │   ├── db.ts              Cliente de Prisma (único punto de creación)
-│   │   ├── auth.ts            Configuración de Better Auth
+│   │   ├── auth.ts            Configuración de Better Auth (y auth-opciones.ts, que define sus tablas)
+│   │   ├── acceso.ts          Ingreso, cierre y validación de sesiones. Usa las cabeceras de la petición
 │   │   ├── sesion.ts          Contexto del usuario: identidad, permisos y alcance
+│   │   ├── claves.ts          Hash de contraseñas con Argon2id
+│   │   ├── parametros.ts      Parámetros de docs/05 (editables desde T1.7)
 │   │   ├── permisos/          Catálogo y funciones de verificación
 │   │   ├── acciones/          Acciones de servidor por módulo, y `cliente.ts`
 │   │   ├── servicios/         Lógica de negocio por módulo
@@ -283,6 +288,7 @@ Cómo funciona (T0.6):
 | Tarea | Cuándo | Qué hace |
 |---|---|---|
 | `sistema.latido` | Cada 15 minutos | Registra que el proceso de trabajos está vivo. Es la tarea de ejemplo de T0.6 |
+| `sesiones.cerrar_vencidas` | Cada 15 minutos | Cierra y registra las sesiones vencidas por inactividad o por su vida máxima que nadie volvió a usar (B.3) |
 | `alertas.evaluar` | Cada hora | Genera, recuerda y resuelve alertas |
 | `tarjetas.vencer` | Diaria, 00:10 | Pasa a Vencida las tarjetas con fecha cumplida |
 | `correo.enviar` | Cola | Envía un correo y actualiza su estado |
@@ -317,6 +323,7 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | `DEMO_DOMINIOS_CORREO_PERMITIDOS`, `DEMO_TOPE_CORREOS_DIA` | Límites de correo en la DEMO |
 | `FIRMA_PROVEEDOR`, `FIRMAGOB_URL`, `FIRMAGOB_API_TOKEN_KEY`, `FIRMAGOB_SECRETO`, `FIRMAGOB_ENTIDAD`, `FIRMAGOB_PROPOSITO`, `FIRMAGOB_RUN` | Firma electrónica. `FIRMA_PROVEEDOR` es `firmagob`, `simulada` (solo en desarrollo) o `ninguno` (firma desactivada: la DEMO lo usa hasta que T13.3 configure FirmaGob) |
 | `MONITOR_TOKEN` | Autoriza la consulta de salud detallada |
+| `SEMILLA_ADMINISTRADOR_CORREO`, `SEMILLA_ADMINISTRADOR_CLAVE` | Cuenta del administrador que crea la semilla (`pnpm db:sembrar`). Las lee solo la semilla. Fuera de desarrollo no acepta la contraseña de ejemplo |
 | `VERSION_DE_LA_APLICACION` | Commit desplegado. Lo fija el despliegue y lo informa `/api/salud` con `MONITOR_TOKEN`. Opcional |
 
 ## Base de datos

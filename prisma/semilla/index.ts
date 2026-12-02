@@ -1,0 +1,63 @@
+/**
+ * Semilla de datos ficticios (docs/09-datos-demo.md): `pnpm db:sembrar`.
+ *
+ * Por ahora crea solo la cuenta del administrador (T1.1), para poder ingresar. La tarea T14.1 la
+ * completa con las demás cuentas de demostración y los datos de la DEMO.
+ *
+ * - Usa el usuario de migraciones (docs/07-arquitectura-y-stack.md, «Base de datos»).
+ * - Crea los datos con los servicios de la aplicación, no insertando filas.
+ * - Es determinista: si la cuenta ya existe, no la toca.
+ * - Correo y contraseña salen de `SEMILLA_ADMINISTRADOR_CORREO` y `SEMILLA_ADMINISTRADOR_CLAVE`.
+ *   Fuera de desarrollo no acepta los valores de ejemplo de `.env.example`.
+ *
+ * Prisma 7 no le pasa las variables de `.env`: la semilla las carga, sin pisar las del entorno.
+ */
+import 'dotenv/config';
+
+const { SEMILLA_ADMINISTRADOR_CORREO, SEMILLA_ADMINISTRADOR_CLAVE, DATABASE_URL_MIGRACIONES } =
+  process.env;
+
+function detener(mensaje: string): never {
+  console.error(mensaje);
+  process.exit(1);
+}
+
+if (!SEMILLA_ADMINISTRADOR_CORREO || !SEMILLA_ADMINISTRADOR_CLAVE) {
+  detener('Faltan SEMILLA_ADMINISTRADOR_CORREO y SEMILLA_ADMINISTRADOR_CLAVE.');
+}
+if (!DATABASE_URL_MIGRACIONES) detener('Falta DATABASE_URL_MIGRACIONES.');
+if (
+  process.env.ENTORNO !== 'desarrollo' &&
+  SEMILLA_ADMINISTRADOR_CLAVE.toLowerCase().includes('ejemplo')
+) {
+  detener('Fuera de desarrollo, la contraseña del administrador no puede ser la de ejemplo.');
+}
+
+async function sembrar(correoAdministrador: string, claveAdministrador: string) {
+  // Los servicios usan el cliente de la aplicación: aquí se conecta con el usuario de migraciones.
+  // Se importan después de cambiar la conexión.
+  process.env.DATABASE_URL = DATABASE_URL_MIGRACIONES;
+  const { db } = await import('../../src/server/db');
+  const { crearUsuarioConClave } = await import('../../src/server/servicios/usuarios');
+
+  const correo = correoAdministrador.trim().toLowerCase();
+  const existente = await db.user.findUnique({ where: { email: correo }, select: { id: true } });
+  if (existente) {
+    console.info(`La cuenta ${correo} ya existe: no se toca.`);
+  } else {
+    await db.$transaction((tx) =>
+      crearUsuarioConClave(tx, {
+        nombre: 'Administrador de la plataforma',
+        correo,
+        clave: claveAdministrador,
+      }),
+    );
+    console.info(`Se creó la cuenta ${correo}.`);
+  }
+  await db.$disconnect();
+}
+
+sembrar(SEMILLA_ADMINISTRADOR_CORREO, SEMILLA_ADMINISTRADOR_CLAVE).catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

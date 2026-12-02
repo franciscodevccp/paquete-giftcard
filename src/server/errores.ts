@@ -46,6 +46,20 @@ export class ErrorNoAutenticado extends ErrorDeAplicacion {
   }
 }
 
+/**
+ * Ingreso rechazado (docs/08-seguridad.md, sección 1): correo o contraseña incorrectos, o cuenta
+ * bloqueada o inactiva. El mensaje es siempre el mismo, para no revelar qué cuentas existen ni
+ * cuál de los dos datos falló.
+ */
+export class ErrorDeIngresoRechazado extends ErrorDeAplicacion {
+  readonly tipo = 'NO_AUTENTICADO';
+  readonly enBitacora = 'DENEGADO';
+
+  constructor(motivo: string) {
+    super('Correo o contraseña incorrectos.', `Ingreso rechazado: ${motivo}`);
+  }
+}
+
 export class ErrorSinPermiso extends ErrorDeAplicacion {
   readonly tipo = 'SIN_PERMISO';
   readonly enBitacora = 'DENEGADO';

@@ -21,7 +21,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | Grupo | Total | Pendiente | Construido | Verificado o documentado |
 |---|---|---|---|---|
 | A. Requisitos generales | 3 | 1 | 2 | 0 |
-| B. Administración de usuarios y seguridad | 8 | 7 | 1 | 0 |
+| B. Administración de usuarios y seguridad | 8 | 6 | 2 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 9 | 0 | 0 |
 | D. Asignación y entrega | 6 | 6 | 0 | 0 |
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
@@ -32,7 +32,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 13 | 0 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
 | L. Implementación y capacitación | 18 | 18 | 0 | 0 |
-| **Obligatorios** | **130** | **127** | **3** | **0** |
+| **Obligatorios** | **130** | **126** | **4** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -51,7 +51,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | B.2 | Asignación de permisos diferenciados según funciones | Funcional | T1.4 | 1 | Pendiente | | |
 | B.3 | Registro y control de accesos | Funcional | T1.1, T1.5, T1.6 | 1, 13 | Pendiente | | |
 | B.4 | Bitácora de auditoría de acciones realizadas por los usuarios | Funcional | T0.4, T1.6 | 13 | Pendiente | | |
-| B.5 | Autenticación mediante usuario y contraseña | Funcional | T1.1 | 1 | Pendiente | | |
+| B.5 | Autenticación mediante usuario y contraseña | Funcional | T1.1 | 1 | Construido | `/ingresar` (llega a la DEMO al cerrar la fase 1) | |
 | B.6 | Conexión segura mediante protocolo HTTPS | Funcional | T0.4, T0.5 | 1 | Construido | https://demo-giftcard.aeroconce.cl (HTTP redirige a HTTPS) | |
 | B.7 | Gestión de contraseñas y recuperación de acceso | Funcional | T1.2 | 1 | Pendiente | | |
 | B.8 | Bloqueo y desbloqueo de usuarios | Funcional | T1.5 | 1 | Pendiente | | |

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { ErrorDeEntorno } from '@/server/entorno';
 import { latido } from '@/server/trabajos/latido';
 import { conexionDeTrabajos } from '@/server/trabajos/proceso';
+import { cierreDeSesionesVencidas } from '@/server/trabajos/sesiones';
 import { inicioDeFranja, ZONA_HORARIA_DE_LAS_TAREAS } from '@/server/trabajos/tarea';
 import { TAREAS } from '@/server/trabajos/tareas';
 
@@ -36,6 +37,11 @@ describe('BASE tareas programadas', () => {
     }
     expect(TAREAS).toContain(latido);
     expect(latido).toMatchObject({ nombre: 'sistema.latido', horario: '*/15 * * * *' });
+    expect(TAREAS).toContain(cierreDeSesionesVencidas);
+    expect(cierreDeSesionesVencidas).toMatchObject({
+      nombre: 'sesiones.cerrar_vencidas',
+      horario: '*/15 * * * *',
+    });
   });
 
   test('BASE el proceso de trabajos exige DATABASE_URL_TRABAJOS y no muestra su valor', () => {

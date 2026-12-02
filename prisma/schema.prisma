@@ -11,10 +11,135 @@ datasource db {
   provider = "postgresql"
 }
 
+// 1. Organización y acceso
+//
+// Tablas de Better Auth (user, session, account, verification). Las escribe su CLI con
+// `pnpm auth:esquema` y no se editan a mano (docs/04, «Convenciones»).
+
+model User {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String
+  email            String
+  emailVerified    Boolean          @default(false)
+  image            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  estado           String           @default("ACTIVO")
+  intentosFallidos Int              @default(0)
+  bloqueadoHasta   DateTime?
+  ultimoAccesoEn   DateTime?
+  sessions         Session[]
+  accounts         Account[]
+  registroAccesos  RegistroAcceso[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// 8. Auditoría
+
+/// Evento del registro de accesos (docs/04, «RegistroAcceso»).
+
+enum EventoAcceso {
+  INGRESO_OK
+  INGRESO_FALLIDO
+  CIERRE_SESION
+  SESION_EXPIRADA
+  BLOQUEO_AUTOMATICO
+  BLOQUEO_MANUAL
+  DESBLOQUEO
+  RECUPERACION_SOLICITADA
+  CLAVE_CAMBIADA
+  MFA_OK
+  MFA_FALLIDO
+  SSO_OK
+  SSO_RECHAZADO
+  SESIONES_REVOCADAS
+}
+
+/// Cómo se intentó ingresar.
+
+enum MetodoAcceso {
+  CLAVE
+  SSO
+}
+
+/// Registro y control de accesos (B.3). Solo inserción: la aplicación no tiene permiso para
+/// modificarlo y un disparador rechaza cualquier cambio o borrado (docs/04, «RegistroAcceso»).
+
+model RegistroAcceso {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  fecha           DateTime      @default(now()) @db.Timestamptz(3)
+  /// Nulo si el correo intentado no corresponde a ningún usuario.
+  usuarioId       String?       @map("usuario_id") @db.Uuid
+  usuario         User?         @relation(fields: [usuarioId], references: [id])
+  /// Correo escrito en un intento de ingreso. Nunca la contraseña.
+  correoIntentado String?       @map("correo_intentado")
+  evento          EventoAcceso
+  metodo          MetodoAcceso?
+  ip              String?
+  agenteUsuario   String?       @map("agente_usuario")
+  /// Motivo u otros datos breves, sin secretos.
+  detalle         Json?
+
+  @@index([fecha])
+  @@index([usuarioId, fecha])
+  @@map("registro_acceso")
+}
+
 // 11. Tareas en segundo plano
 
 /// Ejecución de una tarea programada: una fila por tarea y franja. La clave única impide que una
 /// tarea que corre dos veces duplique sus efectos (docs/04, «Tareas en segundo plano»).
+
 model EjecucionTarea {
   id         String   @id @default(uuid(7)) @db.Uuid
   tarea      String

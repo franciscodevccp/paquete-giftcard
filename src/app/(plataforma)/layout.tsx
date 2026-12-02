@@ -8,6 +8,7 @@ import { PieDePagina } from '@/components/estructura/pie-de-pagina';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { entorno } from '@/server/entorno';
+import { exigirSesion } from '@/server/sesion';
 
 /** Cookie donde el menú lateral recuerda si quedó abierto o plegado (components/ui/sidebar.tsx). */
 const COOKIE_DEL_MENU = 'sidebar_state';
@@ -16,10 +17,14 @@ const COOKIE_DEL_MENU = 'sidebar_state';
  * Estructura de la plataforma (T0.3 · A.1, O.7): menú lateral plegable, franjas de aviso, barra
  * superior, contenido y pie con el contacto de soporte. Se arma en cada petición: lee la cookie
  * del menú y el entorno validado.
+ *
+ * Exige una sesión válida (T1.1). src/proxy.ts ya la exige en cada petición; esta comprobación
+ * cubre además las precargas de enlaces, que no pasan por el proxy.
  */
 export default async function EstructuraDeLaPlataforma({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const sesion = await exigirSesion();
   const menuAbierto = (await cookies()).get(COOKIE_DEL_MENU)?.value !== 'false';
   const { ENTORNO, NEXT_PUBLIC_NOMBRE_PLATAFORMA, CORREO_SOPORTE } = entorno();
 
@@ -27,11 +32,15 @@ export default async function EstructuraDeLaPlataforma({
     <TooltipProvider>
       <SidebarProvider defaultOpen={menuAbierto}>
         <MenuLateral />
-        <SidebarInset>
+        {/* min-w-0: la columna se ajusta al ancho disponible y la barra superior recorta sus textos. */}
+        <SidebarInset className="min-w-0">
           {ENTORNO === 'demo' && (
             <FranjaAviso tipo="demo">Ambiente de demostración con datos ficticios</FranjaAviso>
           )}
-          <BarraSuperior nombrePlataforma={NEXT_PUBLIC_NOMBRE_PLATAFORMA} />
+          <BarraSuperior
+            nombrePlataforma={NEXT_PUBLIC_NOMBRE_PLATAFORMA}
+            nombreUsuario={sesion.usuario.nombre}
+          />
           <main id="contenido" className="flex-1 px-4 py-6 md:px-6">
             {children}
           </main>

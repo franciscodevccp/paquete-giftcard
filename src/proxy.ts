@@ -1,15 +1,63 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { RUTA_DE_INGRESO } from '@/lib/acceso';
+import { validarSesion, type SesionValida } from '@/server/acceso';
+import { entorno } from '@/server/entorno';
 import { generarNonce, politicaDeContenido } from '@/server/politica-de-contenido';
+import { registro } from '@/server/registro';
 
 /**
- * Interceptor de peticiones de Next.js 16. Genera un nonce nuevo en cada petición, lo pasa a
- * Next.js, que lo pone en sus scripts, y devuelve la política de contenido. Las demás cabeceras de
- * seguridad van en next.config.mts. La tarea T1.1 agrega aquí la redirección a /ingresar.
+ * Interceptor de peticiones de Next.js 16.
+ *
+ * - Genera un nonce nuevo en cada petición, lo pasa a Next.js, que lo pone en sus scripts, y
+ *   devuelve la política de contenido. Las demás cabeceras de seguridad van en next.config.mts.
+ * - Sin una sesión válida, toda pantalla de la plataforma lleva a `/ingresar`, que vuelve después a
+ *   la pantalla pedida (docs/06-modulos-y-pantallas.md, «Pantallas de estado»). La sesión se valida
+ *   en cada petición, también al navegar dentro de la plataforma: así vence por inactividad aunque
+ *   la página no se recargue. Las acciones de servidor la comprueban ellas mismas.
  */
-export function proxy(peticion: NextRequest) {
+
+/** Pantallas que se ven sin sesión. */
+const RUTAS_PUBLICAS = [RUTA_DE_INGRESO, '/mantencion'];
+
+function esPublica(ruta: string): boolean {
+  return RUTAS_PUBLICAS.some((publica) => ruta === publica || ruta.startsWith(`${publica}/`));
+}
+
+async function sesionDe(peticion: NextRequest): Promise<SesionValida | null> {
+  try {
+    return await validarSesion(peticion.headers, new Date());
+  } catch (error) {
+    // Si no se puede validar, no se deja pasar.
+    registro.error({ err: error }, 'No se pudo validar la sesión');
+    return null;
+  }
+}
+
+/** Dirección de `/ingresar` con la pantalla a la que se vuelve después de entrar. */
+function direccionDeIngreso(peticion: NextRequest): URL {
+  const destino = new URL(RUTA_DE_INGRESO, entorno().APP_URL);
+  const { pathname, searchParams } = peticion.nextUrl;
+  if (pathname !== '/') {
+    const consulta = new URLSearchParams(searchParams);
+    // Parámetro interno de las navegaciones de Next.js.
+    consulta.delete('_rsc');
+    const texto = consulta.toString();
+    destino.searchParams.set('volver', texto ? `${pathname}?${texto}` : pathname);
+  }
+  return destino;
+}
+
+export async function proxy(peticion: NextRequest) {
   const nonce = generarNonce();
   const politica = politicaDeContenido(nonce, process.env.NODE_ENV === 'development');
+
+  const protegida = !esPublica(peticion.nextUrl.pathname) && !peticion.headers.has('next-action');
+  if (protegida && !(await sesionDe(peticion))) {
+    const respuesta = NextResponse.redirect(direccionDeIngreso(peticion));
+    respuesta.headers.set('Content-Security-Policy', politica);
+    return respuesta;
+  }
 
   const cabecerasDePeticion = new Headers(peticion.headers);
   cabecerasDePeticion.set('x-nonce', nonce);
@@ -24,6 +72,8 @@ export const config = {
   matcher: [
     {
       // Sin rutas API, archivos estáticos ni precargas de enlaces, que no necesitan la política.
+      // Las precargas de pantallas de la plataforma las protege su propia estructura, que exige
+      // la sesión (src/app/(plataforma)/layout.tsx).
       source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },

@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // Sin la cabecera X-Powered-By, que anuncia el framework.
   poweredByHeader: false,
+  // En desarrollo, Next.js escribe en la consola cada llamada a una acción con sus argumentos, y
+  // así la contraseña del ingreso. Ninguna contraseña llega a un registro (docs/08, sección 11).
+  logging: { serverFunctions: false },
   headers() {
     return Promise.resolve([{ source: '/:path*', headers: cabecerasDeSeguridad }]);
   },

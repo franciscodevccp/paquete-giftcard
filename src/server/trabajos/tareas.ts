@@ -1,8 +1,9 @@
 import { latido } from './latido';
+import { cierreDeSesionesVencidas } from './sesiones';
 import type { TareaProgramada } from './tarea';
 
 /**
  * Registro de las tareas programadas que corre el proceso de trabajos. Cada tarea nueva se agrega
  * aquí y en la tabla de docs/07-arquitectura-y-stack.md («Tareas en segundo plano»).
  */
-export const TAREAS: readonly TareaProgramada[] = [latido];
+export const TAREAS: readonly TareaProgramada[] = [latido, cierreDeSesionesVencidas];

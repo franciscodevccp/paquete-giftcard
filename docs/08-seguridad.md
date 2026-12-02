@@ -20,12 +20,12 @@
 | Regla | Detalle |
 |---|---|
 | Método | Correo y contraseña, con Better Auth. No hay registro público |
-| Contraseñas | Hash Argon2id (`@node-rs/argon2`). Nunca se guardan ni se registran en claro |
+| Contraseñas | Hash Argon2id (`@node-rs/argon2`), con los mínimos que recomienda OWASP: 19 MiB de memoria, 2 pasadas y un hilo. Nunca se guardan ni se registran en claro |
 | Política | Largo mínimo de 12 caracteres (parámetro). Se rechazan las contraseñas iguales al correo o al nombre |
 | Primer ingreso | Cambio de contraseña obligatorio |
 | Recuperación | Enlace de un solo uso, con vencimiento de 30 minutos. La respuesta es idéntica exista o no el correo |
-| Intentos fallidos | Bloqueo temporal tras 5 intentos (parámetros). Además, límite de peticiones por IP en el ingreso y en la recuperación |
-| Mensajes | «Correo o contraseña incorrectos». Nunca se indica cuál de los dos falló |
+| Intentos fallidos | Bloqueo temporal tras 5 intentos (parámetros). Además, límite por IP: de intentos fallidos en el ingreso y de solicitudes en la recuperación |
+| Mensajes | «Correo o contraseña incorrectos». Nunca se indica cuál de los dos falló, ni si la cuenta existe o está bloqueada: bajo el formulario hay un aviso fijo con la regla de bloqueo, igual para todos. Una cuenta bloqueada se rechaza sin revisar la contraseña, pero tardando lo mismo |
 | Bloqueo | Un usuario bloqueado o inactivo no puede ingresar y sus sesiones se revocan en el acto |
 | Cambio de contraseña | Revoca las demás sesiones del usuario |
 | Segundo factor | TOTP con códigos de respaldo (O.2). El secreto se guarda cifrado |
@@ -36,7 +36,7 @@
 | Regla | Detalle |
 |---|---|
 | Cookie | `HttpOnly`, `Secure`, `SameSite=Lax` y prefijo `__Secure-` |
-| Expiración | Por inactividad a los 30 minutos (parámetro) y absoluta a las 12 horas |
+| Expiración | Por inactividad a los 30 minutos (parámetro) y absoluta a las 12 horas. La vida máxima la fija Better Auth al crear la sesión y no se renueva; la inactividad la revisa `src/proxy.ts` en cada petición, también al navegar sin recargar. La tarea `sesiones.cerrar_vencidas` cierra cada 15 minutos las que nadie volvió a usar |
 | Revocación | Al cerrar sesión, al bloquear al usuario, al cambiar la contraseña y cuando el administrador lo pide |
 | Visibilidad | El usuario ve sus sesiones abiertas y puede cerrarlas |
 | Registro | Cada ingreso, fallo, cierre, expiración y bloqueo va a `RegistroAcceso`, con IP y agente de usuario |
@@ -118,7 +118,7 @@
 
 | Punto | Límite inicial |
 |---|---|
-| Ingreso | 10 intentos por IP cada 15 minutos |
+| Ingreso | 10 intentos fallidos por IP cada 15 minutos. Los ingresos correctos no cuentan: así no se bloquea una oficina cuyos funcionarios salen a internet por una sola IP |
 | Recuperación de acceso | 5 solicitudes por IP cada hora |
 | Subida de archivos | 60 por usuario cada hora |
 | Exportaciones | 30 por usuario cada hora |

@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES } from './utilidades/sesion';
+
 test.describe('BASE páginas de estado', () => {
   test('BASE la página sin permiso lo explica y lleva a Inicio', async ({ page }) => {
+    test.skip(!credencialesDePrueba(), MOTIVO_SIN_CREDENCIALES);
     await page.goto('/sin-permiso');
 
     await expect(
@@ -16,6 +19,7 @@ test.describe('BASE páginas de estado', () => {
   test('BASE una dirección inexistente responde «No encontramos lo que busca» dentro de la estructura', async ({
     page,
   }) => {
+    test.skip(!credencialesDePrueba(), MOTIVO_SIN_CREDENCIALES);
     const respuesta = await page.goto('/tarjetas/no-existe');
 
     expect(respuesta?.status()).toBe(404);

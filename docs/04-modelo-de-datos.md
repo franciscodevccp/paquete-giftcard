@@ -23,6 +23,8 @@ Las reglas de comportamiento (transiciones, cálculos, validaciones) están en `
 
 Las tablas de Better Auth (`user`, `session`, `account`, `verification`, `twoFactor`, `ssoProvider`) se generan con su herramienta y **no se renombran**. Las entidades de negocio referencian `user.id`. Los datos propios del usuario (cargo, estado, unidad principal) van como campos adicionales de `user`.
 
+Las escribe la CLI de Better Auth con `pnpm auth:esquema`, a partir de las opciones de `src/server/auth-opciones.ts`, y conservan lo que ella genera (T1.1): columnas con el nombre de Better Auth (`emailVerified`, `userId`), fechas `timestamp` sin zona, que Prisma guarda siempre en UTC, e identificadores UUID que genera la base. Las demás convenciones de esta tabla rigen para las entidades propias.
+
 ## Mapa de entidades
 
 ```
@@ -81,6 +83,10 @@ ReportePersonalizado            ParametrosGuardados      PanelUsuario     Busque
 ### Campos adicionales de `user`
 
 `cargo`, `unidadPrincipalId`, `estado` (`ACTIVO`, `BLOQUEADO`, `INACTIVO`), `debeCambiarClave`, `intentosFallidos`, `bloqueadoHasta`, `ultimoAccesoEn`, `esCuentaDemo`.
+
+Se declaran en `src/server/auth-opciones.ts` con `input: false`: Better Auth nunca los acepta desde una petición. T1.1 agregó `estado` (texto con restricción `CHECK`), `intentosFallidos`, `bloqueadoHasta` y `ultimoAccesoEn`. Los demás llegan con su tarea. El correo se guarda en minúsculas (`CHECK`), como lo busca Better Auth al ingresar.
+
+En `session`, `updatedAt` es la última actividad: la validación de cada petición lo adelanta como mucho una vez por minuto, y de él se mide la inactividad (`docs/08-seguridad.md`, sección 2).
 
 El RUN del funcionario **no se guarda**, salvo que la firma electrónica atendida lo requiera. En ese caso se agrega `runFirma`, visible solo para el propio usuario y el administrador.
 
@@ -373,9 +379,18 @@ Bitácora (B.4). **Solo inserción.** Un disparador de PostgreSQL rechaza `UPDAT
 
 ### RegistroAcceso
 
-Registro y control de accesos (B.3). Solo inserción.
+Registro y control de accesos (B.3). Solo inserción: la aplicación no tiene permiso de `UPDATE` ni `DELETE`, y el disparador `solo_insercion` rechaza cualquier cambio o borrado, también del dueño de la tabla. Se agregó en T1.1.
 
 `fecha`, `usuarioId` (opcional), `correoIntentado`, `evento` (`INGRESO_OK`, `INGRESO_FALLIDO`, `CIERRE_SESION`, `SESION_EXPIRADA`, `BLOQUEO_AUTOMATICO`, `BLOQUEO_MANUAL`, `DESBLOQUEO`, `RECUPERACION_SOLICITADA`, `CLAVE_CAMBIADA`, `MFA_OK`, `MFA_FALLIDO`, `SSO_OK`, `SSO_RECHAZADO`, `SESIONES_REVOCADAS`), `metodo` (`CLAVE`, `SSO`), `ip`, `agenteUsuario`, `detalle`.
+
+| Campo | Notas |
+|---|---|
+| `id` | UUID v7 |
+| `usuarioId` | Nulo si el correo intentado no corresponde a ningún usuario |
+| `correoIntentado` | Correo escrito en un intento de ingreso. Nunca la contraseña |
+| `metodo` | Opcional: no aplica a cierres ni expiraciones |
+| `agenteUsuario` | Recortado a 500 caracteres |
+| `detalle` | JSON breve, por ejemplo `{"motivo": "CREDENCIALES", "intento": 3}`. Motivos de rechazo: `CREDENCIALES`, `BLOQUEO_TEMPORAL`, `CUENTA_INACTIVO`, `CUENTA_BLOQUEADO`, `LIMITE_POR_IP`. Motivos de expiración: `INACTIVIDAD`, `VIDA_MAXIMA` |
 
 ---
 
@@ -445,6 +460,8 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `gasto` | (`tarjeta_id`), (`rendicion_id`), (`rut_emisor`, `numero_documento`, `monto`) | Historial y duplicados |
 | `documento` | GIN en `busqueda`; (`sha256`); (`rendicion_id`); (`raiz_id`) | Búsqueda, duplicados y versiones |
 | `evento_auditoria` | (`fecha`), (`usuario_id`, `fecha`), (`entidad_tipo`, `entidad_id`) | Consulta de la bitácora |
+| `registro_acceso` | (`fecha`), (`usuario_id`, `fecha`); disparador `solo_insercion` | Consulta del registro de accesos; inalterable |
+| `user` | Único en `email`; `CHECK` de correo en minúsculas y de `estado` válido | Ingreso (B.5) |
 | `alerta` | Único en `clave`; (`estado`, `unidad_id`) | Sin duplicados; centro de alertas |
 | `unidad_organizacional` | (`ruta`) con operador de prefijo | Alcance por descendientes |
 | Montos | `CHECK (monto >= 0)` o `> 0` según el caso | Integridad |

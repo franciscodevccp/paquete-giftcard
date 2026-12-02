@@ -157,13 +157,16 @@ export function BotonEnviar({
   enviando,
   children,
   textoEnviando = 'Guardando…',
+  listo = true,
 }: {
   enviando: boolean;
   children: ReactNode;
   textoEnviando?: string;
+  /** Falso mientras el formulario todavía no responde en el navegador. */
+  listo?: boolean;
 }) {
   return (
-    <Button type="submit" disabled={enviando} aria-busy={enviando}>
+    <Button type="submit" disabled={enviando || !listo} aria-busy={enviando}>
       {enviando ? textoEnviando : children}
     </Button>
   );
