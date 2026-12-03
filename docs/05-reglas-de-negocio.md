@@ -49,7 +49,7 @@ Además, cada estado admite **subestados** que el administrador define en un cat
 
 - Toda transición manual exige el permiso correspondiente y deja usuario, fecha, motivo y estado anterior.
 - Una transición que no está en la tabla se rechaza en el servicio, aunque la interfaz no la ofrezca.
-- La tabla vive en `TransicionConfig`. El administrador puede desactivar transiciones manuales o exigir motivo, pero no crear transiciones que rompan los cálculos de saldo.
+- La tabla vive en `TransicionConfig`, una fila por cada par de estados (RN-02 a RN-12; RN-05 son dos filas, de Bloqueada a Disponible y a Asignada). El administrador puede desactivar transiciones manuales o exigir motivo, pero no crear transiciones que rompan los cálculos de saldo. Las automáticas (RN-07 y RN-09) no se desactivan, y las que exigen motivo por regla (RN-03, RN-04, RN-05 y RN-08) lo exigen siempre (`/administracion/estados/transiciones`, T1.7).
 - El cambio de estado usa control de versión: si dos usuarios actúan a la vez sobre la misma tarjeta, el segundo recibe un aviso y debe recargar.
 
 ### 1.3 Registro
@@ -371,34 +371,35 @@ Definición de cada reporte:
 
 ## 11. Parámetros iniciales
 
-Todos se editan en `/administracion/parametros`. Cada cambio queda en la bitácora.
+Todos se ven en `/administracion/parametros`, agrupados por módulo, y se editan ahí salvo `beneficiario.modo`. Cada cambio queda en la bitácora con el valor anterior y el nuevo, y rige desde la operación siguiente, sin desplegar (L.1, L.4, J.12). Los nombres y los rangos son supuestos de T1.7: los rangos impiden valores que dejen la plataforma sin funcionar o menos segura que `docs/08-seguridad.md`.
 
-| Clave | Valor inicial | Descripción |
-|---|---|---|
-| `rendicion.plazo_dias` | 30 | Días corridos para rendir desde la entrega |
-| `rendicion.aviso_anticipacion_dias` | 5 | Días de anticipación de la alerta de plazo |
-| `rendicion.permite_parcial` | sí | Permite rendiciones parciales |
-| `rendicion.exige_respaldo_por_gasto` | sí | Cada gasto debe tener un respaldo |
-| `revision.permite_mismo_aprobador_en_niveles` | no | Una persona puede aprobar dos niveles |
-| `saldos.exige_respaldo` | sí | Reintegros y devoluciones exigen respaldo |
-| `alerta.rendicion_pendiente_dias` | 15 | |
-| `alerta.saldo_por_recuperar_dias` | 10 | |
-| `alerta.devolucion_pendiente_dias` | 10 | |
-| `alerta.observacion_sin_subsanar_dias` | 5 | |
-| `alerta.revision_pendiente_dias` | 5 | |
-| `alerta.recordatorio_cada_dias` | 3 | |
-| `tarjeta.aviso_vencimiento_dias` | 30 | |
-| `carga.max_filas` | 5000 | Filas por archivo de carga masiva |
-| `documento.tamano_max_mb` | 10 | |
-| `seguridad.intentos_fallidos_max` | 5 | |
-| `seguridad.bloqueo_minutos` | 15 | |
-| `seguridad.sesion_inactividad_minutos` | 30 | |
-| `seguridad.clave_largo_minimo` | 12 | |
-| `seguridad.mfa_obligatorio_roles` | (ninguno) | Roles que deben usar segundo factor |
-| `soporte.horario_inicio` | 09:00 | |
-| `soporte.horario_fin` | 18:00 | |
-| `panel.refresco_segundos` | 30 | |
-| `beneficiario.modo` | código | Qué datos del beneficiario se guardan |
+| Clave | Nombre | Valor inicial | Tipo y rango | Descripción |
+|---|---|---|---|---|
+| `rendicion.plazo_dias` | Plazo para rendir | 30 | Entero, de 1 a 365 días | Días corridos para rendir desde la entrega (S-04) |
+| `rendicion.aviso_anticipacion_dias` | Aviso antes del plazo | 5 | Entero, de 1 a 90 días, menor que el plazo para rendir | Días antes de la fecha límite en que se avisa que el plazo vence |
+| `rendicion.permite_parcial` | Rendiciones parciales | sí | Sí o no | Permite rendir una tarjeta en varias rendiciones (S-06) |
+| `rendicion.exige_respaldo_por_gasto` | Respaldo por gasto | sí | Sí o no | Cada gasto debe tener al menos un respaldo para enviar la rendición (RN-43) |
+| `revision.permite_mismo_aprobador_en_niveles` | Mismo aprobador en dos niveles | no | Sí o no | Una misma persona puede aprobar dos niveles de una rendición |
+| `saldos.exige_respaldo` | Respaldo de reintegros y devoluciones | sí | Sí o no | Los reintegros y las devoluciones de fondos exigen un respaldo |
+| `alerta.rendicion_pendiente_dias` | Rendición pendiente | 15 | Entero, de 1 a 90 días | Días desde la entrega sin rendición enviada que generan la alerta |
+| `alerta.saldo_por_recuperar_dias` | Saldo por recuperar | 10 | Entero, de 1 a 90 días | Días con saldo por recuperar que generan la alerta |
+| `alerta.devolucion_pendiente_dias` | Devolución pendiente | 10 | Entero, de 1 a 90 días | Días de un gasto rechazado sin devolución que generan la alerta |
+| `alerta.observacion_sin_subsanar_dias` | Observación sin subsanar | 5 | Entero, de 1 a 90 días | Días de una rendición observada que generan la alerta |
+| `alerta.revision_pendiente_dias` | Revisión pendiente | 5 | Entero, de 1 a 90 días | Días de una rendición en un mismo nivel que generan la alerta |
+| `alerta.recordatorio_cada_dias` | Recordatorio de alertas | 3 | Entero, de 1 a 30 días | Cada cuántos días se recuerda una alerta activa (RN-93) |
+| `tarjeta.aviso_vencimiento_dias` | Aviso de vencimiento de tarjeta | 30 | Entero, de 1 a 365 días | Días antes del vencimiento de una tarjeta con saldo en que se avisa |
+| `carga.max_filas` | Filas por carga masiva | 5000 | Entero, de 1 a 5.000 filas | Filas por archivo de carga masiva (RN-25). El tope es el volumen medido dentro del plazo de la transacción (`docs/07`) |
+| `documento.tamano_max_mb` | Tamaño máximo de un documento | 10 | Entero, de 1 a 20 MB | Tamaño máximo de cada archivo de respaldo (RN-97) |
+| `seguridad.intentos_fallidos_max` | Intentos fallidos antes del bloqueo | 5 | Entero, de 3 a 10 intentos | Ingresos fallidos seguidos que bloquean la cuenta (B.3) |
+| `seguridad.bloqueo_minutos` | Duración del bloqueo | 15 | Entero, de 5 a 1.440 minutos | Minutos que dura el bloqueo por intentos fallidos |
+| `seguridad.sesion_inactividad_minutos` | Cierre por inactividad | 30 | Entero, de 5 a 480 minutos | Minutos sin actividad que cierran la sesión |
+| `seguridad.clave_largo_minimo` | Largo mínimo de la contraseña | 12 | Entero, de 12 a 64 caracteres | Largo mínimo de una contraseña nueva. No baja de 12 (`docs/08`, sección 1) |
+| `soporte.horario_inicio` | Inicio del horario de soporte | 09:00 | Hora, anterior al fin | Inicio de las horas hábiles de soporte (RN-117, S-08) |
+| `soporte.horario_fin` | Fin del horario de soporte | 18:00 | Hora, posterior al inicio | Fin de las horas hábiles de soporte (RN-117, S-08) |
+| `panel.refresco_segundos` | Actualización del panel | 30 | Entero, de 10 a 300 segundos | Cada cuántos segundos se actualizan los indicadores del panel |
+| `beneficiario.modo` | Datos del beneficiario | código | Opción: solo código | Qué datos del beneficiario se guardan. Se muestra y no se edita: guardar más datos exige cambiar el modelo y los permisos (S-02) |
+
+`seguridad.mfa_obligatorio_roles` (roles que deben usar segundo factor, ninguno al inicio) se agrega con la autenticación multifactor (T13.1), con su pantalla en `/administracion/autenticacion`.
 
 ## 12. Formatos
 

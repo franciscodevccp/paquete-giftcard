@@ -31,8 +31,8 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
-| L. Implementación y capacitación | 18 | 17 | 1 | 0 |
-| **Obligatorios** | **130** | **117** | **13** | **0** |
+| L. Implementación y capacitación | 18 | 16 | 2 | 0 |
+| **Obligatorios** | **130** | **116** | **14** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -206,7 +206,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| L.1 | Configuración y parametrización inicial de la plataforma | Mixto | T1.7 | 21 | Pendiente | | |
+| L.1 | Configuración y parametrización inicial de la plataforma | Mixto | T1.7 | 21 | Construido | `/administracion/parametros`, `/administracion/catalogos` y `/administracion/estados` (llegan a la DEMO al cerrar la fase 1) | |
 | L.2 | Creación de perfiles de usuario y roles | Mixto | T1.4 | 1 | Construido | `/administracion/roles/nuevo` (llega a la DEMO al cerrar la fase 1) | |
 | L.3 | Configuración de flujos de aprobación | Mixto | T5.1 | 11 | Pendiente | | |
 | L.4 | Parametrización de catálogos, estados y reglas de negocio | Mixto | T1.7, T2.2 | 21 | Pendiente | | |

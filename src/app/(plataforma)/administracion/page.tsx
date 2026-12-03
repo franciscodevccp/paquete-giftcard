@@ -46,6 +46,29 @@ const SECCIONES: readonly {
     ruta: '/administracion/centros-responsabilidad',
     permiso: 'admin.unidades',
   },
+  {
+    titulo: 'Catálogos',
+    descripcion:
+      'Listas de valores que se ofrecen al llenar los registros: agregar, editar, desactivar y reactivar valores.',
+    ruta: '/administracion/catalogos',
+    permiso: 'admin.catalogos',
+    nacional: true,
+  },
+  {
+    titulo: 'Estados',
+    descripcion:
+      'Etiqueta, color y descripción de cada estado; subestados y transiciones de la tarjeta.',
+    ruta: '/administracion/estados',
+    permiso: 'admin.catalogos',
+    nacional: true,
+  },
+  {
+    titulo: 'Parámetros y reglas de negocio',
+    descripcion: 'Plazos, límites y reglas, con el valor actual y quién lo cambió.',
+    ruta: '/administracion/parametros',
+    permiso: 'admin.parametros',
+    nacional: true,
+  },
 ];
 
 /** Administración: entrada a las secciones que permite el perfil del usuario. */

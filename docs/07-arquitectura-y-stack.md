@@ -196,7 +196,8 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 │   │   ├── contrasenas.ts     Cambio de contraseña y recuperación de acceso. También usa las cabeceras
 │   │   ├── sesion.ts          Contexto del usuario: identidad, permisos y alcance
 │   │   ├── claves.ts          Hash de contraseñas con Argon2id
-│   │   ├── parametros.ts      Parámetros de docs/05 (editables desde T1.7)
+│   │   ├── parametros.ts      Lectura de los parámetros de docs/05, desde la base en cada uso
+│   │   ├── configuracion/     Catálogos, estados, transiciones y parámetros que define el código
 │   │   ├── permisos/          Catálogo y funciones de verificación
 │   │   ├── acciones/          Acciones de servidor por módulo, y `cliente.ts`
 │   │   ├── servicios/         Lógica de negocio por módulo

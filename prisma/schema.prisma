@@ -43,6 +43,12 @@ model User {
   rolesAsignados UsuarioRol[] @relation("RolesAsignados")
   rolesCreados   Rol[]
 
+  /// Configuración que cambió este usuario (T1.7).
+  valoresDeCatalogoCreados ItemCatalogo[]     @relation("ValoresDeCatalogoCreados")
+  parametrosActualizados   Parametro[]        @relation("ParametrosActualizados")
+  estadosActualizados      EstadoConfig[]     @relation("EstadosActualizados")
+  transicionesActualizadas TransicionConfig[] @relation("TransicionesActualizadas")
+
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
   /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
@@ -342,6 +348,125 @@ model CadenaAuditoria {
   actualizadaEn DateTime @default(now()) @updatedAt @map("actualizada_en") @db.Timestamptz(3)
 
   @@map("cadena_auditoria")
+}
+
+// 10. Configuración (T1.7)
+
+/// Catálogo de valores editables (L.4; docs/04, «Catálogos, estados, transiciones y parámetros»).
+/// Lo define el código (src/server/configuracion/catalogos.ts) y se copia a la base al iniciar y en
+/// la semilla: el administrador no crea catálogos, sí sus valores.
+model Catalogo {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  clave       String         @unique
+  nombre      String
+  descripcion String
+  items       ItemCatalogo[]
+
+  @@map("catalogo")
+}
+
+/// Valor de un catálogo. Los registros guardan su identificador: desactivado, deja de ofrecerse y se
+/// sigue viendo en los registros que lo usan. No se borra.
+model ItemCatalogo {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  catalogoId    String   @map("catalogo_id") @db.Uuid
+  catalogo      Catalogo @relation(fields: [catalogoId], references: [id])
+  /// Único en su catálogo y fijo desde que se crea.
+  codigo        String
+  /// Único en su catálogo sin distinguir mayúsculas: lo revisa el servicio y un índice en SQL.
+  nombre        String
+  /// Posición en las listas que lo ofrecen, de 1 a 999.
+  orden         Int
+  activo        Boolean  @default(true)
+  /// Valor que la plataforma usa por su código: se renombra, pero no se desactiva.
+  esSistema     Boolean  @default(false) @map("es_sistema")
+  /// Datos propios del catálogo. En los subestados, `estado`: el estado de la tarjeta.
+  datos         Json?
+  version       Int      @default(0)
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?  @map("creado_por_id") @db.Uuid
+  creadoPor     User?    @relation("ValoresDeCatalogoCreados", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([catalogoId, codigo])
+  @@map("item_catalogo")
+}
+
+/// Parámetro de negocio (L.1, J.12; docs/05, sección 11). El código define su tipo, su rango y su
+/// valor inicial (src/server/configuracion/parametros.ts); la base guarda el valor vigente. Se lee en
+/// cada uso: un cambio rige desde la operación siguiente, sin desplegar.
+model Parametro {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  clave            String    @unique
+  /// Número entero, sí o no, hora `HH:MM` u opción, según `tipo`.
+  valor            Json
+  /// `ENTERO`, `BOOLEANO`, `HORA` u `OPCION`. Como el módulo, el nombre y la descripción, lo define
+  /// el código.
+  tipo             String
+  modulo           String
+  nombre           String
+  descripcion      String
+  version          Int       @default(0)
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Quién cambió el valor y cuándo. Vacíos mientras rige el valor inicial.
+  actualizadoPorId String?   @map("actualizado_por_id") @db.Uuid
+  actualizadoPor   User?     @relation("ParametrosActualizados", fields: [actualizadoPorId], references: [id])
+  actualizadoEn    DateTime? @map("actualizado_en") @db.Timestamptz(3)
+
+  @@map("parametro")
+}
+
+/// Etiqueta, color y descripción de un estado (L.4, C.8). Los códigos son los de los `enum` de cada
+/// entidad; el código define los estados y sus valores iniciales (src/server/configuracion/estados.ts).
+model EstadoConfig {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  /// `TARJETA`, `ASIGNACION`, `RENDICION`, `GASTO` o `TICKET`.
+  entidad          String
+  codigo           String
+  /// Única en su entidad sin distinguir mayúsculas: lo revisa el servicio y un índice en SQL.
+  etiqueta         String
+  /// Tono de la etiqueta de estado (src/components/comunes/etiqueta-estado.tsx).
+  color            String
+  descripcion      String    @default("")
+  version          Int       @default(0)
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Quién cambió el estado y cuándo. Vacíos mientras rigen los valores iniciales.
+  actualizadoPorId String?   @map("actualizado_por_id") @db.Uuid
+  actualizadoPor   User?     @relation("EstadosActualizados", fields: [actualizadoPorId], references: [id])
+  actualizadoEn    DateTime? @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([entidad, codigo])
+  @@map("estado_config")
+}
+
+/// Transición de estado (L.4, C.8; docs/05, sección 1.2). El código define las transiciones y lo que
+/// fija cada regla; el administrador habilita o deshabilita las manuales y decide si exigen motivo.
+model TransicionConfig {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  entidad           String
+  /// Regla de docs/05 que la define: `RN-04`.
+  regla             String
+  desde             String
+  hacia             String
+  /// Acción que la produce, como se ve en la pantalla: «Bloquear».
+  accion            String
+  /// Permiso que exige. Vacío en las automáticas.
+  permisoClave      String?   @map("permiso_clave")
+  /// La hace la plataforma, con una tarea o al resolver otra operación: siempre está habilitada.
+  automatica        Boolean   @default(false)
+  /// La regla exige motivo: siempre lo pide.
+  motivoObligatorio Boolean   @default(false) @map("motivo_obligatorio")
+  requiereMotivo    Boolean   @default(false) @map("requiere_motivo")
+  activa            Boolean   @default(true)
+  version           Int       @default(0)
+  creadoEn          DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Quién cambió la transición y cuándo. Vacíos mientras rigen los valores iniciales.
+  actualizadoPorId  String?   @map("actualizado_por_id") @db.Uuid
+  actualizadoPor    User?     @relation("TransicionesActualizadas", fields: [actualizadoPorId], references: [id])
+  actualizadoEn     DateTime? @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([entidad, desde, hacia])
+  @@map("transicion_config")
 }
 
 // 11. Tareas en segundo plano

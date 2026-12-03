@@ -1,14 +1,8 @@
 import { Badge } from '@/components/ui/badge';
+import type { TonoDeEstado } from '@/lib/estados';
 import { cn } from '@/lib/utils';
 
-export const TONOS_DE_ESTADO = [
-  'neutro',
-  'informacion',
-  'exito',
-  'advertencia',
-  'peligro',
-] as const;
-export type TonoDeEstado = (typeof TONOS_DE_ESTADO)[number];
+export { TONOS_DE_ESTADO, type TonoDeEstado } from '@/lib/estados';
 
 // Texto oscuro sobre fondo claro del mismo color: contraste suficiente para leerlo.
 const ESTILOS: Record<TonoDeEstado, string> = {
@@ -28,7 +22,8 @@ type Propiedades = {
 
 /**
  * Estado de un registro: siempre texto y color, nunca solo color (docs/06-modulos-y-pantallas.md,
- * regla 5). La etiqueta y el color de cada estado se configuran en la tarea T1.7.
+ * regla 5). La etiqueta y el color de los estados de cada entidad se configuran desde T1.7 en
+ * /administracion/estados.
  */
 export function EtiquetaEstado({ etiqueta, tono = 'neutro', className }: Propiedades) {
   return (

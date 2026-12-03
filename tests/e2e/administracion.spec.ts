@@ -26,6 +26,11 @@ const PANTALLAS = [
   '/administracion/unidades/carga-masiva',
   '/administracion/centros-responsabilidad',
   '/administracion/centros-responsabilidad/nuevo',
+  '/administracion/catalogos',
+  '/administracion/estados',
+  '/administracion/estados/transiciones',
+  '/administracion/estados/transiciones/historial',
+  '/administracion/parametros',
 ];
 
 const CLAVE = 'clave-de-prueba-larga';

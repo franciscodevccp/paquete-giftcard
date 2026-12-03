@@ -19,9 +19,12 @@ import { describirNavegador } from '@/lib/usuarios';
 import type { ResultadoDeVerificacion } from '@/server/auditoria/cadena';
 import { db } from '@/server/db';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
-import { tienePermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
+import { tieneAlcanceNacional, tienePermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
 import { TAREA_DE_VERIFICACION_DE_LA_CADENA } from '@/server/trabajos/verificar-cadena';
 
+import { obtenerValorDeCatalogo } from './catalogos';
+import { obtenerEstado } from './estados';
+import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
 import { obtenerCentro, obtenerUnidad } from './unidades';
 import { obtenerUsuario } from './usuarios';
@@ -435,4 +438,59 @@ export async function historialDeUsuario(
     parametros,
   );
   return { registro: ficha, ...eventos };
+}
+
+/** Historial de un valor de catálogo, o null si no existe o el usuario no administra los catálogos. */
+export async function historialDeValorDeCatalogo(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const valor = await obtenerValorDeCatalogo(usuario, id);
+  if (!valor) return null;
+  const eventos = await historialDe([{ tipo: 'ItemCatalogo', ids: [valor.id] }], parametros);
+  return { registro: valor, ...eventos };
+}
+
+/** Historial de un estado, o null si no existe o el usuario no administra los estados. */
+export async function historialDeEstado(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const estado = await obtenerEstado(usuario, id);
+  if (!estado) return null;
+  const eventos = await historialDe([{ tipo: 'EstadoConfig', ids: [estado.id] }], parametros);
+  return { registro: estado, ...eventos };
+}
+
+/**
+ * Historial común de las transiciones de la tarjeta, que se editan juntas, o null si el usuario no
+ * administra los estados.
+ */
+export async function historialDeTransiciones(
+  usuario: ContextoDeUsuario,
+  parametros: ParametrosDelHistorial,
+) {
+  if (!tieneAlcanceNacional(usuario, 'admin.catalogos')) return null;
+  const transiciones = await db.transicionConfig.findMany({
+    where: { entidad: 'TARJETA' },
+    select: { id: true },
+  });
+  return historialDe(
+    [{ tipo: 'TransicionConfig', ids: transiciones.map(({ id: transicion }) => transicion) }],
+    parametros,
+  );
+}
+
+/** Historial de un parámetro, o null si no existe o el usuario no administra los parámetros. */
+export async function historialDeParametro(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const parametro = await obtenerParametro(usuario, id);
+  if (!parametro) return null;
+  const eventos = await historialDe([{ tipo: 'Parametro', ids: [parametro.id] }], parametros);
+  return { registro: parametro, ...eventos };
 }

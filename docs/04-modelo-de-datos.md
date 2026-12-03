@@ -442,20 +442,46 @@ Requisitos K.3 a K.16.
 
 | Entidad | Campos principales | Para qué |
 |---|---|---|
-| `Catalogo` | `clave` única, `nombre`, `esSistema` | Agrupa listas editables |
-| `ItemCatalogo` | `catalogoId`, `codigo`, `nombre`, `orden`, `activo`, `datos` (JSON) | Valores de cada lista |
-| `Parametro` | `clave` única, `valor` (JSON), `tipo`, `modulo`, `descripcion`, `actualizadoPorId` | Reglas de negocio numéricas o de sí/no |
-| `EstadoConfig` | `entidad`, `codigo`, `etiqueta`, `color`, `descripcion` | Etiqueta y color de cada estado |
-| `TransicionConfig` | `entidad`, `desde`, `hacia`, `permisoClave`, `requiereMotivo`, `activa` | Qué transiciones están habilitadas |
+| `Catalogo` | `clave` única, `nombre`, `descripcion` | Agrupa listas editables |
+| `ItemCatalogo` | `catalogoId`, `codigo`, `nombre`, `orden`, `activo`, `esSistema`, `datos` (JSON), `version` | Valores de cada lista |
+| `Parametro` | `clave` única, `valor` (JSON), `tipo`, `modulo`, `nombre`, `descripcion`, `version`, `actualizadoPorId`, `actualizadoEn` | Reglas de negocio: números, sí o no, horas y opciones |
+| `EstadoConfig` | `entidad`, `codigo`, `etiqueta`, `color`, `descripcion`, `version`, `actualizadoPorId`, `actualizadoEn` | Etiqueta y color de cada estado |
+| `TransicionConfig` | `entidad`, `regla`, `desde`, `hacia`, `accion`, `permisoClave`, `automatica`, `motivoObligatorio`, `requiereMotivo`, `activa`, `version`, `actualizadoPorId`, `actualizadoEn` | Qué transiciones están habilitadas y cuáles exigen motivo |
 | `ReportePersonalizado` | `nombre`, `descripcion`, `propietarioId`, `rolesCompartidos`, `definicion` (JSON) | O.13 |
 | `ParametrosGuardados` | `usuarioId`, `reporteClave`, `nombre`, `valores` (JSON) | O.12 |
 | `PanelUsuario` | `usuarioId` único, `disposicion` (JSON) | O.9 |
 | `PanelRol` | `rolId` único, `disposicion` (JSON) | Panel por defecto |
 | `BusquedaGuardada` | `usuarioId`, `nombre`, `criterios` (JSON) | O.16 |
 
-Catálogos iniciales (`Catalogo.clave`): `FINALIDAD_ASIGNACION`, `CATEGORIA_GASTO`, `MOTIVO_OBSERVACION`, `MOTIVO_RECHAZO`, `MOTIVO_REINTEGRO`, `MOTIVO_DEVOLUCION`, `MOTIVO_REEMISION`, `MOTIVO_ANULACION`, `MOTIVO_BLOQUEO`, `MEDIO_REINTEGRO`, `TIPO_DOCUMENTAL`, `SUBESTADO_TARJETA`, `CATEGORIA_TICKET`.
+### Catálogos, estados, transiciones y parámetros (T1.7)
 
-Los parámetros y sus valores por defecto están en `docs/05-reglas-de-negocio.md`.
+El código define qué catálogos, estados, transiciones y parámetros existen, con sus valores iniciales (`src/server/configuracion/`). El servidor los copia a la base al iniciar, y también la semilla, como el catálogo de permisos: agrega lo que falta y nunca pisa lo que cambió el administrador. Lo que es del código se actualiza en cada copia: el nombre y la descripción de un catálogo; el tipo, el módulo, el nombre y la descripción de un parámetro; la regla, la acción, el permiso y si una transición es automática o exige motivo por regla. Ninguna fila se borra.
+
+- **Catálogo:** el administrador no crea catálogos, porque cada uno lo usa un módulo. Sí agrega valores, los renombra, los ordena, los desactiva y los reactiva (supuesto).
+- **Valor de catálogo:** `codigo` único en su catálogo, de 2 a 40 letras, números, guiones o guiones bajos, en mayúsculas, y no cambia después de crearlo. `nombre` único en su catálogo sin distinguir mayúsculas, de 2 a 100 caracteres. `orden` de 1 a 999 (supuestos). Los registros guardan el identificador del valor: uno desactivado deja de ofrecerse, pero se sigue viendo en los registros que lo usan. `esSistema` marca un valor que la plataforma usa por su código, como el tipo documental «Acta»: se renombra, pero no se desactiva. Un catálogo conserva siempre un valor activo, salvo el de subestados, que puede quedar vacío. En `SUBESTADO_TARJETA`, `datos.estado` es el estado de la tarjeta al que pertenece el subestado, y tampoco cambia después de crearlo.
+- **Parámetro:** `valor` guarda un número entero, un sí o no, una hora `HH:MM` o una opción, según `tipo` (`ENTERO`, `BOOLEANO`, `HORA`, `OPCION`). Los rangos están en `docs/05-reglas-de-negocio.md`, sección 11. `actualizadoPorId` y `actualizadoEn` dicen quién cambió el valor y cuándo; quedan vacíos mientras rige el valor inicial. Quien usa un parámetro lo lee de la base en cada uso, sin guardarlo en memoria: un cambio rige desde la operación siguiente, sin desplegar. Si la fila falta o su valor no es válido, rige el valor inicial.
+- **Estado:** una fila por cada estado de `Tarjeta`, `Asignacion`, `Rendicion`, `Gasto` y `Ticket` (`entidad`: `TARJETA`, `ASIGNACION`, `RENDICION`, `GASTO`, `TICKET`), con los códigos de los `enum` de este documento, que no se editan. `etiqueta` de 2 a 40 caracteres, única en su entidad sin distinguir mayúsculas; `color` es uno de los cinco tonos de la etiqueta de estado (`neutro`, `informacion`, `exito`, `advertencia`, `peligro`); `descripcion` de hasta 300 caracteres (supuestos).
+- **Transición:** las de la tarjeta (`docs/05-reglas-de-negocio.md`, sección 1.2), una fila por cada par de estados, única en (`entidad`, `desde`, `hacia`). `automatica` marca las que hace la plataforma (RN-07 y RN-09): siempre están habilitadas. `motivoObligatorio` marca las que exigen motivo por regla, que lo exigen siempre. En las demás, el administrador cambia `activa` y `requiereMotivo`. El servicio de la tarjeta las aplica desde T2.2.
+
+Catálogos iniciales. Los valores salen de las bases donde las bases los nombran (D.4, E.5) y del resto de este documento; los demás son una propuesta que el administrador cambia desde la plataforma (supuesto):
+
+| `Catalogo.clave` | Nombre | Valores iniciales |
+|---|---|---|
+| `FINALIDAD_ASIGNACION` | Finalidades de asignación | Alimentación, Vestuario, Calzado, Aseo personal, Otro (D.4) |
+| `CATEGORIA_GASTO` | Categorías de gasto | Alimentación, Vestuario, Calzado, Aseo personal, Otro |
+| `MOTIVO_OBSERVACION` | Motivos de observación | Respaldo ilegible, Falta el respaldo, El monto no coincide con el respaldo, Fecha fuera del período, El gasto no corresponde a la finalidad, Otro |
+| `MOTIVO_RECHAZO` | Motivos de rechazo | El gasto no corresponde a la finalidad, Documento no válido, Gasto duplicado, Sin respaldo, Otro |
+| `MOTIVO_REINTEGRO` | Motivos de reintegro | Saldo no utilizado, Término de la finalidad, Otro |
+| `MOTIVO_DEVOLUCION` | Motivos de devolución de fondos | Gasto rechazado, Gasto sin respaldo, Otro |
+| `MOTIVO_REEMISION` | Motivos de reemisión | Extravío, Robo, Deterioro, Vencimiento, Otro |
+| `MOTIVO_ANULACION` | Motivos de anulación | Error de registro, Tarjeta defectuosa, Otro |
+| `MOTIVO_BLOQUEO` | Motivos de bloqueo | Extravío, Robo, Revisión administrativa, Otro |
+| `MEDIO_REINTEGRO` | Medios de reintegro | Depósito, Transferencia, Devolución de la tarjeta, Otro |
+| `TIPO_DOCUMENTAL` | Tipos de documento | Boleta, Factura, Comprobante, Otro antecedente (E.5); Acta y Archivo de carga, que usa la plataforma |
+| `SUBESTADO_TARJETA` | Subestados de tarjeta | En tránsito (Disponible); Extraviada, Robada y Dañada (Bloqueada) |
+| `CATEGORIA_TICKET` | Categorías de ticket | Problema de acceso, Error de la plataforma, Consulta de uso, Solicitud de cambio, Otro |
+
+Los parámetros, sus valores iniciales y sus rangos están en `docs/05-reglas-de-negocio.md`, sección 11.
 
 ---
 
@@ -496,6 +522,10 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `unidad_organizacional` | (`ruta`) con intercalación `C`, para que la búsqueda por prefijo (`LIKE '/nac/r08/%'`) use el índice; (`padre_id`) | Alcance por descendientes |
 | `unidad_organizacional` | Único parcial: una sola `NACIONAL` y una `DIRECCION_REGIONAL` por `region_codigo`. `CHECK` del formato de `codigo` y `ruta`, de la región y del lugar en el árbol (solo la nacional sin superior ni región) | J.9 |
 | `centro_responsabilidad` | Único en `codigo`; (`unidad_id`); `CHECK` del formato de `codigo` | D.1 |
+| `item_catalogo` | Único en (`catalogo_id`, `codigo`) y en (`catalogo_id`, `lower(nombre)`); `CHECK` del formato de `codigo` y de `orden` | L.4 |
+| `estado_config` | Único en (`entidad`, `codigo`) y en (`entidad`, `lower(etiqueta)`); `CHECK` de `color` | L.4, C.8 |
+| `transicion_config` | Único en (`entidad`, `desde`, `hacia`); `CHECK`: una automática está habilitada y una de motivo obligatorio lo exige | L.4, C.8 |
+| `parametro` | Único en `clave`; `CHECK` de `tipo` | L.1 |
 | Montos | `CHECK (monto >= 0)` o `> 0` según el caso | Integridad |
 
 ## Extensiones de PostgreSQL

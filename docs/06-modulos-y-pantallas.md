@@ -6,12 +6,12 @@ Cada pantalla indica su ruta, lo que muestra, las acciones que ofrece y los requ
 
 1. **Los nombres visibles usan las palabras de las bases.** Si el requisito dice «Reporte de saldos no utilizados», el menú y el título dicen eso mismo.
 2. **Toda pantalla funciona desde 360 píxeles de ancho** (O.7).
-3. **Todo listado** tiene búsqueda, filtros, orden, paginación en el servidor, contador de resultados y estado vacío con una explicación. Los filtros quedan en la URL, para poder compartir el enlace.
+3. **Todo listado** tiene búsqueda, filtros, orden, paginación en el servidor, contador de resultados y estado vacío con una explicación. Los filtros quedan en la URL, para poder compartir el enlace. Las listas cerradas que define el código (los catálogos, los estados, las transiciones y los parámetros, desde T1.7) se muestran completas y agrupadas, sin búsqueda ni paginación: tienen pocas filas y no crecen con el uso (supuesto). Los valores de un catálogo sí son un listado.
 4. **Toda acción que cambia datos** confirma el resultado con un mensaje. Las acciones que no se pueden deshacer piden confirmación y, cuando corresponde, un motivo.
 5. **Los estados se muestran con etiqueta de texto y color.** Nunca solo con color.
 6. **Los botones que el usuario no puede usar no se muestran.** El servidor comprueba el permiso igual.
 7. **Los errores se dicen en español claro**, indican qué hacer y nunca muestran detalles técnicos.
-8. **Cada ficha tiene una pestaña «Historial»** con los eventos de ese registro. Desde T1.6 es la ruta hija `historial` de la ficha (por ejemplo `/administracion/usuarios/[id]/historial`), con fecha, usuario, acción, descripción y resultado. La ve quien puede ver la ficha (supuesto), y cada evento enlaza a su detalle en la bitácora si el usuario tiene `auditoria.ver_bitacora`. El historial de un usuario y el de un rol suman las asignaciones de roles que los tocan.
+8. **Cada ficha tiene una pestaña «Historial»** con los eventos de ese registro. Desde T1.6 es la ruta hija `historial` de la ficha (por ejemplo `/administracion/usuarios/[id]/historial`), con fecha, usuario, acción, descripción y resultado. La ve quien puede ver la ficha (supuesto), y cada evento enlaza a su detalle en la bitácora si el usuario tiene `auditoria.ver_bitacora`. El historial de un usuario y el de un rol suman las asignaciones de roles que los tocan. Desde T1.7 tienen historial cada valor de catálogo, cada estado y cada parámetro; las transiciones de la tarjeta, que se editan juntas, tienen uno común en `/administracion/estados/transiciones/historial`.
 9. **Accesibilidad básica:** etiquetas en todos los campos, navegación por teclado, foco visible y contraste suficiente.
 10. **Franjas fijas:** aviso de mantención vigente y, en la DEMO, la leyenda «Ambiente de demostración con datos ficticios».
 
@@ -242,9 +242,15 @@ Ninguna de las pantallas tiene botones para editar o borrar. Una navegación arr
 | `/administracion/centros-responsabilidad` | Centros de responsabilidad | Catálogo ligado a unidades | D.1 |
 | `/administracion/centros-responsabilidad/nuevo` | Nuevo centro de responsabilidad | Código, nombre y unidad activa | D.1 |
 | `/administracion/centros-responsabilidad/[id]` | Ficha de centro de responsabilidad | Datos del centro, edición del código y el nombre, desactivar y reactivar | D.1 |
-| `/administracion/catalogos` | Catálogos | Proveedores, orígenes de adquisición, imputaciones, cuentas contables, finalidades, categorías, motivos y tipos documentales | L.4, C.4, C.6 |
-| `/administracion/estados` | Estados | Etiqueta, color y descripción de cada estado; subestados; transiciones habilitadas y si exigen motivo | L.4, C.8 |
+| `/administracion/catalogos` | Catálogos | Proveedores, orígenes de adquisición, imputaciones, cuentas contables, finalidades, categorías, motivos y tipos documentales. Desde T1.7, la lista de catálogos con su descripción y sus valores activos; T2.1 suma proveedores, orígenes, imputaciones y cuentas contables | L.4, C.4, C.6 |
+| `/administracion/catalogos/[id]` | Valores de un catálogo | Valores con código, nombre, orden y estado, con búsqueda y filtro por estado; «Agregar valor». En los subestados, también el estado de la tarjeta | L.4, J.12 |
+| `/administracion/catalogos/[id]/nuevo` | Nuevo valor | Código, nombre, orden y, en los subestados, el estado de la tarjeta | L.4, J.12 |
+| `/administracion/catalogos/valores/[id]` | Ficha de un valor | Datos del valor, edición del nombre y el orden, desactivar y reactivar. Un valor que usa la plataforma no se desactiva | L.4 |
+| `/administracion/estados` | Estados | Etiqueta, color y descripción de cada estado; subestados; transiciones habilitadas y si exigen motivo. Desde T1.7, los estados de cada entidad (tarjeta, asignación, rendición, gasto y ticket) con su etiqueta como se ve, los subestados de la tarjeta y el enlace a sus transiciones | L.4, C.8 |
+| `/administracion/estados/[id]` | Ficha de un estado | Edición de la etiqueta, el color y la descripción, con la etiqueta como se verá | L.4, C.8 |
+| `/administracion/estados/transiciones` | Transiciones de la tarjeta | Las transiciones de `docs/05`, sección 1.2, con su regla, su acción y su permiso. Habilitar o deshabilitar las manuales y exigir motivo, en un solo formulario | L.4, C.8 |
 | `/administracion/parametros` | Parámetros y reglas de negocio | Plazos, límites y reglas, agrupados por módulo, con el valor actual y quién lo cambió | L.1, L.4, J.12 |
+| `/administracion/parametros/[id]` | Ficha de un parámetro | Descripción, valor inicial, rango permitido, quién lo cambió y cuándo, y edición del valor | L.1, L.4, J.12 |
 | `/administracion/flujos` | Flujos de aprobación | Lista de flujos. Al abrir uno, sus condiciones y niveles (rol, alcance, firma) | G.1, L.3, J.12 |
 | `/administracion/alertas` | Reglas de alerta | Ver el módulo 8 | L.4 |
 | `/administracion/avisos` | Avisos de mantención | Ver el módulo 12 | K.16 |

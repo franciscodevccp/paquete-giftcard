@@ -1,8 +1,52 @@
+import type { Prisma } from '@/generated/prisma/client';
+
+import {
+  esValorValido,
+  PARAMETROS,
+  type ClaveDeParametro,
+  type ValorDeParametro,
+} from './configuracion/parametros';
+import { db } from './db';
+import { registro } from './registro';
+
 /**
- * Parámetros de la plataforma (docs/05-reglas-de-negocio.md, sección 11). Hasta que la tarea T1.7
- * los guarde en la base y los haga editables en `/administracion/parametros`, rigen sus valores
- * iniciales. Quien los usa los pide con estas funciones, así el cambio no lo afecta.
+ * Lectura de los parámetros de la plataforma (L.1; docs/05-reglas-de-negocio.md, sección 11). Se leen
+ * de la base en cada uso, sin guardarlos en memoria: un cambio en /administracion/parametros rige
+ * desde la operación siguiente, sin desplegar. Si la fila falta (la base todavía no recibió la copia
+ * del código) o su valor no es válido, rige el valor inicial.
  */
+
+type LectorDeParametros = Pick<Prisma.TransactionClient, 'parametro'>;
+
+export type ValoresDe<C extends readonly ClaveDeParametro[]> = {
+  [K in C[number]]: ValorDeParametro<K>;
+};
+
+/** Valores vigentes de los parámetros pedidos. Dentro de una transacción, se le pasa su cliente. */
+export async function leerParametros<const C extends readonly ClaveDeParametro[]>(
+  claves: C,
+  cliente: LectorDeParametros = db,
+): Promise<ValoresDe<C>> {
+  const filas = await cliente.parametro.findMany({
+    where: { clave: { in: [...claves] } },
+    select: { clave: true, valor: true },
+  });
+  const guardados = new Map<string, unknown>(filas.map((fila) => [fila.clave, fila.valor]));
+  const valores: Record<string, unknown> = {};
+  for (const clave of claves) {
+    const definicion = PARAMETROS[clave];
+    const guardado = guardados.get(clave);
+    if (guardado !== undefined && esValorValido(definicion, guardado)) {
+      valores[clave] = guardado;
+      continue;
+    }
+    if (guardado !== undefined) {
+      registro.warn({ clave }, 'El valor guardado del parámetro no es válido: rige el inicial');
+    }
+    valores[clave] = definicion.inicial;
+  }
+  return valores as ValoresDe<C>;
+}
 
 export type ParametrosDeSeguridad = {
   /** `seguridad.intentos_fallidos_max`: ingresos fallidos seguidos que bloquean la cuenta. */
@@ -15,15 +59,24 @@ export type ParametrosDeSeguridad = {
   claveLargoMinimo: number;
 };
 
-export const PARAMETROS_DE_SEGURIDAD_INICIALES: Readonly<ParametrosDeSeguridad> = {
-  intentosFallidosMax: 5,
-  bloqueoMinutos: 15,
-  sesionInactividadMinutos: 30,
-  claveLargoMinimo: 12,
-};
-
-export function leerParametrosDeSeguridad(): Promise<ParametrosDeSeguridad> {
-  return Promise.resolve({ ...PARAMETROS_DE_SEGURIDAD_INICIALES });
+export async function leerParametrosDeSeguridad(
+  cliente?: LectorDeParametros,
+): Promise<ParametrosDeSeguridad> {
+  const valores = await leerParametros(
+    [
+      'seguridad.intentos_fallidos_max',
+      'seguridad.bloqueo_minutos',
+      'seguridad.sesion_inactividad_minutos',
+      'seguridad.clave_largo_minimo',
+    ],
+    cliente,
+  );
+  return {
+    intentosFallidosMax: valores['seguridad.intentos_fallidos_max'],
+    bloqueoMinutos: valores['seguridad.bloqueo_minutos'],
+    sesionInactividadMinutos: valores['seguridad.sesion_inactividad_minutos'],
+    claveLargoMinimo: valores['seguridad.clave_largo_minimo'],
+  };
 }
 
 export type ParametrosDeCarga = {
@@ -31,8 +84,9 @@ export type ParametrosDeCarga = {
   maxFilas: number;
 };
 
-export const PARAMETROS_DE_CARGA_INICIALES: Readonly<ParametrosDeCarga> = { maxFilas: 5000 };
-
-export function leerParametrosDeCarga(): Promise<ParametrosDeCarga> {
-  return Promise.resolve({ ...PARAMETROS_DE_CARGA_INICIALES });
+export async function leerParametrosDeCarga(
+  cliente?: LectorDeParametros,
+): Promise<ParametrosDeCarga> {
+  const valores = await leerParametros(['carga.max_filas'], cliente);
+  return { maxFilas: valores['carga.max_filas'] };
 }

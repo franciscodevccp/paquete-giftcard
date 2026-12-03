@@ -46,10 +46,13 @@ export function NavegacionDeSecciones({
   );
 }
 
-/** Secciones de la ficha de un registro: sus datos y su historial. */
-export function seccionesDeFicha(ruta: string): Seccion[] {
+/**
+ * Secciones de la ficha de un registro: sus datos y su historial. Una página que no es la ficha de un
+ * registro, como las transiciones de la tarjeta, nombra la primera pestaña a su manera.
+ */
+export function seccionesDeFicha(ruta: string, tituloDeLaFicha = 'Ficha'): Seccion[] {
   return [
-    { titulo: 'Ficha', href: ruta },
+    { titulo: tituloDeLaFicha, href: ruta },
     { titulo: 'Historial', href: `${ruta}/historial` },
   ];
 }

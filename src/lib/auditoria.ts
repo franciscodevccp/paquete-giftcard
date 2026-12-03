@@ -13,6 +13,9 @@ export const MODULOS_DE_LA_BITACORA = {
   roles: 'Roles',
   usuarios: 'Usuarios',
   auditoria: 'Auditoría',
+  catalogos: 'Catálogos',
+  estados: 'Estados',
+  parametros: 'Parámetros',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -51,6 +54,10 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   UsuarioRol: { nombre: 'Rol asignado' },
   Usuario: { nombre: 'Usuario', ficha: '/administracion/usuarios' },
   Sesion: { nombre: 'Sesión' },
+  ItemCatalogo: { nombre: 'Valor de catálogo', ficha: '/administracion/catalogos/valores' },
+  EstadoConfig: { nombre: 'Estado', ficha: '/administracion/estados' },
+  TransicionConfig: { nombre: 'Transición de estado' },
+  Parametro: { nombre: 'Parámetro', ficha: '/administracion/parametros' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -158,6 +165,13 @@ const CAMPOS: Record<string, string> = {
   filas: 'Filas',
   filtros: 'Filtros',
   formato: 'Formato',
+  catalogo: 'Catálogo',
+  orden: 'Orden',
+  etiqueta: 'Etiqueta',
+  color: 'Color',
+  habilitada: 'Habilitada',
+  exigeMotivo: 'Exige motivo',
+  valor: 'Valor',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

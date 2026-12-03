@@ -52,9 +52,12 @@ export function CampoTexto<T extends FieldValues>({
   descripcion,
   tipo = 'text',
   autoComplete,
+  modoDeEntrada,
 }: CampoBase<T> & {
-  tipo?: 'text' | 'email' | 'tel' | 'number' | 'date' | 'password';
+  tipo?: 'text' | 'email' | 'tel' | 'number' | 'date' | 'time' | 'password';
   autoComplete?: string;
+  /** Teclado que muestra el teléfono, por ejemplo `numeric` para un número escrito como texto. */
+  modoDeEntrada?: 'numeric' | 'decimal';
 }) {
   return (
     <Controller
@@ -69,6 +72,7 @@ export function CampoTexto<T extends FieldValues>({
             id={field.name}
             type={tipo}
             autoComplete={autoComplete}
+            inputMode={modoDeEntrada}
             aria-invalid={fieldState.invalid}
           />
           <Ayuda descripcion={descripcion} estado={fieldState} />

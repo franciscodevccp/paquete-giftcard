@@ -2,7 +2,8 @@
  * Semilla de datos ficticios (docs/09-datos-demo.md): `pnpm db:sembrar`.
  *
  * Por ahora crea la estructura base de unidades: la Dirección Nacional y las 16 direcciones
- * regionales (T1.3); los ocho roles de sistema de docs/03 (T1.4); y la cuenta del administrador
+ * regionales (T1.3); los ocho roles de sistema de docs/03 (T1.4); los catálogos, los estados, las
+ * transiciones y los parámetros con sus valores iniciales (T1.7); y la cuenta del administrador
  * (T1.1), para poder ingresar, con la Dirección Nacional como unidad principal, marcada como cuenta
  * de demostración (T1.5) y con el rol «Administrador de plataforma» de alcance nacional (T1.4). La
  * tarea T14.1 la completa con las demás cuentas de demostración y los datos de la DEMO.
@@ -47,6 +48,7 @@ async function sembrar(correoAdministrador: string, claveAdministrador: string) 
   const { asignarRolDeSistema, crearRolesDeSistema } =
     await import('../../src/server/servicios/roles');
   const { ROL_DEL_ADMINISTRADOR } = await import('../../src/server/permisos/roles-iniciales');
+  const { sincronizarConfiguracion } = await import('../../src/server/configuracion/sincronizar');
 
   const { creadas } = await db.$transaction((tx) => crearEstructuraBase(tx));
   console.info(
@@ -61,6 +63,14 @@ async function sembrar(correoAdministrador: string, claveAdministrador: string) 
     creados === 0
       ? 'Los roles de sistema ya existen: no se tocan.'
       : `Se crearon ${creados} roles de sistema.`,
+  );
+
+  // Lo mismo que copia el servidor al iniciar: agrega lo que falta y no pisa lo que se cambió.
+  const configuracion = await db.$transaction((tx) => sincronizarConfiguracion(tx));
+  console.info(
+    configuracion.creados === 0 && configuracion.actualizados === 0
+      ? 'Los catálogos, estados, transiciones y parámetros ya están al día: no se tocan.'
+      : `Catálogos, estados, transiciones y parámetros: ${configuracion.creados} filas nuevas y ${configuracion.actualizados} actualizadas.`,
   );
 
   const nacional = await db.unidadOrganizacional.findFirstOrThrow({

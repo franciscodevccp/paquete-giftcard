@@ -19,6 +19,8 @@ type Propiedades = {
   titulo: string;
   /** Ruta de la ficha: el historial es su ruta hija `historial`. */
   ruta: string;
+  /** Nombre de la pestaña de la ficha, si no es «Ficha». */
+  tituloDeLaFicha?: string;
   descripcion: string;
   historial: { filas: readonly FilaDeEvento[]; total: number };
   parametros: ParametrosDelHistorial;
@@ -36,6 +38,7 @@ export function HistorialDeFicha({
   regreso,
   titulo,
   ruta,
+  tituloDeLaFicha,
   descripcion,
   historial,
   parametros,
@@ -74,7 +77,10 @@ export function HistorialDeFicha({
     {
       clave: 'descripcion',
       titulo: 'Descripción',
-      celda: (fila) => <span className="block max-w-xl min-w-64">{fila.descripcion}</span>,
+      // Las celdas no parten el texto: una descripción larga se montaría sobre la columna siguiente.
+      celda: (fila) => (
+        <span className="block max-w-xl min-w-64 whitespace-normal">{fila.descripcion}</span>
+      ),
     },
     {
       clave: 'resultado',
@@ -89,7 +95,7 @@ export function HistorialDeFicha({
       <h1 className="text-2xl font-semibold break-words">{titulo}</h1>
       <NavegacionDeSecciones
         etiqueta="Secciones de la ficha"
-        secciones={seccionesDeFicha(ruta)}
+        secciones={seccionesDeFicha(ruta, tituloDeLaFicha)}
         actual={rutaDelHistorial}
       />
       <p className="max-w-2xl text-muted-foreground">{descripcion}</p>

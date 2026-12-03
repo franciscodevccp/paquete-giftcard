@@ -4,8 +4,8 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 
 ## Estado
 
-- **Fase en curso:** 1. Acceso, usuarios y auditoría. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T1.7
+- **Fase en curso:** 2. Tarjetas. La fase 1 está cerrada en el equipo y falta desplegarla en la DEMO. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
+- **Próxima tarea:** T2.1
 - **Último despliegue en la DEMO:** 01/12/2026 23:02 (hora de Chile), commit «T0.6: colas y tareas programadas», en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -29,7 +29,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T1.4 Roles, permisos y alcance · B.1, B.2, L.2, J.9
 - [x] T1.5 Administración de usuarios · B.1, B.8, B.3, J.9, L.5
 - [x] T1.6 Bitácora de auditoría y registro de accesos · B.4, B.3, J.13, K.22
-- [ ] T1.7 Catálogos, estados y parámetros · L.1, L.4, J.12
+- [x] T1.7 Catálogos, estados y parámetros · L.1, L.4, J.12
 ### Fase 2. Tarjetas (vie 4 y sáb 5/12)
 - [ ] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
 - [ ] T2.2 Estados e historial de movimientos · C.8, C.9, L.4
@@ -205,6 +205,21 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.2: en la DEMO, la cuenta de auditoría ve las IP de quienes ingresan con las cuentas compartidas. Decidir si se muestran.
   - T14.3: medir la exportación de 30.000 filas y los filtros de texto de la bitácora (`ILIKE` sin índice) con el volumen de la prueba.
   - Pruebas de extremo a extremo: `elegir` espera que la lista se cierre. En el iPhone, al cerrarse, la lista devolvía el foco a su campo y se perdía lo escrito en el campo siguiente.
+- 02/12 · Catálogos, estados y parámetros (T1.7). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05`, `docs/06`, `docs/07` y `docs/09`:
+  - El código define qué catálogos, estados, transiciones y parámetros existen (`src/server/configuracion/`). El servidor los copia a la base al iniciar, y la semilla también, sin pisar lo que cambió el administrador. El administrador no crea catálogos: agrega valores, los edita, los desactiva y los reactiva. Ninguna fila se borra.
+  - Supuestos de formato: código de un valor de 2 a 40 caracteres, en mayúsculas y fijo; nombre de 2 a 100, único en su catálogo; orden de 1 a 999; etiqueta de un estado de 2 a 40, única en su entidad; descripción de hasta 300. Los nombres y los rangos de los 23 parámetros están en `docs/05`, sección 11.
+  - Un valor que usa la plataforma (`esSistema`, como el tipo documental «Acta») se renombra, pero no se desactiva. Un catálogo conserva siempre un valor activo, salvo el de subestados.
+  - Transiciones: las automáticas (RN-07 y RN-09) no se editan y las que exigen motivo por regla (RN-03, RN-04, RN-05 y RN-08) lo exigen siempre. Dos restricciones `CHECK` de la base lo sostienen también.
+  - Los parámetros se leen de la base en cada uso, sin guardarlos en memoria: un cambio rige desde la operación siguiente. Si la fila falta o su valor no es válido, rige el valor inicial. Con esto `seguridad.*` y `carga.max_filas` salen de la tabla de parámetros (se cierran los avisos de T1.1 y T1.3). `beneficiario.modo` se muestra y no se edita (S-02).
+  - Las listas cerradas (catálogos, estados, transiciones y parámetros) se muestran completas con `TablaCompleta` (`src/components/comunes/tabla-completa.tsx`, con ancho por columna). Los valores de un catálogo sí son un listado paginado (`docs/06`, regla 3).
+  - El historial de las fichas (T1.6) ahora parte la descripción: con un nombre de 100 caracteres se montaba sobre la columna «Resultado».
+- 02/12 · Avisos para tareas siguientes, derivados de T1.7:
+  - T2.1: sumar a `/administracion/catalogos` proveedores, orígenes de adquisición, imputaciones y cuentas contables (`docs/06`). Los formularios ofrecen los valores activos con `opcionesDeCatalogo` y muestran los estados con `etiquetasDeEstados`.
+  - T2.2: la máquina de estados aplica `TransicionConfig` (`activa` y `requiereMotivo`) y los subestados de cada estado (`subestadosDeTarjeta`). Entonces L.4 pasa a «Construido». J.12 espera los flujos de T5.1.
+  - T13.1: agregar `seguridad.mfa_obligatorio_roles`, con su pantalla en `/administracion/autenticacion` (`docs/05`, sección 11).
+  - T14.2: el reinicio diario de la DEMO también restaura los parámetros, los estados, las transiciones y los valores de los catálogos. En la DEMO, la cuenta de administración puede cambiar los parámetros de seguridad dentro de sus rangos.
+  - Despliegue del cierre de la fase 1: aplica la migración `20261203021247_catalogos_estados_y_parametros`. El servidor copia la configuración al iniciar, y la semilla también.
+  - Las pruebas de extremo a extremo de configuración dejan en la base local un valor desactivado en «Categorías de gasto» por corrida. El parámetro, el estado y la transición que cambian vuelven a su valor al terminar, aunque la prueba falle. Con `E2E_URL` se omiten, salvo el recorrido sin cambios.
 
 ## Bitácora de sesiones
 
@@ -219,6 +234,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-02 · T1.7
+- Hecho: catálogos, estados y parámetros en `/administracion`: los 13 catálogos con sus valores (agregar, editar, desactivar y reactivar), los estados de tarjeta, asignación, rendición, gasto y ticket con etiqueta, color y descripción editables, las transiciones de la tarjeta (habilitarlas y exigir motivo) y los 23 parámetros por módulo, con su rango. Cada ficha tiene historial. El servidor copia la configuración del código al iniciar, y la plataforma lee los parámetros de la base en cada uso.
+- Verificación: `pnpm verificar` con 277 pruebas (38 nuevas). Pruebas de extremo a extremo: 79 en tres perfiles (6 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.
+- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.7 no están en GitHub. La fase 1 está cerrada en el equipo y falta desplegarla en la DEMO.
+- Siguiente paso: desplegar la fase 1 en la DEMO (`/desplegar-demo`) y seguir con T2.1.
 
 ### 2026-12-02 · T1.6
 - Hecho: bitácora de auditoría en `/auditoria/bitacora`, solo de inserción y con cadena de huellas que se verifica cada día a la 01:30. Listado con filtros por usuario, módulo, acción, registro, resultado y fechas; detalle de cada evento con valores anteriores y nuevos. Registro de accesos en `/auditoria/accesos`. Pestaña «Historial» en las fichas de unidades, centros, roles y usuarios. Ambos registros se exportan a Excel. Las cargas masivas tienen plazo de transacción propio.
