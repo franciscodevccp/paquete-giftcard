@@ -3,6 +3,10 @@ import { notFound } from 'next/navigation';
 
 import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
+import {
+  NavegacionDeSecciones,
+  seccionesDeFicha,
+} from '@/components/comunes/navegacion-de-secciones';
 import { BotonQuitarRol } from '@/components/roles/boton-quitar-rol';
 import {
   Table,
@@ -60,6 +64,7 @@ export default async function FichaDeUsuarioPagina({
   const { id } = await params;
   const usuario = await obtenerUsuario(visor, id);
   if (!usuario) notFound();
+  const ruta = `/administracion/usuarios/${usuario.id}`;
 
   const [unidades, roles] = await Promise.all([
     unidadesAsignables(visor, 'admin.usuarios'),
@@ -110,6 +115,12 @@ export default async function FichaDeUsuarioPagina({
           />
         )}
       </div>
+
+      <NavegacionDeSecciones
+        etiqueta="Secciones de la ficha"
+        secciones={seccionesDeFicha(ruta)}
+        actual={ruta}
+      />
 
       {usuario.esCuentaDemo && (
         <p className="max-w-2xl text-sm text-muted-foreground">

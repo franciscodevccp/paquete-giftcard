@@ -5,7 +5,11 @@ import {
   esquemaDeEstado,
   esquemaDeUnidadNueva,
 } from '@/lib/unidades';
-import { contenidoDe, esquemaDeArchivoDeCarga } from '@/server/servicios/archivos-de-carga';
+import {
+  contenidoDe,
+  esquemaDeArchivoDeCarga,
+  PLAZO_DE_LA_CARGA_MASIVA,
+} from '@/server/servicios/archivos-de-carga';
 import {
   cargarUnidades,
   leerArchivoDeUnidades,
@@ -70,6 +74,7 @@ export const accionesDeUnidades = {
     permiso: 'admin.unidades',
     esquema: esquemaDeArchivoDeCarga,
     servicio: async ({ archivo }, ctx) => cargarUnidades(await filasDelArchivo(archivo), ctx),
+    tiempoMaximo: PLAZO_DE_LA_CARGA_MASIVA,
   }),
   crearCentro: definicion({
     modulo: 'centros_responsabilidad',

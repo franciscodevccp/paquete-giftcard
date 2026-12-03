@@ -4,6 +4,7 @@ import { rutasVisibles } from '@/components/estructura/menu-principal';
 import { leerParametrosDeListado } from '@/lib/listados';
 import {
   crearClienteDeAcciones,
+  transaccionDeLaAplicacion,
   type ContextoDeUsuario,
   type EventoDeBitacora,
 } from '@/server/acciones/cliente';
@@ -113,12 +114,12 @@ function accionesComo(persona: Persona) {
     obtenerOrigen: () =>
       Promise.resolve({ ip: '203.0.113.7', agenteUsuario: 'Navegador de prueba' }),
     bitacora: {
-      registrar(evento) {
-        eventos.push(evento);
+      registrar(nuevos) {
+        eventos.push(...nuevos);
         return Promise.resolve();
       },
     },
-    enTransaccion: (trabajo) => db.$transaction(trabajo),
+    enTransaccion: transaccionDeLaAplicacion,
     registro: crearRegistro({ nivel: 'silent' }),
     exigirLimite: () => Promise.resolve(),
   });

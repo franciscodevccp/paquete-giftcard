@@ -146,7 +146,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Prisma 7 | `env()` de `prisma/config` falla si la variable no existe, incluso en `prisma generate`. `prisma.config.ts` lee `process.env` para que la generación funcione sin base de datos |
 | Prisma 7 | `migrate dev` crea una base sombra, así que el usuario de migraciones necesita `CREATEDB`. Solo en desarrollo: `migrate deploy` no la usa |
 | Prisma 7 | La CLI 7.9.1 arrastra dependencias con avisos de seguridad: `effect` y `deepmerge-ts` (por `@prisma/config`), `mysql2` (dos avisos; solo afectan conexiones a MySQL) y `cross-spawn` (por `@prisma/dev`). Se mantiene solo en desarrollo: la imagen de producción no la incluye. Alternativa: forzar versiones corregidas con `overrides` |
-| Prisma 7 | Con `@prisma/adapter-pg`, una consulta que lee varias relaciones a la vez (`select` o `include` con dos o más) las pide en paralelo. Dentro de una transacción interactiva van por la misma conexión, y `pg` 8 avisa que lo desaprueba (`pg` 9 lo quitará). En las transacciones, leer las relaciones una por una, como `quitarRol` en `src/server/servicios/roles.ts` |
+| Prisma 7 | Con `@prisma/adapter-pg`, una consulta que lee varias relaciones a la vez (`select` o `include` con dos o más) las pide en paralelo. Dentro de una transacción interactiva van por la misma conexión, y `pg` 8 avisa que lo desaprueba (`pg` 9 lo quitará). En las transacciones, leer las relaciones una por una, como `quitarRol` en `src/server/servicios/roles.ts`. Lo mismo pasa con un `createMany` que pasa el límite de parámetros de PostgreSQL: Prisma lo divide en partes y las manda en paralelo. Insertar en lotes de 1.000 filas o menos, uno tras otro, como `registrarEnBitacora` en `src/server/auditoria/bitacora.ts` |
 | Prisma 7 | La CLI descarga el motor de migraciones la primera vez que lo necesita, así que el script de instalación de `@prisma/engines` queda bloqueado. La imagen que aplique migraciones necesita ese motor: descargarlo al construirla |
 | pnpm 12 | Si el archivo de bloqueo y `node_modules` están al día, `pnpm install` no ejecuta el `postinstall` del proyecto. Por eso `pnpm verificar` genera el cliente de Prisma al empezar |
 | Better Auth | Sin registro público. Las tablas las genera su herramienta y no se renombran |
@@ -259,11 +259,14 @@ Cómo funciona (T0.4):
 - La respuesta es `{ ok: true, datos }` o `{ ok: false, error: { tipo, mensaje, codigo, campos } }`. `campos` trae los errores de validación de cada campo y `codigo` es el código de referencia que el usuario entrega a soporte y que aparece en el registro del servidor.
 - Los errores tipificados están en `src/server/errores.ts`. Un servicio lanza `ErrorNoEncontrado`, `ErrorDeNegocio` o `ErrorDeConflicto`; cualquier otro error se responde como «error inesperado», sin detalles.
 - El servicio recibe `ctx.tx`, la transacción donde hace todas sus escrituras, y anota con `ctx.anotarEvento()` lo que la bitácora debe guardar (entidad, valores anterior y nuevo). El cliente escribe ese evento en la misma transacción.
-- La sesión y la bitácora entran como dependencias del cliente. Hasta T1.1 no hay sesión, así que toda acción se rechaza; hasta T1.6, la bitácora escribe en el registro del servidor.
+- La sesión y la bitácora entran como dependencias del cliente. Desde T1.6 la bitácora escribe en `evento_auditoria` con `registrarEnBitacora` (`src/server/auditoria/bitacora.ts`), la única función que escribe eventos: el cliente le pasa juntos todos los eventos que anotó el servicio (una carga masiva anota uno por fila, y se insertan en lotes de 1.000, uno tras otro, para que conserven el orden de la cadena), y las tareas programadas la llaman con su `tx`. Los rechazos se escriben en una transacción propia.
+- Las exportaciones (T1.6) son acciones del cliente, con su permiso, su límite de uso (`exportacion`) y su evento `EXPORTAR`: el servicio lee las filas en la transacción y anota el evento, y la ruta de `src/app/api/exportaciones/` arma el archivo después. Un archivo exportado lleva el título, los filtros, la fecha y hora de emisión y el usuario (RN-127), y hasta 30.000 filas: con más, se pide acotar los filtros.
 
 ### Transacciones
 
 Toda operación que toca más de una tabla va en una transacción de Prisma. La escritura en la bitácora va **dentro** de la misma transacción: si la operación falla, no queda evento de éxito; si el evento no se puede escribir, la operación no se confirma.
+
+Una transacción dura como máximo 5 segundos, el plazo de Prisma. Una acción larga declara su propio `tiempoMaximo` en su definición, como las tareas programadas. Las cargas masivas tienen 30 segundos (`PLAZO_DE_LA_CARGA_MASIVA`, en `src/server/servicios/archivos-de-carga.ts`). Con su bitácora, una carga de 5.000 usuarios tarda unos 3,5 segundos en el equipo de desarrollo, un margen corto para el servidor de la DEMO.
 
 ### Adaptadores
 
@@ -285,6 +288,7 @@ Cómo funciona (T0.6):
 - Cada tarea se registra en `src/server/trabajos/tareas.ts` con su nombre, su horario cron en hora de Chile (`America/Santiago`) y su función. Al arrancar, el proceso crea la cola de cada tarea y la agenda.
 - pg-boss guarda sus colas en el esquema `pgboss`, cuyo dueño es el usuario `giftcard_trabajos`: pg-boss crea y borra a diario sus propias particiones e índices, y así esas operaciones no quedan en manos del usuario de la aplicación. El proceso de trabajos usa ese usuario solo para las colas (`DATABASE_URL_TRABAJOS`); los datos los lee y escribe con el de la aplicación (`DATABASE_URL`).
 - Cada tarea programada deja una fila en `ejecucion_tarea` por franja, con clave única por tarea y franja: si corre dos veces, la segunda no duplica nada. La fila y el trabajo de la tarea van en una sola transacción. Si la tarea falla, no queda nada y pg-boss la reintenta (dos reintentos, la configuración por defecto de la cola).
+- Una tarea diaria usa como franja el inicio del día en hora de Chile (`inicioDelDiaEnChile`, de `src/lib/fechas.ts`), que respeta el cambio de hora. Una tarea larga declara su `tiempoMaximo` de transacción; sin él, rige el de Prisma (5 segundos).
 - En la imagen, `esbuild` empaqueta el proceso en `trabajos.mjs`, junto a la salida autónoma de Next.js. En desarrollo se ejecuta con `pnpm trabajos`, que lee `.env`: debe traer `DATABASE_URL_TRABAJOS`, como `.env.example`.
 - Mientras vive, el proceso toca un archivo cada 30 segundos (`/tmp/giftcard-trabajos-vivo` en el contenedor). El chequeo de salud del contenedor revisa que sea reciente, y el despliegue espera a que la aplicación y el proceso de trabajos estén sanos.
 - Al recibir la señal de término, deja de tomar trabajos y espera hasta 30 segundos a que termine el que está en curso.
@@ -299,7 +303,7 @@ Cómo funciona (T0.6):
 | `correo.resumen_diario` | Diaria, 08:00 | Envía el resumen de alertas a quien lo eligió |
 | `ocr.procesar` | Cola | Lee un documento y guarda el texto y los datos |
 | `totales.verificar` | Diaria, 01:00 | Compara los totales guardados con el cálculo desde cero |
-| `auditoria.verificar_cadena` | Diaria, 01:30 | Verifica la cadena de huellas de la bitácora |
+| `auditoria.verificar_cadena` | Diaria, 01:30 | Verifica la cadena de huellas de la bitácora (T1.6). Deja el resultado en `ejecucion_tarea` y, si la cadena está alterada, un error en el registro |
 | `respaldo.diario` | Diaria, 02:00 | Respaldo de la base hacia el bucket |
 | `disponibilidad.informe` | Día 1 de cada mes | Genera el informe mensual |
 | `demo.reiniciar` | Diaria, 03:00, solo en DEMO | Restaura los datos ficticios |

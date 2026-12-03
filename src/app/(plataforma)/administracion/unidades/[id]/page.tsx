@@ -3,6 +3,10 @@ import { notFound } from 'next/navigation';
 
 import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
+import {
+  NavegacionDeSecciones,
+  seccionesDeFicha,
+} from '@/components/comunes/navegacion-de-secciones';
 import { BotonDeEstado } from '@/components/unidades/boton-de-estado';
 import { FormularioDeEdicion } from '@/components/unidades/formulario-de-edicion';
 import { formatearEntero } from '@/lib/formato';
@@ -22,6 +26,7 @@ export default async function FichaDeUnidad({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const unidad = await obtenerUnidad(usuario, id);
   if (!unidad) notFound();
+  const ruta = `/administracion/unidades/${unidad.id}`;
 
   // La Dirección Nacional no se desactiva: es la raíz del árbol.
   const puedeCambiarEstado = unidad.tipo !== 'NACIONAL';
@@ -48,6 +53,12 @@ export default async function FichaDeUnidad({ params }: { params: Promise<{ id: 
           />
         )}
       </div>
+
+      <NavegacionDeSecciones
+        etiqueta="Secciones de la ficha"
+        secciones={seccionesDeFicha(ruta)}
+        actual={ruta}
+      />
 
       <section aria-labelledby="datos-de-la-unidad" className="space-y-3">
         <h2 id="datos-de-la-unidad" className="text-lg font-semibold">

@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 1. Acceso, usuarios y auditoría. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T1.6
+- **Próxima tarea:** T1.7
 - **Último despliegue en la DEMO:** 01/12/2026 23:02 (hora de Chile), commit «T0.6: colas y tareas programadas», en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -28,7 +28,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T1.3 Unidades organizacionales y centros de responsabilidad · J.9, D.1, L.5
 - [x] T1.4 Roles, permisos y alcance · B.1, B.2, L.2, J.9
 - [x] T1.5 Administración de usuarios · B.1, B.8, B.3, J.9, L.5
-- [ ] T1.6 Bitácora de auditoría y registro de accesos · B.4, B.3, J.13, K.22
+- [x] T1.6 Bitácora de auditoría y registro de accesos · B.4, B.3, J.13, K.22
 - [ ] T1.7 Catálogos, estados y parámetros · L.1, L.4, J.12
 ### Fase 2. Tarjetas (vie 4 y sáb 5/12)
 - [ ] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
@@ -119,15 +119,12 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 01/12 · Prisma quedó en 7.9.1 por decisión de la persona: la CLI 7.10.x se publicó sin procedencia y pnpm la rechaza (ver trampas en `docs/07`). **Pendiente:** subir a la versión vigente cuando la CLI vuelva a la publicación confiable (issue prisma/orm#30850).
 - 01/12 · Avisos para tareas siguientes, derivados de los permisos de T0.2:
   - T0.5: la imagen que aplica migraciones debe traer el motor de Prisma.
-  - T1.6: los permisos por defecto incluyen `UPDATE`; la migración de la bitácora debe quitarlo en `evento_auditoria` (en `registro_acceso` ya lo hizo T1.1) y usar el disparador `solo_insercion()`. Si además bloquea `TRUNCATE`, `limpiarBase()` debe seguir pudiendo vaciar la base de pruebas.
 - 01/12 · El motivo de una acción que no se puede deshacer pide al menos 10 caracteres (`src/lib/validaciones.ts`). Las bases no fijan un largo: es un supuesto, y cada diálogo puede pedir otro.
 - 01/12 · Avisos para tareas siguientes, derivados de la estructura de T0.3:
   - T7.2: la campana de notificaciones de la barra superior.
   - T10.3: la franja de mantención y la hora estimada de término en `/mantencion`.
   - T14.2: la franja de la DEMO ya aparece con `ENTORNO=demo` dentro de la plataforma; faltan `noindex` y las páginas públicas.
   - O.7 sigue «Pendiente» en la matriz: su criterio exige que los 13 flujos del video pasen en los perfiles de teléfono (T15.3).
-- 01/12 · Avisos para tareas siguientes, derivados de las piezas de T0.4:
-  - T1.6: reemplazar `bitacoraEnElRegistro` del cliente por la escritura en `evento_auditoria`, dentro de la transacción que recibe.
 - 01/12 · Los mensajes de validación de Zod salen en español (`z.config(z.locales.es())` en el cliente de acciones). Los esquemas igual deben traer su propio mensaje para cada campo.
 - 01/12 · DEMO (T0.5) en https://demo-giftcard.aeroconce.cl, con el mecanismo del servidor compartido (ver `docs/07`, «Despliegue», y `docs/operacion/despliegue.md`). Avisos:
   - **Pendiente (persona):** configurar el monitor externo cada minuto con aviso al teléfono y comprobar que avisa al detener la aplicación (`docs/operacion/despliegue.md`, «Monitor externo»). Con eso T0.5 queda completa.
@@ -136,7 +133,7 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - La imagen de migraciones pesa unos 3,4 GB porque lleva todas las dependencias de desarrollo; comparte capas entre versiones. Se puede achicar más adelante.
 - 01/12 · Proceso de trabajos (T0.6). Avisos:
   - I.1 tiene dos pruebas con su ID (el proceso agenda en hora de Chile, y la tarea corre y deja registro), pero sigue «Pendiente» en la matriz hasta que T7.1 genere las alertas.
-  - T7.1: `alertas.evaluar` y `tarjetas.vencer` se registran en `src/server/trabajos/tareas.ts` y escriben con el `tx` que reciben, también la bitácora (T1.6). Una tarea diaria necesita su franja por día en hora de Chile: `inicioDeFranja` sirve solo para tramos que dividen la hora.
+  - T7.1: `alertas.evaluar` y `tarjetas.vencer` se registran en `src/server/trabajos/tareas.ts` y escriben con el `tx` que reciben, también la bitácora (`registrarEnBitacora`). Una tarea diaria usa como franja `inicioDelDiaDe` (`src/lib/fechas.ts`), como `auditoria.verificar_cadena`.
   - T10.3 o T14.4: `/api/salud` no informa el proceso de trabajos, así que el monitor externo no ve si se detiene. Se puede sumar al detalle de salud la última fila de `sistema.latido`.
   - El contenedor `worker` no monta el volumen del almacén: sumarlo cuando una tarea lea o escriba documentos.
   - **Pendiente (persona):** el equipo no tiene `.env`. Para usar `pnpm trabajos`, `pnpm db:sembrar` o `pnpm dev` fuera de las pruebas, copiar `.env.example` a `.env`. Claude Code no edita `.env`.
@@ -164,7 +161,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 02/12 · Avisos para tareas siguientes, derivados de T1.3:
   - La portada `/administracion` muestra solo las secciones que existen (`SECCIONES` en su página): cada tarea suma la suya.
   - Fases 2 y 3: al desactivar una unidad, comprobar también que no tenga tarjetas ni asignaciones vigentes (`cambiarEstadoDeUnidad`, que desde T1.5 revisa usuarios y roles).
-  - T1.6: la pestaña «Historial» de las fichas de unidad y de centro (`docs/06`, regla 8). La semilla crea la estructura base sin eventos de bitácora.
   - T14.1: un archivo de ejemplo de carga masiva de unidades entre los casos preparados.
   - T15.4: `read-excel-file` no limita el tamaño descomprimido de un `.xlsx`, y un archivo de 1 MB puede expandirse mucho al leerse. Evaluar un límite.
   - Despliegue del cierre de la fase 1: aplica la migración `20261202034441_unidades_y_centros`, y la semilla crea las 17 unidades base.
@@ -177,7 +173,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - El catálogo de permisos se copia a la tabla `permiso` al iniciar el servidor (`src/instrumentation.ts`) y en la semilla.
   - Sin permiso, las pantallas responden 403 con `forbidden()`, que es experimental (`docs/07`). `/sin-permiso` también responde 403.
 - 02/12 · Avisos para tareas siguientes, derivados de T1.4:
-  - T1.6: la pestaña «Historial» de la ficha de un rol. Los eventos usan el módulo `roles` (`CREAR`, `EDITAR`, `CAMBIO_ESTADO`) y el módulo `usuarios` (`ASIGNAR_ROL`, `QUITAR_ROL`).
   - Panel de Inicio: `/inicio` exige solo la sesión, no `panel.ver`. Un usuario sin roles entra a Inicio y su menú muestra solo Ayuda.
   - T14.2: en la DEMO, quien use la cuenta de administración puede cambiar la matriz de los roles de sistema. El reinicio diario debe restaurarla (`docs/09`).
   - Despliegue del cierre de la fase 1: aplica la migración `20261202215602_roles_y_permisos`, y la semilla crea los ocho roles y le asigna al administrador «Administrador de plataforma» con alcance nacional. Sin ese paso, el administrador no ve Administración.
@@ -192,12 +187,24 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - `SOBRE_SU_PROPIA_CUENTA` reemplaza la clave de permiso en lo que cualquier usuario hace sobre su propia cuenta (cerrar una de sus sesiones). `cambiarMiClave` sigue como acción pública: necesita las cabeceras y devuelve la cookie nueva.
   - El lector de archivos de carga (`src/server/servicios/archivos-de-carga.ts`) y la pantalla de carga (`src/components/comunes/carga-masiva.tsx`) son comunes a unidades y usuarios: T2.3 los reutiliza para las tarjetas.
 - 02/12 · Avisos para tareas siguientes, derivados de T1.5:
-  - T1.6: la pestaña «Historial» de la ficha del usuario. Los eventos usan el módulo `usuarios` (`CREAR`, `EDITAR`, `BLOQUEAR`, `DESBLOQUEAR`, `DESACTIVAR`, `REACTIVAR`, `FORZAR_CAMBIO_CLAVE`, `RESTABLECER_CLAVE`, `CERRAR_SESIONES`, `REVISAR_CARGA`, `CARGA_MASIVA`) y el módulo `acceso` (`CERRAR_SESION_PROPIA`).
-  - T1.6: la carga masiva anota un evento por usuario, hasta 5.000. Escribirlos con `createMany` dentro de la transacción: hoy 5.000 usuarios se cargan en 1,8 s en las pruebas, y Prisma corta la transacción a los 5 s.
-  - T14.3: la carga masiva de unidades (T1.3) inserta fila por fila dentro de la transacción; con 5.000 filas puede pasar los 5 s. Medirla y, si hace falta, insertar de una vez como la de usuarios.
+  - T14.3: la carga masiva de unidades (T1.3) inserta fila por fila dentro de la transacción. Desde T1.6 tiene un plazo de 30 s: medirla con 5.000 filas y, si hace falta, insertar de una vez como la de usuarios.
   - T14.1: las demás cuentas de demostración de `docs/09`, con `esCuentaDemo` y su unidad principal, y un archivo de ejemplo de carga masiva de usuarios.
   - Despliegue del cierre de la fase 1: aplica la migración `20261202222444_usuarios`, y la semilla deja la cuenta del administrador en la Dirección Nacional y marcada como cuenta de demostración. En la DEMO no se edita, no se bloquea ni cambia su contraseña.
   - Las pruebas de extremo a extremo de usuarios crean un usuario en la base local en cada corrida, y con `E2E_URL` se omiten.
+- 02/12 · Bitácora de auditoría y registro de accesos (T1.6). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/06`, `docs/07` y `docs/08`:
+  - La bitácora y el registro de accesos no se filtran por unidad: los controla solo el permiso. El historial de una ficha lo ve quien ve la ficha (supuesto).
+  - Exportación a Excel con `write-excel-file` 4.1.1, que aprobó la persona. Llega hasta 30.000 filas (supuesto). El archivo lleva título, filtros, fecha de emisión y usuario (RN-127), y la exportación queda en la bitácora.
+  - El listado de la bitácora no muestra la descripción, para que la tabla quepa en 1.280 píxeles. La descripción está en el detalle del evento y en el historial (`docs/06`).
+  - Supuesto: «Desde» y «Hasta» usan el selector de fecha del navegador, que muestra la fecha según el idioma del equipo (dd-mm-aaaa en español de Chile).
+  - El cliente de acciones acepta un `tiempoMaximo` de transacción, y las cargas masivas tienen 30 s. Con su bitácora, 5.000 usuarios tardan 3,5 s en este equipo, contra el plazo de 5 s de Prisma.
+  - La bitácora inserta sus eventos en lotes de 1.000, uno tras otro, para conservar el orden de la cadena: Prisma divide un `createMany` más grande en partes paralelas (`docs/07`, trampas).
+  - Un rol con solo `auditoria.exportar` ve «Auditoría» en el menú, pero `/auditoria` le responde 403: exportar exige además el permiso para consultar.
+- 02/12 · Avisos para tareas siguientes, derivados de T1.6:
+  - Despliegue del cierre de la fase 1: aplica la migración `20261203004010_bitacora_de_auditoria`. El proceso de trabajos agenda `auditoria.verificar_cadena` todos los días a la 01:30.
+  - T7.1: la alerta en la plataforma cuando la verificación encuentra la cadena alterada. Hoy queda en `ejecucion_tarea`, en la pantalla de la bitácora y en el registro del servidor.
+  - T14.2: en la DEMO, la cuenta de auditoría ve las IP de quienes ingresan con las cuentas compartidas. Decidir si se muestran.
+  - T14.3: medir la exportación de 30.000 filas y los filtros de texto de la bitácora (`ILIKE` sin índice) con el volumen de la prueba.
+  - Pruebas de extremo a extremo: `elegir` espera que la lista se cierre. En el iPhone, al cerrarse, la lista devolvía el foco a su campo y se perdía lo escrito en el campo siguiente.
 
 ## Bitácora de sesiones
 
@@ -212,6 +219,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-02 · T1.6
+- Hecho: bitácora de auditoría en `/auditoria/bitacora`, solo de inserción y con cadena de huellas que se verifica cada día a la 01:30. Listado con filtros por usuario, módulo, acción, registro, resultado y fechas; detalle de cada evento con valores anteriores y nuevos. Registro de accesos en `/auditoria/accesos`. Pestaña «Historial» en las fichas de unidades, centros, roles y usuarios. Ambos registros se exportan a Excel. Las cargas masivas tienen plazo de transacción propio.
+- Verificación: `pnpm verificar` con 239 pruebas (41 nuevas). Pruebas de extremo a extremo: 73 en tres perfiles (12 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil. Las de auditoría pasaron 3 veces seguidas en los tres perfiles.
+- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.6 no están en GitHub.
+- Siguiente paso: T1.7.
 
 ### 2026-12-02 · T1.5
 - Hecho: administración de usuarios en `/administracion/usuarios`: listado con búsqueda y filtro por estado, nuevo usuario con contraseña temporal, ficha con editar, bloquear, desbloquear, desactivar, reactivar, forzar el cambio de contraseña, enviar el enlace para restablecerla, roles y sesiones abiertas, y carga masiva desde Excel o CSV con vista previa. Mi cuenta muestra las sesiones abiertas y cierra las de otros equipos. La barra superior muestra la unidad principal.

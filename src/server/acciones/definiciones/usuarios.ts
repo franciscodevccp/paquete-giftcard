@@ -18,7 +18,11 @@ import {
   prepararRestablecimientoDeClave,
   reactivarUsuario,
 } from '@/server/servicios/usuarios';
-import { contenidoDe, esquemaDeArchivoDeCarga } from '@/server/servicios/archivos-de-carga';
+import {
+  contenidoDe,
+  esquemaDeArchivoDeCarga,
+  PLAZO_DE_LA_CARGA_MASIVA,
+} from '@/server/servicios/archivos-de-carga';
 import {
   cargarUsuarios,
   leerArchivoDeUsuarios,
@@ -131,6 +135,7 @@ export const accionesDeUsuarios = {
     permiso: 'admin.usuarios',
     esquema: esquemaDeArchivoDeCarga,
     servicio: async ({ archivo }, ctx) => cargarUsuarios(await filasDelArchivo(archivo), ctx),
+    tiempoMaximo: PLAZO_DE_LA_CARGA_MASIVA,
   }),
   cerrarSesionPropia: definicion({
     modulo: 'acceso',

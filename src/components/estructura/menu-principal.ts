@@ -19,8 +19,8 @@ export type EntradaDeMenu = {
   titulo: string;
   ruta: string;
   /**
-   * Permiso mínimo para ver la entrada. `admin.*` significa cualquier permiso de administración, y
-   * `null`, que la ven todos.
+   * Permiso mínimo para ver la entrada. `modulo.*` significa cualquier permiso de ese módulo, como
+   * `admin.*`, y `null`, que la ven todos.
    */
   permiso: string | null;
   icono: LucideIcon;
@@ -52,12 +52,7 @@ export const MENU_PRINCIPAL: readonly EntradaDeMenu[] = [
   { titulo: 'Alertas', ruta: '/alertas', permiso: 'alertas.ver', icono: Bell },
   { titulo: 'Documentos', ruta: '/documentos', permiso: 'documentos.ver', icono: FileText },
   { titulo: 'Reportes', ruta: '/reportes', permiso: 'reportes.ver', icono: ChartColumn },
-  {
-    titulo: 'Auditoría',
-    ruta: '/auditoria/bitacora',
-    permiso: 'auditoria.ver_bitacora',
-    icono: ShieldCheck,
-  },
+  { titulo: 'Auditoría', ruta: '/auditoria', permiso: 'auditoria.*', icono: ShieldCheck },
   { titulo: 'Soporte', ruta: '/soporte', permiso: 'soporte.crear_ticket', icono: LifeBuoy },
   { titulo: 'Administración', ruta: '/administracion', permiso: 'admin.*', icono: Settings },
   { titulo: 'Ayuda', ruta: '/ayuda', permiso: null, icono: CircleHelp },
@@ -69,8 +64,10 @@ export const MENU_PRINCIPAL: readonly EntradaDeMenu[] = [
  */
 export function puedeVerEntrada(permisos: ReadonlySet<string>, entrada: EntradaDeMenu): boolean {
   if (entrada.permiso === null) return true;
-  if (entrada.permiso === 'admin.*')
-    return [...permisos].some((clave) => clave.startsWith('admin.'));
+  if (entrada.permiso.endsWith('.*')) {
+    const modulo = entrada.permiso.slice(0, -1);
+    return [...permisos].some((clave) => clave.startsWith(modulo));
+  }
   return permisos.has(entrada.permiso);
 }
 

@@ -103,3 +103,26 @@ describe('BASE parámetros de los listados', () => {
     expect(enlaceDeListado('/tarjetas', { q: 'a b&c' }, {})).toBe('/tarjetas?q=a+b%26c');
   });
 });
+
+describe('BASE filtros de texto y de día', () => {
+  const leerFiltros = (parametros: ParametrosDeBusqueda) =>
+    leerParametrosDeListado(parametros, {
+      ordenes: ['fecha'],
+      ordenPorDefecto: 'fecha',
+      filtros: { registro: 'texto', desde: 'dia' },
+    }).filtros;
+
+  test('BASE un filtro de texto se recorta y uno vacío no filtra', () => {
+    expect(leerFiltros({ registro: '  RF-1  ' })).toEqual({ registro: 'RF-1' });
+    expect(leerFiltros({ registro: '   ' })).toEqual({});
+    expect(leerFiltros({ registro: 'x'.repeat(150) })).toEqual({ registro: 'x'.repeat(100) });
+    expect(leerFiltros({ registro: ['RF-1', 'RF-2'] })).toEqual({ registro: 'RF-1' });
+  });
+
+  test('BASE un filtro de día acepta solo una fecha «aaaa-mm-dd» que existe', () => {
+    expect(leerFiltros({ desde: '2026-12-01' })).toEqual({ desde: '2026-12-01' });
+    expect(leerFiltros({ desde: '2026-02-30' })).toEqual({});
+    expect(leerFiltros({ desde: '01-12-2026' })).toEqual({});
+    expect(leerFiltros({ desde: "2026-12-01' OR 1=1" })).toEqual({});
+  });
+});

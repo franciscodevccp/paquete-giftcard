@@ -6,6 +6,7 @@ import { leerParametrosDeListado, type ParametrosDeBusqueda } from '@/lib/listad
 import { ingresar, validarSesion } from '@/server/acceso';
 import {
   crearClienteDeAcciones,
+  transaccionDeLaAplicacion,
   type ContextoDeUsuario,
   type EventoDeBitacora,
 } from '@/server/acciones/cliente';
@@ -133,12 +134,12 @@ function accionesComo(usuario: ContextoDeUsuario) {
     obtenerOrigen: () =>
       Promise.resolve({ ip: '203.0.113.7', agenteUsuario: 'Navegador de prueba' }),
     bitacora: {
-      registrar(evento) {
-        eventos.push(evento);
+      registrar(nuevos) {
+        eventos.push(...nuevos);
         return Promise.resolve();
       },
     },
-    enTransaccion: (trabajo) => db.$transaction(trabajo),
+    enTransaccion: transaccionDeLaAplicacion,
     registro: crearRegistro({ nivel: 'silent' }),
     exigirLimite: () => Promise.resolve(),
   });

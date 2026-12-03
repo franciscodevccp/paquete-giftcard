@@ -156,7 +156,7 @@ La semilla carga esta matriz. Después es un dato editable, no código.
 | Movimiento de saldo | Unidad que custodia o custodió la tarjeta |
 | Alerta | Unidad del registro que la origina |
 | Ticket | Unidad de quien lo creó |
-| Bitácora y accesos | Sin filtro de unidad: se controla solo por permiso |
+| Bitácora y accesos | Sin filtro de unidad: se controla solo por permiso. Exportarlos exige `auditoria.exportar` y además el permiso para consultarlos. El historial de una ficha (`docs/06`, regla 8) lo ve quien puede ver la ficha (supuesto de T1.6) |
 | Unidad organizacional, centro de responsabilidad | La propia unidad; la del centro, en su caso |
 | Rol y su matriz de permisos | Toda la institución: se consultan, crean, editan y desactivan con `admin.roles` de alcance nacional. Sin ese alcance, la pantalla y las acciones responden «sin permiso» |
 | Asignación de un rol a un usuario | Su unidad de alcance. Asignar y quitar exigen `admin.usuarios` sobre esa unidad. Un rol que da algún permiso de administración (`admin.*`) solo lo asigna o lo quita quien además tiene `admin.roles` con alcance nacional: así nadie con alcance regional crea otros administradores |

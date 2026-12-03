@@ -28,6 +28,9 @@ export async function menuPrincipal(page: Page): Promise<Locator> {
 export async function elegir(page: Page, etiqueta: string, opcion: string): Promise<void> {
   await page.getByLabel(etiqueta, { exact: true }).click();
   await page.getByRole('option', { name: opcion, exact: true }).click();
+  // Al terminar de cerrarse, la lista devuelve el foco a su campo. Si la prueba ya está escribiendo
+  // en otro campo, ese texto se pierde: en el teléfono el cierre tarda más.
+  await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 /**

@@ -69,3 +69,15 @@ describe('B.2 menú según los permisos', () => {
     expect(puedeVerEntrada(new Set(['administracion']), administracion)).toBe(false);
   });
 });
+
+describe('B.2 B.3 B.4 entrada de auditoría', () => {
+  test('B.3 B.4 Auditoría aparece con el permiso de consultar la bitácora o el registro de accesos', () => {
+    const auditoria = MENU_PRINCIPAL.find((entrada) => entrada.ruta === '/auditoria');
+    if (!auditoria) throw new Error('Falta la entrada Auditoría');
+
+    expect(puedeVerEntrada(new Set(['auditoria.ver_bitacora']), auditoria)).toBe(true);
+    expect(puedeVerEntrada(new Set(['auditoria.ver_accesos']), auditoria)).toBe(true);
+    expect(puedeVerEntrada(new Set(['admin.usuarios']), auditoria)).toBe(false);
+    expect(rutasDelRol('Auditor')).toContain('/auditoria');
+  });
+});

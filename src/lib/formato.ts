@@ -5,7 +5,7 @@
  * fechas se guardan en UTC y se muestran en `America/Santiago`, que cambia de horario en el año.
  */
 
-const ZONA_HORARIA = 'America/Santiago';
+export const ZONA_HORARIA = 'America/Santiago';
 
 const montos = new Intl.NumberFormat('es-CL', {
   style: 'currency',

@@ -4,6 +4,10 @@ import { notFound } from 'next/navigation';
 
 import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
+import {
+  NavegacionDeSecciones,
+  seccionesDeFicha,
+} from '@/components/comunes/navegacion-de-secciones';
 import { BotonDeEstado } from '@/components/unidades/boton-de-estado';
 import { FormularioDeEdicion } from '@/components/unidades/formulario-de-edicion';
 import { obtenerCentro } from '@/server/consultas/unidades';
@@ -20,6 +24,7 @@ export default async function FichaDeCentro({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const centro = await obtenerCentro(usuario, id);
   if (!centro) notFound();
+  const ruta = `/administracion/centros-responsabilidad/${centro.id}`;
 
   // Un centro desactivado de una unidad desactivada no se puede reactivar hasta reactivar la unidad.
   const puedeCambiarEstado = centro.activo || centro.unidad.activa;
@@ -48,6 +53,12 @@ export default async function FichaDeCentro({ params }: { params: Promise<{ id: 
           />
         )}
       </div>
+
+      <NavegacionDeSecciones
+        etiqueta="Secciones de la ficha"
+        secciones={seccionesDeFicha(ruta)}
+        actual={ruta}
+      />
 
       <section aria-labelledby="datos-del-centro" className="space-y-3">
         <h2 id="datos-del-centro" className="text-lg font-semibold">

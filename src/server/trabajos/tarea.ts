@@ -24,11 +24,19 @@ export type TareaProgramada = {
    * son la misma: la segunda no hace nada.
    */
   franja: (instante: Date) => Date;
+  /**
+   * Tiempo máximo de la transacción de la tarea, en milisegundos, para una tarea que recorre muchos
+   * datos. Sin él, rige el de Prisma: 5 segundos.
+   */
+  tiempoMaximo?: number;
   /** Trabajo de la tarea. Devuelve un detalle breve para el registro, sin datos personales. */
   ejecutar: (contexto: ContextoDeTarea) => Promise<Prisma.InputJsonObject | null>;
 };
 
-/** Inicio del tramo de `minutos` que contiene `instante`. Sirve para tramos que dividen la hora. */
+/**
+ * Inicio del tramo de `minutos` que contiene `instante`. Sirve para tramos que dividen la hora. Una
+ * tarea diaria usa `inicioDelDiaDe` (src/lib/fechas.ts), que sigue el día de Chile.
+ */
 export function inicioDeFranja(instante: Date, minutos: number): Date {
   const largo = minutos * 60_000;
   return new Date(Math.floor(instante.getTime() / largo) * largo);

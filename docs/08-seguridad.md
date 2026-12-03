@@ -98,10 +98,12 @@
 |---|---|
 | Solo inserción | Ningún código actualiza ni borra `EventoAuditoria` ni `RegistroAcceso` |
 | Base de datos | Un disparador rechaza `UPDATE` y `DELETE`, y el usuario de la aplicación no tiene esos permisos |
-| Cadena de huellas | Cada evento incluye la huella del anterior. Una tarea diaria verifica la cadena y avisa si se rompe |
+| Cadena de huellas | Cada evento incluye la huella del anterior (definición en `docs/04`, «EventoAuditoria»). La única función que escribe eventos es `registrarEnBitacora` (`src/server/auditoria/bitacora.ts`): bloquea la punta de la cadena (`cadena_auditoria`), calcula las huellas, inserta los eventos y mueve la punta, todo en la transacción del cambio |
+| Verificación | La tarea `auditoria.verificar_cadena` (diaria, 01:30) recorre la bitácora en orden y recalcula cada huella. La cadena queda alterada si un evento no coincide con su huella, si su huella anterior no es la del evento previo o si el final no coincide con la punta. El resultado queda en `ejecucion_tarea`, la pantalla de la bitácora muestra el último, y una cadena alterada escribe un error en el registro del servidor. La alerta en la plataforma llega con T7.1 |
+| Alcance | La cadena delata un evento alterado, borrado o insertado a mano. Quien tenga el usuario dueño de la base podría reescribirla entera: eso lo cubren los respaldos verificados (K.22, T8.3), que guardan copias anteriores fuera del servidor |
 | Misma transacción | El evento se escribe en la misma transacción que el cambio |
 | Sin pantalla de edición | No existe interfaz ni acción para modificar la bitácora, para ningún rol |
-| Prueba | Una prueba de integración intenta actualizar y borrar un evento con el usuario de la aplicación, y espera el rechazo |
+| Prueba | Una prueba de integración intenta actualizar y borrar un evento con el usuario de la aplicación, y espera el rechazo. Otra altera un evento con el dueño de la tabla y espera que la verificación lo encuentre |
 
 ## 8. Transporte y navegador (B.6)
 

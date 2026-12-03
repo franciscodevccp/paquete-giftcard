@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { leerDia } from './fechas';
+
 /**
  * Parámetros de los listados (docs/06-modulos-y-pantallas.md, regla 3).
  *
@@ -17,13 +19,19 @@ export type Direccion = 'asc' | 'desc';
 /** Parámetros de búsqueda tal como los entrega Next.js a una página. */
 export type ParametrosDeBusqueda = Record<string, string | string[] | undefined>;
 
+/**
+ * Un filtro de la URL: una lista cerrada de valores permitidos, texto libre (recortado como la
+ * búsqueda) o un día escrito «aaaa-mm-dd», que la consulta lee en hora de Chile.
+ */
+export type TipoDeFiltro = readonly string[] | 'texto' | 'dia';
+
 export type ConfiguracionDeListado<O extends string, F extends string> = {
   /** Columnas por las que se puede ordenar. */
   ordenes: readonly [O, ...O[]];
   ordenPorDefecto: O;
   direccionPorDefecto?: Direccion;
-  /** Valores permitidos de cada filtro. */
-  filtros?: Readonly<Record<F, readonly string[]>>;
+  /** Valores permitidos de cada filtro, o su tipo si es texto libre o un día. */
+  filtros?: Readonly<Record<F, TipoDeFiltro>>;
 };
 
 export type ParametrosDeListado<O extends string, F extends string> = {
@@ -44,15 +52,22 @@ function parametro<T extends z.ZodType>(esquema: T) {
   return z.preprocess((valor) => (Array.isArray(valor) ? (valor as unknown[])[0] : valor), esquema);
 }
 
+const textoLibre = z.string().transform((texto) => texto.trim().slice(0, LARGO_MAXIMO_DE_BUSQUEDA));
+
+/** Esquema del valor de un filtro según su tipo. */
+function esquemaDeFiltro(tipo: TipoDeFiltro): z.ZodType<string> {
+  if (tipo === 'texto') return textoLibre;
+  if (tipo === 'dia') return z.string().refine((texto) => leerDia(texto) !== null);
+  return z.string().refine((texto) => tipo.includes(texto));
+}
+
 /** Lee y valida los parámetros de un listado. Lo desconocido o inválido toma el valor por defecto. */
 export function leerParametrosDeListado<O extends string, F extends string = never>(
   parametros: ParametrosDeBusqueda,
   configuracion: ConfiguracionDeListado<O, F>,
 ): ParametrosDeListado<O, F> {
   const esquema = z.object({
-    q: parametro(
-      z.string().transform((texto) => texto.trim().slice(0, LARGO_MAXIMO_DE_BUSQUEDA)),
-    ).catch(''),
+    q: parametro(textoLibre).catch(''),
     pagina: parametro(z.coerce.number().int().min(1)).catch(1),
     tamano: parametro(
       z.coerce
@@ -65,11 +80,11 @@ export function leerParametrosDeListado<O extends string, F extends string = nev
   const leidos = esquema.parse(parametros);
 
   const filtros: Partial<Record<F, string>> = {};
-  const permitidos = (configuracion.filtros ?? {}) as Readonly<Record<F, readonly string[]>>;
-  for (const clave of Object.keys(permitidos) as F[]) {
-    const valor = parametro(z.string().refine((texto) => permitidos[clave].includes(texto)));
-    const resultado = valor.safeParse(parametros[clave]);
-    if (resultado.success) filtros[clave] = resultado.data;
+  const tipos = (configuracion.filtros ?? {}) as Readonly<Record<F, TipoDeFiltro>>;
+  for (const clave of Object.keys(tipos) as F[]) {
+    const resultado = parametro(esquemaDeFiltro(tipos[clave])).safeParse(parametros[clave]);
+    // Un texto vacío es lo mismo que no filtrar.
+    if (resultado.success && resultado.data !== '') filtros[clave] = resultado.data;
   }
 
   return {

@@ -19,20 +19,23 @@ export async function ejecutarTarea(
 ): Promise<ResultadoDeEjecucion> {
   const franja = tarea.franja(instante);
 
-  return db.$transaction(async (tx) => {
-    const { count } = await tx.ejecucionTarea.createMany({
-      data: [{ tarea: tarea.nombre, franja }],
-      skipDuplicates: true,
-    });
-    if (count === 0) return 'ya-ejecutada';
-
-    const detalle = await tarea.ejecutar({ tx, franja });
-    if (detalle) {
-      await tx.ejecucionTarea.update({
-        where: { tarea_franja: { tarea: tarea.nombre, franja } },
-        data: { detalle },
+  return db.$transaction(
+    async (tx) => {
+      const { count } = await tx.ejecucionTarea.createMany({
+        data: [{ tarea: tarea.nombre, franja }],
+        skipDuplicates: true,
       });
-    }
-    return 'ejecutada';
-  });
+      if (count === 0) return 'ya-ejecutada';
+
+      const detalle = await tarea.ejecutar({ tx, franja });
+      if (detalle) {
+        await tx.ejecucionTarea.update({
+          where: { tarea_franja: { tarea: tarea.nombre, franja } },
+          data: { detalle },
+        });
+      }
+      return 'ejecutada';
+    },
+    tarea.tiempoMaximo === undefined ? undefined : { timeout: tarea.tiempoMaximo },
+  );
 }

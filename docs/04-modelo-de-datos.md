@@ -46,7 +46,7 @@ LoteCarga ─┘                         ├─ TraspasoTarjeta ── Traspaso
 FlujoAprobacion ── NivelFlujo
 ReglaAlerta ── Alerta ── Notificacion ── CorreoEnviado
 Ticket ── TicketEvento          AvisoMantencion          InformeDisponibilidad
-EventoAuditoria                 RegistroAcceso
+EventoAuditoria ── CadenaAuditoria    RegistroAcceso
 Catalogo ── ItemCatalogo        Parametro                Feriado
 ReportePersonalizado            ParametrosGuardados      PanelUsuario     BusquedaGuardada
 ```
@@ -376,20 +376,33 @@ Tipos de alerta: `RENDICION_PENDIENTE`, `PLAZO_POR_VENCER`, `PLAZO_VENCIDO`, `SA
 
 ### EventoAuditoria
 
-Bitácora (B.4). **Solo inserción.** Un disparador de PostgreSQL rechaza `UPDATE` y `DELETE` sobre la tabla, y el usuario de base de datos de la aplicación no tiene esos permisos.
+Bitácora (B.4). **Solo inserción.** Un disparador de PostgreSQL rechaza `UPDATE` y `DELETE` sobre la tabla, y el usuario de base de datos de la aplicación no tiene esos permisos. Se agregó en T1.6.
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `id` | `BigInt` autoincremental | Orden total |
+| `id` | `BigInt` autoincremental | Orden total. Es también el orden de la cadena de huellas |
 | `fecha` | fecha y hora | |
-| `usuarioId`, `usuarioNombre`, `rolNombre` | | Copia al momento del hecho. Nulo si es el sistema |
+| `usuarioId`, `usuarioNombre`, `rolNombre` | | Copia al momento del hecho. Nulo si es el sistema. `rolNombre` lleva los roles vigentes del usuario, separados por comas |
 | `modulo`, `accion` | texto | Por ejemplo `tarjetas`, `CAMBIO_ESTADO` |
 | `entidadTipo`, `entidadId`, `entidadFolio` | texto | |
 | `descripcion` | texto | Frase legible |
 | `datosAntes`, `datosDespues` | JSON | Solo los campos que cambiaron. Sin contraseñas ni secretos |
 | `resultado` | enum | `OK`, `DENEGADO`, `ERROR` |
-| `ip`, `agenteUsuario` | texto | |
-| `hashAnterior`, `hash` | texto | Cadena de huellas: cada evento incluye la huella del anterior |
+| `ip`, `agenteUsuario` | texto | `agenteUsuario` recortado a 500 caracteres |
+| `hashAnterior`, `hash` | texto | Cadena de huellas: cada evento incluye la huella del anterior. `hash` es el SHA-256, en hexadecimal, del JSON canónico (claves en orden, sin espacios, los campos vacíos como `null`) de todos los campos del evento salvo `id` y `hash`, con `hashAnterior` incluido y la fecha en formato ISO. `hashAnterior` es nulo solo en el primer evento |
+
+### CadenaAuditoria
+
+Punta de la cadena de huellas de la bitácora (T1.6). Una sola fila, con `id = 1`:
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | `Int` | Siempre 1 |
+| `ultimoHash` | texto, opcional | Huella del último evento. Nulo mientras la bitácora está vacía |
+| `eventos` | `BigInt` | Cantidad de eventos de la cadena |
+| `actualizadaEn` | fecha y hora | |
+
+Quien escribe en la bitácora toma primero esta fila con un `upsert`, que la bloquea hasta el fin de su transacción: así dos transacciones no encadenan sus eventos al mismo anterior. La verificación diaria compara el final de la cadena con esta fila, para notar si se borraron los últimos eventos. La aplicación la lee, la crea y la actualiza; no la borra.
 
 ### RegistroAcceso
 
@@ -475,7 +488,8 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes |
 | `gasto` | (`tarjeta_id`), (`rendicion_id`), (`rut_emisor`, `numero_documento`, `monto`) | Historial y duplicados |
 | `documento` | GIN en `busqueda`; (`sha256`); (`rendicion_id`); (`raiz_id`) | Búsqueda, duplicados y versiones |
-| `evento_auditoria` | (`fecha`), (`usuario_id`, `fecha`), (`entidad_tipo`, `entidad_id`) | Consulta de la bitácora |
+| `evento_auditoria` | (`fecha`), (`usuario_id`, `fecha`), (`entidad_tipo`, `entidad_id`); disparador `solo_insercion` | Consulta de la bitácora; inalterable |
+| `cadena_auditoria` | `CHECK (id = 1)` y `CHECK (eventos >= 0)` | Una sola punta de la cadena |
 | `registro_acceso` | (`fecha`), (`usuario_id`, `fecha`); disparador `solo_insercion` | Consulta del registro de accesos; inalterable |
 | `user` | Único en `email`; `CHECK` de correo en minúsculas y de `estado` válido | Ingreso (B.5) |
 | `alerta` | Único en `clave`; (`estado`, `unidad_id`) | Sin duplicados; centro de alertas |

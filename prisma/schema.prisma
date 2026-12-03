@@ -31,6 +31,7 @@ model User {
   sessions         Session[]
   accounts         Account[]
   registroAccesos  RegistroAcceso[]
+  eventosAuditoria EventoAuditoria[]
 
   debeCambiarClave       Boolean                 @default(false)
   unidadOrganizacionals  UnidadOrganizacional[]  @relation("UnidadesCreadas")
@@ -283,6 +284,64 @@ model RegistroAcceso {
   @@index([fecha])
   @@index([usuarioId, fecha])
   @@map("registro_acceso")
+}
+
+/// Resultado de una acción en la bitácora.
+enum ResultadoEvento {
+  OK
+  DENEGADO
+  ERROR
+}
+
+/// Bitácora de auditoría (B.4, J.13). Solo inserción: la aplicación no tiene permiso para
+/// modificarla y un disparador rechaza cualquier cambio o borrado (docs/04, «EventoAuditoria»). La
+/// escribe solo `registrarEnBitacora` (src/server/auditoria/bitacora.ts), que encadena las huellas.
+model EventoAuditoria {
+  /// Orden total de los eventos y de la cadena de huellas.
+  id            BigInt          @id @default(autoincrement())
+  fecha         DateTime        @db.Timestamptz(3)
+  /// Copia al momento del hecho. Nulo si es el sistema.
+  usuarioId     String?         @map("usuario_id") @db.Uuid
+  /// Sin acciones en cascada: nada que pase con el usuario modifica la bitácora.
+  usuario       User?           @relation(fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  usuarioNombre String?         @map("usuario_nombre")
+  /// Roles vigentes del usuario, separados por comas.
+  rolNombre     String?         @map("rol_nombre")
+  modulo        String
+  accion        String
+  entidadTipo   String?         @map("entidad_tipo")
+  entidadId     String?         @map("entidad_id")
+  entidadFolio  String?         @map("entidad_folio")
+  descripcion   String
+  /// Solo los campos que cambiaron, sin contraseñas ni secretos.
+  datosAntes    Json?           @map("datos_antes")
+  datosDespues  Json?           @map("datos_despues")
+  resultado     ResultadoEvento
+  ip            String?
+  agenteUsuario String?         @map("agente_usuario")
+  /// Huella del evento anterior. Nula solo en el primero.
+  hashAnterior  String?         @map("hash_anterior")
+  /// SHA-256 del evento con la huella del anterior (docs/04, «EventoAuditoria»).
+  hash          String
+
+  @@index([fecha])
+  @@index([usuarioId, fecha])
+  @@index([entidadTipo, entidadId])
+  @@map("evento_auditoria")
+}
+
+/// Punta de la cadena de huellas: una sola fila, que bloquea quien escribe en la bitácora para
+/// que dos transacciones no encadenen sus eventos al mismo anterior (docs/04, «CadenaAuditoria»).
+model CadenaAuditoria {
+  /// Siempre 1.
+  id            Int      @id
+  /// Huella del último evento. Nula mientras la bitácora está vacía.
+  ultimoHash    String?  @map("ultimo_hash")
+  /// Cantidad de eventos de la cadena.
+  eventos       BigInt   @default(0)
+  actualizadaEn DateTime @default(now()) @updatedAt @map("actualizada_en") @db.Timestamptz(3)
+
+  @@map("cadena_auditoria")
 }
 
 // 11. Tareas en segundo plano

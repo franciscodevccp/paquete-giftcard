@@ -11,7 +11,7 @@ Cada pantalla indica su ruta, lo que muestra, las acciones que ofrece y los requ
 5. **Los estados se muestran con etiqueta de texto y color.** Nunca solo con color.
 6. **Los botones que el usuario no puede usar no se muestran.** El servidor comprueba el permiso igual.
 7. **Los errores se dicen en español claro**, indican qué hacer y nunca muestran detalles técnicos.
-8. **Cada ficha tiene una pestaña «Historial»** con los eventos de ese registro.
+8. **Cada ficha tiene una pestaña «Historial»** con los eventos de ese registro. Desde T1.6 es la ruta hija `historial` de la ficha (por ejemplo `/administracion/usuarios/[id]/historial`), con fecha, usuario, acción, descripción y resultado. La ve quien puede ver la ficha (supuesto), y cada evento enlaza a su detalle en la bitácora si el usuario tiene `auditoria.ver_bitacora`. El historial de un usuario y el de un rol suman las asignaciones de roles que los tocan.
 9. **Accesibilidad básica:** etiquetas en todos los campos, navegación por teclado, foco visible y contraste suficiente.
 10. **Franjas fijas:** aviso de mantención vigente y, en la DEMO, la leyenda «Ambiente de demostración con datos ficticios».
 
@@ -30,7 +30,7 @@ El menú se arma según los permisos del usuario. Orden y nombres:
 | Alertas | `/alertas` | `alertas.ver` |
 | Documentos | `/documentos` | `documentos.ver` |
 | Reportes | `/reportes` | `reportes.ver` |
-| Auditoría | `/auditoria/bitacora` | `auditoria.ver_bitacora` |
+| Auditoría | `/auditoria` | Cualquier permiso `auditoria.*`. Lleva a la bitácora o, si solo puede consultar los accesos, al registro de accesos |
 | Soporte | `/soporte` | `soporte.crear_ticket` |
 | Administración | `/administracion` | Cualquier permiso `admin.*` |
 | Ayuda | `/ayuda` | Todos |
@@ -206,10 +206,11 @@ Todas las pantallas de reporte tienen la misma estructura:
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |
 |---|---|---|---|
-| `/auditoria/bitacora` | Bitácora de auditoría | Fecha, usuario, módulo, acción, registro y resultado. Filtros por usuario, módulo, acción, registro, fechas y resultado. Al abrir un evento se ven los valores anterior y nuevo. Exportación | B.4 |
+| `/auditoria/bitacora` | Bitácora de auditoría | Fecha, usuario, módulo, acción, registro y resultado. Filtros por usuario, módulo, acción, registro, fechas y resultado. Al abrir un evento se ven los valores anterior y nuevo. Exportación. Arriba, el resultado de la última verificación de la cadena de huellas | B.4, J.13 |
+| `/auditoria/bitacora/[id]` | Detalle del evento | Fecha, usuario, rol, módulo, acción, registro (con enlace a su ficha), descripción, resultado, IP, navegador y huellas. Tabla con cada campo que cambió, su valor anterior y su valor nuevo | B.4 |
 | `/auditoria/accesos` | Registro de accesos | Ingresos, intentos fallidos, cierres, bloqueos y recuperaciones, con IP. Filtros por usuario, evento y fechas. Exportación | B.3 |
 
-Ninguna de las dos pantallas tiene botones para editar o borrar.
+Ninguna de las pantallas tiene botones para editar o borrar. Una navegación arriba lleva de la bitácora al registro de accesos, según los permisos del usuario. «Exportar a Excel» aparece con `auditoria.exportar` y descarga lo que muestran los filtros, hasta 30.000 filas (supuesto: con más, el botón pide acotar los filtros). Las fechas de los filtros son días en hora de Chile, y «hasta» incluye el día completo.
 
 ## 12. Soporte
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   crearClienteDeAcciones,
   SOBRE_SU_PROPIA_CUENTA,
+  transaccionDeLaAplicacion,
   type ContextoDeServicio,
   type ContextoDeUsuario,
   type EventoDeBitacora,
@@ -62,6 +63,8 @@ type Opciones = {
   conLimite?: boolean;
   /** La acción no exige un permiso: cualquier usuario la usa sobre su propia cuenta. */
   sobreSuPropiaCuenta?: boolean;
+  /** Plazo propio de la transacción, en milisegundos. */
+  tiempoMaximo?: number;
 };
 
 async function insertar(ctx: ContextoDeServicio, nombre: string): Promise<void> {
@@ -99,16 +102,16 @@ function escenario(opciones: Opciones = {}) {
     obtenerOrigen: () =>
       Promise.resolve({ ip: '203.0.113.7', agenteUsuario: 'Navegador de prueba' }),
     bitacora: {
-      registrar(evento) {
-        orden.push(`bitacora:${evento.resultado}`);
-        if (opciones.bitacoraFalla && evento.resultado === 'OK') {
+      registrar(nuevos) {
+        for (const evento of nuevos) orden.push(`bitacora:${evento.resultado}`);
+        if (opciones.bitacoraFalla && nuevos.some((evento) => evento.resultado === 'OK')) {
           return Promise.reject(new Error('La bitácora no responde'));
         }
-        eventos.push(evento);
+        eventos.push(...nuevos);
         return Promise.resolve();
       },
     },
-    enTransaccion: (trabajo) => db.$transaction(trabajo),
+    enTransaccion: transaccionDeLaAplicacion,
     registro: crearRegistro({
       destino: { write: (linea: string) => void lineasDelRegistro.push(linea) },
       nivel: 'info',
@@ -141,6 +144,7 @@ function escenario(opciones: Opciones = {}) {
         return entrada;
       }),
     servicio: opciones.servicio ?? servicioPorDefecto,
+    tiempoMaximo: opciones.tiempoMaximo,
   });
 
   const lineas = () =>
@@ -325,6 +329,30 @@ describe('B.4 cliente de acciones', () => {
       'bitacora:ERROR',
     ]);
     expect(await registrosGuardados()).toEqual([]);
+  });
+
+  test('L.5 B.4 una acción larga declara su plazo de transacción y, si lo pasa, no guarda nada ni deja un evento de éxito', async () => {
+    /** Servicio que tarda 300 ms antes de escribir. */
+    const servicioLento: Servicio = async (entrada, ctx) => {
+      await new Promise((resolver) => setTimeout(resolver, 300));
+      await insertar(ctx, entrada.nombre);
+      return { nombre: entrada.nombre };
+    };
+
+    // Con un plazo de 100 ms, la transacción vence antes de que el servicio escriba.
+    const conPlazoCorto = escenario({ servicio: servicioLento, tiempoMaximo: 100 });
+    const vencida = await conPlazoCorto.accion({ nombre: 'Tarjeta lenta' });
+
+    expect(vencida).toMatchObject({ ok: false, error: { tipo: 'ERROR_INTERNO' } });
+    expect(conPlazoCorto.eventos.map((evento) => evento.resultado)).toEqual(['ERROR']);
+    expect(await registrosGuardados()).toEqual([]);
+
+    // Sin plazo propio rige el de Prisma, 5 segundos, y el mismo servicio termina.
+    const conPlazoDePrisma = escenario({ servicio: servicioLento });
+    const terminada = await conPlazoDePrisma.accion({ nombre: 'Tarjeta lenta' });
+
+    expect(terminada).toEqual({ ok: true, datos: { nombre: 'Tarjeta lenta' } });
+    expect(await registrosGuardados()).toEqual(['Tarjeta lenta']);
   });
 
   test('BASE el límite de uso rechaza la acción al superarlo', async () => {

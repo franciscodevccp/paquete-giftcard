@@ -14,6 +14,12 @@ import { leerParametrosDeCarga } from '@/server/parametros';
 /** Tamaño máximo del archivo. Next.js acepta hasta 1 MB por acción de servidor. */
 export const TAMANO_MAXIMO_DE_CARGA = 1024 * 1024;
 
+/**
+ * Plazo de la transacción de una carga masiva, en milisegundos. Guarda hasta 5.000 filas con un
+ * evento de bitácora por fila, y el plazo de Prisma (5 segundos) le deja poco margen (docs/07).
+ */
+export const PLAZO_DE_LA_CARGA_MASIVA = 30_000;
+
 export type ArchivoDeCarga = { nombre: string; contenido: Uint8Array };
 
 /** Entrada de las acciones de carga masiva: el archivo que sube el usuario. */

@@ -4,6 +4,7 @@ import type { Logger } from 'pino';
 import { z } from 'zod';
 
 import type { Prisma } from '@/generated/prisma/client';
+import { bitacoraDeLaAplicacion } from '@/server/auditoria/bitacora';
 import { db } from '@/server/db';
 import {
   ErrorDeAplicacion,
@@ -72,9 +73,9 @@ export type EventoDeBitacora = DetalleDeEvento & {
   agenteUsuario: string | null;
 };
 
-/** Escribe un evento. Con `tx`, dentro de esa transacción. La tarea T1.6 la escribe en la base. */
+/** Escribe eventos en orden. Con `tx`, dentro de esa transacción; sin ella, en una propia. */
 export type Bitacora = {
-  registrar(evento: EventoDeBitacora, tx?: ClienteDeTransaccion): Promise<void>;
+  registrar(eventos: readonly EventoDeBitacora[], tx?: ClienteDeTransaccion): Promise<void>;
 };
 
 export type ContextoDeServicio = {
@@ -97,13 +98,23 @@ export type DefinicionDeAccion<E, S> = {
   servicio: (entrada: E, ctx: ContextoDeServicio) => Promise<S>;
   /** Límite de uso por usuario (docs/08-seguridad.md, sección 9). */
   limite?: NombreDeLimite;
+  /**
+   * Tiempo máximo de la transacción, en milisegundos, para una acción que escribe muchos datos,
+   * como una carga masiva. Sin él, rige el de Prisma: 5 segundos.
+   */
+  tiempoMaximo?: number;
 };
+
+export type OpcionesDeTransaccion = { tiempoMaximo?: number };
 
 export type DependenciasDelCliente = {
   obtenerSesion: () => Promise<ContextoDeUsuario | null>;
   obtenerOrigen: () => Promise<{ ip: string | null; agenteUsuario: string | null }>;
   bitacora: Bitacora;
-  enTransaccion: <T>(trabajo: (tx: ClienteDeTransaccion) => Promise<T>) => Promise<T>;
+  enTransaccion: <T>(
+    trabajo: (tx: ClienteDeTransaccion) => Promise<T>,
+    opciones: OpcionesDeTransaccion,
+  ) => Promise<T>;
   registro: Logger;
   exigirLimite: (nombre: NombreDeLimite, clave: string) => Promise<void>;
 };
@@ -159,20 +170,24 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
         if (!validacion.success) throw new ErrorDeValidacion(erroresPorCampo(validacion.error));
 
         // 4 y 5. Servicio y bitácora del éxito, en una sola transacción
-        const datos = await dependencias.enTransaccion(async (tx) => {
-          const anotados: DetalleDeEvento[] = [];
-          const resultado = await definicion.servicio(validacion.data, {
-            usuario: conSesion,
-            tx,
-            anotarEvento: (detalle) => anotados.push(detalle),
-          });
-          const detalles =
-            anotados.length > 0 ? anotados : [{ descripcion: definicion.descripcion }];
-          for (const detalle of detalles) {
-            await dependencias.bitacora.registrar(evento('OK', detalle), tx);
-          }
-          return resultado;
-        });
+        const datos = await dependencias.enTransaccion(
+          async (tx) => {
+            const anotados: DetalleDeEvento[] = [];
+            const resultado = await definicion.servicio(validacion.data, {
+              usuario: conSesion,
+              tx,
+              anotarEvento: (detalle) => anotados.push(detalle),
+            });
+            const detalles =
+              anotados.length > 0 ? anotados : [{ descripcion: definicion.descripcion }];
+            await dependencias.bitacora.registrar(
+              detalles.map((detalle) => evento('OK', detalle)),
+              tx,
+            );
+            return resultado;
+          },
+          { tiempoMaximo: definicion.tiempoMaximo },
+        );
 
         // 6. Respuesta
         return { ok: true, datos };
@@ -198,11 +213,11 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
 
         // 5. Bitácora del rechazo, fuera de la transacción que no se confirmó.
         try {
-          await dependencias.bitacora.registrar(
+          await dependencias.bitacora.registrar([
             evento(conocido?.enBitacora ?? 'ERROR', {
               descripcion: `${definicion.descripcion}: rechazada (${conocido?.tipo ?? 'ERROR_INTERNO'}, código ${codigo})`,
             }),
-          );
+          ]);
         } catch (errorDeBitacora) {
           dependencias.registro.error(
             { ...diagnostico, err: errorDeBitacora },
@@ -287,23 +302,18 @@ async function origenDeLaPeticion() {
   return { ip: cabeceras.get('x-real-ip'), agenteUsuario: cabeceras.get('user-agent') };
 }
 
-/**
- * Hasta T1.6 la bitácora escribe cada evento en el registro del servidor. T1.6 la reemplaza por la
- * función que lo inserta en `evento_auditoria`, dentro de la transacción.
- */
-const bitacoraEnElRegistro: Bitacora = {
-  registrar(evento) {
-    registro.info({ bitacora: evento }, 'Evento de bitácora');
-    return Promise.resolve();
-  },
-};
+/** Transacción de Prisma con el plazo que declara la acción, o el de Prisma si no declara uno. */
+export const transaccionDeLaAplicacion: DependenciasDelCliente['enTransaccion'] = (
+  trabajo,
+  { tiempoMaximo },
+) => db.$transaction(trabajo, tiempoMaximo === undefined ? undefined : { timeout: tiempoMaximo });
 
 /** Cliente de la aplicación. */
 export const definirAccion = crearClienteDeAcciones({
   obtenerSesion: obtenerContextoDeUsuario,
   obtenerOrigen: origenDeLaPeticion,
-  bitacora: bitacoraEnElRegistro,
-  enTransaccion: (trabajo) => db.$transaction(trabajo),
+  bitacora: bitacoraDeLaAplicacion,
+  enTransaccion: transaccionDeLaAplicacion,
   registro,
   exigirLimite,
 });

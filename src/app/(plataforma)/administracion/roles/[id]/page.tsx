@@ -3,6 +3,10 @@ import { notFound } from 'next/navigation';
 
 import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
+import {
+  NavegacionDeSecciones,
+  seccionesDeFicha,
+} from '@/components/comunes/navegacion-de-secciones';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
 import { BotonDeEstadoDeRol } from '@/components/roles/boton-de-estado-de-rol';
 import { BotonQuitarRol } from '@/components/roles/boton-quitar-rol';
@@ -74,6 +78,12 @@ export default async function FichaDeRol({
           />
         )}
       </div>
+
+      <NavegacionDeSecciones
+        etiqueta="Secciones de la ficha"
+        secciones={seccionesDeFicha(ruta)}
+        actual={ruta}
+      />
 
       <section aria-labelledby="editar-rol" className="space-y-3">
         <h2 id="editar-rol" className="text-lg font-semibold">

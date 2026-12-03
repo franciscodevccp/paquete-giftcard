@@ -1,0 +1,438 @@
+import { z } from 'zod';
+
+import type {
+  EventoAcceso,
+  MetodoAcceso,
+  Prisma,
+  ResultadoEvento,
+} from '@/generated/prisma/client';
+import {
+  ACCIONES_DE_LA_BITACORA,
+  describirDetalleDeAcceso,
+  EVENTOS_DE_ACCESO,
+  MODULOS_DE_LA_BITACORA,
+  RESULTADOS_DEL_EVENTO,
+} from '@/lib/auditoria';
+import { diaSiguiente, inicioDelDiaEnChile, leerDia } from '@/lib/fechas';
+import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
+import { describirNavegador } from '@/lib/usuarios';
+import type { ResultadoDeVerificacion } from '@/server/auditoria/cadena';
+import { db } from '@/server/db';
+import type { ContextoDeUsuario } from '@/server/permisos/contexto';
+import { tienePermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
+import { TAREA_DE_VERIFICACION_DE_LA_CADENA } from '@/server/trabajos/verificar-cadena';
+
+import { obtenerRol } from './roles';
+import { obtenerCentro, obtenerUnidad } from './unidades';
+import { obtenerUsuario } from './usuarios';
+
+/**
+ * Lecturas de la bitácora de auditoría (B.4, J.13) y del registro de accesos (B.3). No tienen
+ * filtro de unidad: se controlan solo por permiso (docs/03-roles-y-permisos.md, «Reglas de
+ * alcance»). Sin el permiso, no devuelven nada. El historial de una ficha lo ve quien puede ver la
+ * ficha (docs/06-modulos-y-pantallas.md, regla 8).
+ */
+
+const claves = (nombres: Record<string, string>) => Object.keys(nombres);
+
+export const LISTADO_DE_LA_BITACORA = {
+  ordenes: ['fecha'],
+  ordenPorDefecto: 'fecha',
+  direccionPorDefecto: 'desc',
+  filtros: {
+    modulo: claves(MODULOS_DE_LA_BITACORA),
+    accion: claves(ACCIONES_DE_LA_BITACORA),
+    registro: 'texto',
+    resultado: claves(RESULTADOS_DEL_EVENTO),
+    desde: 'dia',
+    hasta: 'dia',
+  },
+} as const satisfies ConfiguracionDeListado<string, string>;
+
+export type FiltroDeLaBitacora = keyof typeof LISTADO_DE_LA_BITACORA.filtros;
+/** La búsqueda (`q`) es por usuario: su nombre o su correo. */
+export type ParametrosDeLaBitacora = ParametrosDeListado<'fecha', FiltroDeLaBitacora>;
+
+export const LISTADO_DE_ACCESOS = {
+  ordenes: ['fecha'],
+  ordenPorDefecto: 'fecha',
+  direccionPorDefecto: 'desc',
+  filtros: { evento: claves(EVENTOS_DE_ACCESO), desde: 'dia', hasta: 'dia' },
+} as const satisfies ConfiguracionDeListado<string, string>;
+
+export type FiltroDeAccesos = keyof typeof LISTADO_DE_ACCESOS.filtros;
+/** La búsqueda (`q`) es por usuario: su nombre, su correo o el correo intentado. */
+export type ParametrosDeAccesos = ParametrosDeListado<'fecha', FiltroDeAccesos>;
+
+export const LISTADO_DEL_HISTORIAL = {
+  ordenes: ['fecha'],
+  ordenPorDefecto: 'fecha',
+  direccionPorDefecto: 'desc',
+} as const satisfies ConfiguracionDeListado<string, never>;
+
+export type ParametrosDelHistorial = ParametrosDeListado<'fecha', never>;
+
+/** Condición de un período: desde el inicio de `desde` hasta el fin de `hasta`, en hora de Chile. */
+function periodo(desde: string | undefined, hasta: string | undefined): Prisma.DateTimeFilter {
+  const inicio = desde ? leerDia(desde) : null;
+  const fin = hasta ? leerDia(hasta) : null;
+  return {
+    ...(inicio ? { gte: inicioDelDiaEnChile(inicio) } : {}),
+    ...(fin ? { lt: inicioDelDiaEnChile(diaSiguiente(fin)) } : {}),
+  };
+}
+
+const textoSinMayusculas = (texto: string) => ({ contains: texto, mode: 'insensitive' as const });
+
+/** Condición de la bitácora para los filtros de la pantalla. La usa también la exportación. */
+export function condicionDeLaBitacora(
+  parametros: Pick<ParametrosDeLaBitacora, 'busqueda' | 'filtros'>,
+): Prisma.EventoAuditoriaWhereInput {
+  const { busqueda, filtros } = parametros;
+  const registro = filtros.registro;
+  return {
+    AND: [
+      busqueda
+        ? {
+            OR: [
+              { usuarioNombre: textoSinMayusculas(busqueda) },
+              { usuario: { email: textoSinMayusculas(busqueda) } },
+            ],
+          }
+        : {},
+      filtros.modulo ? { modulo: filtros.modulo } : {},
+      filtros.accion ? { accion: filtros.accion } : {},
+      filtros.resultado ? { resultado: filtros.resultado as ResultadoEvento } : {},
+      registro
+        ? { OR: [{ entidadFolio: textoSinMayusculas(registro) }, { entidadId: registro }] }
+        : {},
+      filtros.desde || filtros.hasta ? { fecha: periodo(filtros.desde, filtros.hasta) } : {},
+    ],
+  };
+}
+
+/** Condición del registro de accesos para los filtros de la pantalla. La usa la exportación. */
+export function condicionDeAccesos(
+  parametros: Pick<ParametrosDeAccesos, 'busqueda' | 'filtros'>,
+): Prisma.RegistroAccesoWhereInput {
+  const { busqueda, filtros } = parametros;
+  return {
+    AND: [
+      busqueda
+        ? {
+            OR: [
+              { usuario: { name: textoSinMayusculas(busqueda) } },
+              { usuario: { email: textoSinMayusculas(busqueda) } },
+              { correoIntentado: textoSinMayusculas(busqueda) },
+            ],
+          }
+        : {},
+      filtros.evento ? { evento: filtros.evento as EventoAcceso } : {},
+      filtros.desde || filtros.hasta ? { fecha: periodo(filtros.desde, filtros.hasta) } : {},
+    ],
+  };
+}
+
+/** Orden de los listados: lo más reciente primero, con el número de evento para desempatar. */
+export function ordenDeLaBitacora(
+  direccion: 'asc' | 'desc',
+): Prisma.EventoAuditoriaOrderByWithRelationInput[] {
+  return [{ fecha: direccion }, { id: direccion }];
+}
+
+export const COLUMNAS_DE_LA_FILA = {
+  id: true,
+  fecha: true,
+  usuarioId: true,
+  usuarioNombre: true,
+  rolNombre: true,
+  modulo: true,
+  accion: true,
+  entidadTipo: true,
+  entidadId: true,
+  entidadFolio: true,
+  descripcion: true,
+  resultado: true,
+  ip: true,
+} as const satisfies Prisma.EventoAuditoriaSelect;
+
+export type FilaDeEvento = {
+  /** Número del evento, en texto: es un entero de 64 bits. */
+  id: string;
+  fecha: Date;
+  usuario: { id: string | null; nombre: string | null; rol: string | null };
+  modulo: string;
+  accion: string;
+  registro: { tipo: string | null; id: string | null; folio: string | null };
+  descripcion: string;
+  resultado: ResultadoEvento;
+  ip: string | null;
+};
+
+type FilaLeida = Prisma.EventoAuditoriaGetPayload<{ select: typeof COLUMNAS_DE_LA_FILA }>;
+
+export function aFilaDeEvento(fila: FilaLeida): FilaDeEvento {
+  return {
+    id: fila.id.toString(),
+    fecha: fila.fecha,
+    usuario: { id: fila.usuarioId, nombre: fila.usuarioNombre, rol: fila.rolNombre },
+    modulo: fila.modulo,
+    accion: fila.accion,
+    registro: { tipo: fila.entidadTipo, id: fila.entidadId, folio: fila.entidadFolio },
+    descripcion: fila.descripcion,
+    resultado: fila.resultado,
+    ip: fila.ip,
+  };
+}
+
+function paginaDe(parametros: { pagina: number; tamano: number }) {
+  return { skip: (parametros.pagina - 1) * parametros.tamano, take: parametros.tamano };
+}
+
+/** Listado de la bitácora, con `auditoria.ver_bitacora`. */
+export async function listarEventos(
+  usuario: ContextoDeUsuario,
+  parametros: ParametrosDeLaBitacora,
+): Promise<{ filas: FilaDeEvento[]; total: number }> {
+  if (!tienePermiso(usuario, 'auditoria.ver_bitacora')) return { filas: [], total: 0 };
+  const where = condicionDeLaBitacora(parametros);
+  const [total, filas] = await Promise.all([
+    db.eventoAuditoria.count({ where }),
+    db.eventoAuditoria.findMany({
+      where,
+      orderBy: ordenDeLaBitacora(parametros.direccion),
+      ...paginaDe(parametros),
+      select: COLUMNAS_DE_LA_FILA,
+    }),
+  ]);
+  return { filas: filas.map(aFilaDeEvento), total };
+}
+
+export type DetalleDeEvento = FilaDeEvento & {
+  agenteUsuario: string | null;
+  datosAntes: unknown;
+  datosDespues: unknown;
+  hash: string;
+  hashAnterior: string | null;
+};
+
+/** Un evento de la bitácora por su número, con `auditoria.ver_bitacora`. Null si no existe. */
+export async function obtenerEvento(
+  usuario: ContextoDeUsuario,
+  id: string,
+): Promise<DetalleDeEvento | null> {
+  if (!tienePermiso(usuario, 'auditoria.ver_bitacora')) return null;
+  // El número llega desde la URL: si no es un entero positivo, el evento no existe.
+  if (!/^[1-9]\d{0,17}$/.test(id)) return null;
+  const evento = await db.eventoAuditoria.findUnique({
+    where: { id: BigInt(id) },
+    select: {
+      ...COLUMNAS_DE_LA_FILA,
+      agenteUsuario: true,
+      datosAntes: true,
+      datosDespues: true,
+      hash: true,
+      hashAnterior: true,
+    },
+  });
+  if (!evento) return null;
+  return {
+    ...aFilaDeEvento(evento),
+    agenteUsuario: evento.agenteUsuario,
+    datosAntes: evento.datosAntes,
+    datosDespues: evento.datosDespues,
+    hash: evento.hash,
+    hashAnterior: evento.hashAnterior,
+  };
+}
+
+const esquemaDeLaVerificacion = z.object({
+  eventos: z.number(),
+  integra: z.boolean(),
+  motivo: z.enum(['HUELLA_ALTERADA', 'ENLACE_ROTO', 'FINAL_DISTINTO']).nullable(),
+  primerEventoAlterado: z.string().nullable(),
+  huellaFinal: z.string().nullable(),
+}) satisfies z.ZodType<ResultadoDeVerificacion>;
+
+export type UltimaVerificacion = { fecha: Date; resultado: ResultadoDeVerificacion };
+
+/** Resultado de la última verificación diaria de la cadena de huellas, o null si no ha corrido. */
+export async function ultimaVerificacionDeLaCadena(
+  usuario: ContextoDeUsuario,
+): Promise<UltimaVerificacion | null> {
+  if (!tienePermiso(usuario, 'auditoria.ver_bitacora')) return null;
+  const ejecucion = await db.ejecucionTarea.findFirst({
+    where: { tarea: TAREA_DE_VERIFICACION_DE_LA_CADENA },
+    orderBy: { franja: 'desc' },
+    select: { iniciadaEn: true, detalle: true },
+  });
+  const resultado = esquemaDeLaVerificacion.safeParse(ejecucion?.detalle);
+  if (!ejecucion || !resultado.success) return null;
+  return { fecha: ejecucion.iniciadaEn, resultado: resultado.data };
+}
+
+export type FilaDeAcceso = {
+  id: string;
+  fecha: Date;
+  usuario: { id: string; nombre: string; correo: string } | null;
+  correoIntentado: string | null;
+  evento: EventoAcceso;
+  metodo: MetodoAcceso | null;
+  ip: string | null;
+  navegador: string;
+  detalle: string;
+};
+
+export const COLUMNAS_DEL_ACCESO = {
+  id: true,
+  fecha: true,
+  correoIntentado: true,
+  evento: true,
+  metodo: true,
+  ip: true,
+  agenteUsuario: true,
+  detalle: true,
+  usuario: { select: { id: true, name: true, email: true } },
+} as const satisfies Prisma.RegistroAccesoSelect;
+
+type AccesoLeido = Prisma.RegistroAccesoGetPayload<{ select: typeof COLUMNAS_DEL_ACCESO }>;
+
+export function aFilaDeAcceso(acceso: AccesoLeido): FilaDeAcceso {
+  return {
+    id: acceso.id,
+    fecha: acceso.fecha,
+    usuario: acceso.usuario && {
+      id: acceso.usuario.id,
+      nombre: acceso.usuario.name,
+      correo: acceso.usuario.email,
+    },
+    correoIntentado: acceso.correoIntentado,
+    evento: acceso.evento,
+    metodo: acceso.metodo,
+    ip: acceso.ip,
+    navegador: describirNavegador(acceso.agenteUsuario),
+    detalle: describirDetalleDeAcceso(acceso.detalle),
+  };
+}
+
+/** Registro de accesos, con `auditoria.ver_accesos`. */
+export async function listarAccesos(
+  usuario: ContextoDeUsuario,
+  parametros: ParametrosDeAccesos,
+): Promise<{ filas: FilaDeAcceso[]; total: number }> {
+  if (!tienePermiso(usuario, 'auditoria.ver_accesos')) return { filas: [], total: 0 };
+  const where = condicionDeAccesos(parametros);
+  const [total, filas] = await Promise.all([
+    db.registroAcceso.count({ where }),
+    db.registroAcceso.findMany({
+      where,
+      orderBy: [{ fecha: parametros.direccion }, { id: parametros.direccion }],
+      ...paginaDe(parametros),
+      select: COLUMNAS_DEL_ACCESO,
+    }),
+  ]);
+  return { filas: filas.map(aFilaDeAcceso), total };
+}
+
+/** Registros cuyos eventos forman un historial: su tipo en la bitácora y sus identificadores. */
+type RegistrosDelHistorial = readonly { tipo: string; ids: readonly string[] }[];
+
+async function historialDe(
+  registros: RegistrosDelHistorial,
+  parametros: ParametrosDelHistorial,
+): Promise<{ filas: FilaDeEvento[]; total: number }> {
+  const where: Prisma.EventoAuditoriaWhereInput = {
+    OR: registros
+      .filter(({ ids }) => ids.length > 0)
+      .map(({ tipo, ids }) => ({ entidadTipo: tipo, entidadId: { in: [...ids] } })),
+  };
+  const [total, filas] = await Promise.all([
+    db.eventoAuditoria.count({ where }),
+    db.eventoAuditoria.findMany({
+      where,
+      orderBy: ordenDeLaBitacora(parametros.direccion),
+      ...paginaDe(parametros),
+      select: COLUMNAS_DE_LA_FILA,
+    }),
+  ]);
+  return { filas: filas.map(aFilaDeEvento), total };
+}
+
+/** Historial de una unidad que el usuario puede ver, o null. */
+export async function historialDeUnidad(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const unidad = await obtenerUnidad(usuario, id);
+  if (!unidad) return null;
+  const eventos = await historialDe(
+    [{ tipo: 'UnidadOrganizacional', ids: [unidad.id] }],
+    parametros,
+  );
+  return { registro: unidad, ...eventos };
+}
+
+/** Historial de un centro de responsabilidad que el usuario puede ver, o null. */
+export async function historialDeCentro(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const centro = await obtenerCentro(usuario, id);
+  if (!centro) return null;
+  const eventos = await historialDe(
+    [{ tipo: 'CentroResponsabilidad', ids: [centro.id] }],
+    parametros,
+  );
+  return { registro: centro, ...eventos };
+}
+
+/**
+ * Historial de un rol, o null: sus cambios y las asignaciones del rol en las unidades donde el
+ * usuario administra usuarios, las mismas que muestra la ficha.
+ */
+export async function historialDeRol(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const rol = await obtenerRol(usuario, id);
+  if (!rol) return null;
+  const asignaciones = tienePermiso(usuario, 'admin.usuarios')
+    ? await db.usuarioRol.findMany({
+        where: { rolId: rol.id, unidad: unidadesEnAlcance(usuario, 'admin.usuarios') },
+        select: { id: true },
+      })
+    : [];
+  const eventos = await historialDe(
+    [
+      { tipo: 'Rol', ids: [rol.id] },
+      { tipo: 'UsuarioRol', ids: asignaciones.map(({ id: asignacion }) => asignacion) },
+    ],
+    parametros,
+  );
+  return { registro: rol, ...eventos };
+}
+
+/** Historial de un usuario, o null: sus cambios y las asignaciones de sus roles. */
+export async function historialDeUsuario(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const ficha = await obtenerUsuario(usuario, id);
+  if (!ficha) return null;
+  const asignaciones = await db.usuarioRol.findMany({
+    where: { usuarioId: ficha.id },
+    select: { id: true },
+  });
+  const eventos = await historialDe(
+    [
+      { tipo: 'Usuario', ids: [ficha.id] },
+      { tipo: 'UsuarioRol', ids: asignaciones.map(({ id: asignacion }) => asignacion) },
+    ],
+    parametros,
+  );
+  return { registro: ficha, ...eventos };
+}
