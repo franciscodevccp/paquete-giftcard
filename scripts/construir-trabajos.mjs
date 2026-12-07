@@ -10,6 +10,9 @@ await build({
   platform: 'node',
   target: 'node26',
   format: 'esm',
+  // Un binario nativo (.node) no se puede empaquetar. El proceso carga el paquete desde la salida
+  // autónoma de Next.js, que lo trae porque la aplicación lo usa (src/server/claves.ts).
+  external: ['@node-rs/argon2'],
   // Las dependencias en CommonJS siguen pudiendo usar require dentro del archivo ESM.
   banner: {
     js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",

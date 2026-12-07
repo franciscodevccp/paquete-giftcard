@@ -1,8 +1,12 @@
 # Contexto de la imagen (docker/Dockerfile): solo lo que la construcción necesita. Sin documentación
 # ni pruebas: así un cambio solo de documentación no obliga a compilar de nuevo en el servidor.
+# La configuración de las pruebas sale con ellas: `next build` revisa los tipos de todo archivo .ts, y
+# la de Playwright importa desde tests/.
 .git
 docs
 tests
+playwright.config.ts
+vitest.config.ts
 *.md
 node_modules
 .next
