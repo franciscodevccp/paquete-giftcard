@@ -23,6 +23,12 @@ import { tieneAlcanceNacional, tienePermiso, unidadesEnAlcance } from '@/server/
 import { TAREA_DE_VERIFICACION_DE_LA_CADENA } from '@/server/trabajos/verificar-cadena';
 
 import { obtenerValorDeCatalogo } from './catalogos';
+import {
+  obtenerCuenta,
+  obtenerImputacion,
+  obtenerOrigen,
+  obtenerProveedor,
+} from './catalogos-de-adquisicion';
 import { obtenerEstado } from './estados';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
@@ -493,4 +499,55 @@ export async function historialDeParametro(
   if (!parametro) return null;
   const eventos = await historialDe([{ tipo: 'Parametro', ids: [parametro.id] }], parametros);
   return { registro: parametro, ...eventos };
+}
+
+/** Historial de un proveedor, o null si no existe o el usuario no administra los catálogos. */
+export async function historialDeProveedor(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const proveedor = await obtenerProveedor(usuario, id);
+  if (!proveedor) return null;
+  const eventos = await historialDe([{ tipo: 'Proveedor', ids: [proveedor.id] }], parametros);
+  return { registro: proveedor, ...eventos };
+}
+
+/** Historial de un origen de adquisición, o null si no existe o el usuario no administra los catálogos. */
+export async function historialDeOrigen(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const origen = await obtenerOrigen(usuario, id);
+  if (!origen) return null;
+  const eventos = await historialDe([{ tipo: 'OrigenAdquisicion', ids: [origen.id] }], parametros);
+  return { registro: origen, ...eventos };
+}
+
+/** Historial de una imputación presupuestaria, o null si no existe o el usuario no administra los catálogos. */
+export async function historialDeImputacion(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const imputacion = await obtenerImputacion(usuario, id);
+  if (!imputacion) return null;
+  const eventos = await historialDe(
+    [{ tipo: 'ImputacionPresupuestaria', ids: [imputacion.id] }],
+    parametros,
+  );
+  return { registro: imputacion, ...eventos };
+}
+
+/** Historial de una cuenta contable, o null si no existe o el usuario no administra los catálogos. */
+export async function historialDeCuenta(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const cuenta = await obtenerCuenta(usuario, id);
+  if (!cuenta) return null;
+  const eventos = await historialDe([{ tipo: 'CuentaContable', ids: [cuenta.id] }], parametros);
+  return { registro: cuenta, ...eventos };
 }

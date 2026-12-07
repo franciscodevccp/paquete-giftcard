@@ -39,3 +39,20 @@ export function crearUsuarioDePrueba(
 export function codigoDelEnlaceDeRecuperacion(correo: string): string {
   return preparar(['enlace', correo]).trim();
 }
+
+/** Asigna a la cuenta un rol de sistema, con alcance nacional. */
+export function asignarRolDePrueba(correo: string, rol: string): void {
+  preparar(['rol', correo, rol]);
+}
+
+/**
+ * Crea una imputación presupuestaria y una cuenta contable activas, propias de la prueba, y devuelve
+ * cómo las ofrece el formulario de registro de tarjetas.
+ */
+export function crearCatalogosDePrueba(sufijo: string): { imputacion: string; cuenta: string } {
+  preparar(['catalogos', sufijo]);
+  return {
+    imputacion: `I-${sufijo} · Imputación de prueba ${sufijo} (24-01-004)`,
+    cuenta: `C-${sufijo} · Cuenta de prueba ${sufijo}`,
+  };
+}

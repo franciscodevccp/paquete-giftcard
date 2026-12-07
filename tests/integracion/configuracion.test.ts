@@ -476,12 +476,11 @@ describe('L.4 J.12 catálogos', () => {
     );
     try {
       await dueno.$executeRaw`INSERT INTO registro_antiguo_de_prueba (motivo_id) VALUES (${extravio.id}::uuid)`;
-      expect((await opcionesDeCatalogo('MOTIVO_BLOQUEO')).map(({ etiqueta }) => etiqueta)).toEqual([
-        'Extravío',
-        'Robo',
-        'Revisión administrativa',
-        'Otro',
-      ]);
+      expect(
+        (await opcionesDeCatalogo(administrador(), 'admin.catalogos', 'MOTIVO_BLOQUEO')).map(
+          ({ etiqueta }) => etiqueta,
+        ),
+      ).toEqual(['Extravío', 'Robo', 'Revisión administrativa', 'Otro']);
 
       datos(
         await acciones.cambiarEstadoDeValor({
@@ -492,16 +491,18 @@ describe('L.4 J.12 catálogos', () => {
       );
 
       // Ya no se ofrece para un registro nuevo.
-      expect((await opcionesDeCatalogo('MOTIVO_BLOQUEO')).map(({ etiqueta }) => etiqueta)).toEqual([
-        'Robo',
-        'Revisión administrativa',
-        'Otro',
-      ]);
+      expect(
+        (await opcionesDeCatalogo(administrador(), 'admin.catalogos', 'MOTIVO_BLOQUEO')).map(
+          ({ etiqueta }) => etiqueta,
+        ),
+      ).toEqual(['Robo', 'Revisión administrativa', 'Otro']);
       // El registro antiguo lo conserva, y al editarlo se le ofrece marcado como desactivado.
       expect(
         await dueno.$queryRaw`SELECT i.codigo, i.nombre, i.activo FROM registro_antiguo_de_prueba r JOIN item_catalogo i ON i.id = r.motivo_id`,
       ).toEqual([{ codigo: 'EXTRAVIO', nombre: 'Extravío', activo: false }]);
-      expect(await opcionesDeCatalogo('MOTIVO_BLOQUEO', extravio.id)).toEqual([
+      expect(
+        await opcionesDeCatalogo(administrador(), 'admin.catalogos', 'MOTIVO_BLOQUEO', extravio.id),
+      ).toEqual([
         { valor: extravio.id, etiqueta: 'Extravío (desactivado)' },
         expect.objectContaining({ etiqueta: 'Robo' }),
         expect.objectContaining({ etiqueta: 'Revisión administrativa' }),
@@ -519,7 +520,9 @@ describe('L.4 J.12 catálogos', () => {
         catalogo: { clave: 'MOTIVO_BLOQUEO', nombre: 'Motivos de bloqueo' },
       });
       datos(await acciones.cambiarEstadoDeValor({ id: extravio.id, version: 1, activo: true }));
-      expect(await opcionesDeCatalogo('MOTIVO_BLOQUEO')).toHaveLength(4);
+      expect(
+        await opcionesDeCatalogo(administrador(), 'admin.catalogos', 'MOTIVO_BLOQUEO'),
+      ).toHaveLength(4);
       const eventos = await historialDeValorDeCatalogo(administrador(), extravio.id, historial());
       expect(eventos?.filas.map((fila) => fila.descripcion)).toEqual([
         'Reactivó el valor «Extravío» del catálogo «Motivos de bloqueo»',
@@ -777,7 +780,9 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
       }),
     );
 
-    expect((await etiquetasDeEstados('TARJETA')).get('DISPONIBLE')).toEqual({
+    expect(
+      (await etiquetasDeEstados(administrador(), 'admin.catalogos', 'TARJETA')).get('DISPONIBLE'),
+    ).toEqual({
       etiqueta: 'Lista para asignar',
       tono: 'informacion',
     });

@@ -10,15 +10,16 @@ import {
 } from '@/server/configuracion/catalogos';
 import { db } from '@/server/db';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
-import { tieneAlcanceNacional } from '@/server/permisos/verificar';
+import type { ClaveDePermiso } from '@/server/permisos/catalogo';
+import { exigirPermiso, tieneAlcanceNacional } from '@/server/permisos/verificar';
 
 import { etiquetasDeEstados } from './estados';
 
 /**
  * Lecturas de los catálogos y sus valores (L.4; docs/04-modelo-de-datos.md, sección 10). Las
  * pantallas de administración exigen `admin.catalogos` con alcance nacional; sin él, no hay
- * catálogos. `opcionesDeCatalogo` la usan las pantallas que ofrecen los valores, con su propio
- * permiso (docs/03-roles-y-permisos.md, «Reglas de alcance»).
+ * catálogos. `opcionesDeCatalogo` la usan las pantallas que ofrecen los valores: recibe el usuario y
+ * el permiso de esa pantalla, y lo comprueba (docs/03-roles-y-permisos.md, «Reglas de alcance»).
  */
 
 const PERMISO = 'admin.catalogos';
@@ -180,7 +181,7 @@ export async function listarValoresDeCatalogo(
         datos: true,
       },
     }),
-    etiquetasDeEstados('TARJETA'),
+    etiquetasDeEstados(usuario, PERMISO, 'TARJETA'),
   ]);
   return {
     total,
@@ -223,7 +224,7 @@ export async function obtenerValorDeCatalogo(
   if (!valor) return null;
   const { datos, creadoPor, ...resto } = valor;
   const estado = estadoDe(datos);
-  const etiquetas = estado ? await etiquetasDeEstados('TARJETA') : null;
+  const etiquetas = estado ? await etiquetasDeEstados(usuario, PERMISO, 'TARJETA') : null;
   return {
     ...resto,
     creadoPor: creadoPor?.name ?? null,
@@ -234,14 +235,17 @@ export async function obtenerValorDeCatalogo(
 export type OpcionDeCatalogo = { valor: string; etiqueta: string };
 
 /**
- * Valores que se ofrecen al llenar un registro: los activos, en su orden. Un registro antiguo
- * conserva su valor aunque esté desactivado: al editarlo, se pasa en `conservar` y se ofrece también,
- * marcado como desactivado.
+ * Valores que se ofrecen al llenar un registro, con el permiso de la pantalla que los ofrece: los
+ * activos, en su orden. Un registro antiguo conserva su valor aunque esté desactivado: al editarlo,
+ * se pasa en `conservar` y se ofrece también, marcado como desactivado.
  */
 export async function opcionesDeCatalogo(
+  usuario: ContextoDeUsuario,
+  permiso: ClaveDePermiso,
   clave: ClaveDeCatalogo,
   conservar?: string | null,
 ): Promise<OpcionDeCatalogo[]> {
+  exigirPermiso(usuario, permiso);
   const valores = await db.itemCatalogo.findMany({
     where: {
       catalogo: { clave },

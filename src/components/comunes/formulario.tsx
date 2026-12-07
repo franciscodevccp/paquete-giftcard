@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import {
   Controller,
   type Control,
@@ -36,6 +36,17 @@ type CampoBase<T extends FieldValues> = {
   descripcion?: string;
 };
 
+/** Prefijo de los ids de los campos: vacío, salvo dentro de `PrefijoDeCampos`. */
+const PrefijoDeIds = createContext('');
+
+/**
+ * Campos de un formulario que convive con otro en la misma página, como el de un diálogo que se abre
+ * desde un formulario: sus ids llevan un prefijo para que no se repitan.
+ */
+export function PrefijoDeCampos({ prefijo, children }: { prefijo: string; children: ReactNode }) {
+  return <PrefijoDeIds value={prefijo}>{children}</PrefijoDeIds>;
+}
+
 function Ayuda({ descripcion, estado }: { descripcion?: string; estado: ControllerFieldState }) {
   return (
     <>
@@ -59,17 +70,18 @@ export function CampoTexto<T extends FieldValues>({
   /** Teclado que muestra el teléfono, por ejemplo `numeric` para un número escrito como texto. */
   modoDeEntrada?: 'numeric' | 'decimal';
 }) {
+  const prefijo = useContext(PrefijoDeIds);
   return (
     <Controller
       control={control}
       name={nombre}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid}>
-          <FieldLabel htmlFor={field.name}>{etiqueta}</FieldLabel>
+          <FieldLabel htmlFor={`${prefijo}${field.name}`}>{etiqueta}</FieldLabel>
           <Input
             {...field}
             value={(field.value as string | number | undefined) ?? ''}
-            id={field.name}
+            id={`${prefijo}${field.name}`}
             type={tipo}
             autoComplete={autoComplete}
             inputMode={modoDeEntrada}
@@ -89,17 +101,18 @@ export function CampoAreaDeTexto<T extends FieldValues>({
   descripcion,
   largoMaximo,
 }: CampoBase<T> & { largoMaximo?: number }) {
+  const prefijo = useContext(PrefijoDeIds);
   return (
     <Controller
       control={control}
       name={nombre}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid}>
-          <FieldLabel htmlFor={field.name}>{etiqueta}</FieldLabel>
+          <FieldLabel htmlFor={`${prefijo}${field.name}`}>{etiqueta}</FieldLabel>
           <Textarea
             {...field}
             value={(field.value as string | undefined) ?? ''}
-            id={field.name}
+            id={`${prefijo}${field.name}`}
             maxLength={largoMaximo}
             aria-invalid={fieldState.invalid}
           />
@@ -110,6 +123,9 @@ export function CampoAreaDeTexto<T extends FieldValues>({
   );
 }
 
+/** Valor interno de la opción que deja el campo vacío: una opción no puede tener valor vacío. */
+const OPCION_VACIA = '__vacia__';
+
 export function CampoSeleccion<T extends FieldValues>({
   control,
   nombre,
@@ -117,25 +133,29 @@ export function CampoSeleccion<T extends FieldValues>({
   descripcion,
   opciones,
   textoVacio = 'Seleccione',
+  opcionVacia,
 }: CampoBase<T> & {
   opciones: readonly { valor: string; etiqueta: string }[];
   textoVacio?: string;
+  /** Etiqueta de una opción que deja el campo vacío en un dato opcional, como «Sin proveedor». */
+  opcionVacia?: string;
 }) {
+  const prefijo = useContext(PrefijoDeIds);
   return (
     <Controller
       control={control}
       name={nombre}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid}>
-          <FieldLabel htmlFor={field.name}>{etiqueta}</FieldLabel>
+          <FieldLabel htmlFor={`${prefijo}${field.name}`}>{etiqueta}</FieldLabel>
           <Select
             name={field.name}
-            value={(field.value as string | undefined) ?? ''}
-            onValueChange={field.onChange}
+            value={(field.value as string | undefined) || (opcionVacia ? OPCION_VACIA : '')}
+            onValueChange={(valor) => field.onChange(valor === OPCION_VACIA ? '' : valor)}
           >
             <SelectTrigger
               ref={field.ref}
-              id={field.name}
+              id={`${prefijo}${field.name}`}
               className="w-full"
               aria-invalid={fieldState.invalid}
               onBlur={field.onBlur}
@@ -143,6 +163,7 @@ export function CampoSeleccion<T extends FieldValues>({
               <SelectValue placeholder={textoVacio} />
             </SelectTrigger>
             <SelectContent>
+              {opcionVacia && <SelectItem value={OPCION_VACIA}>{opcionVacia}</SelectItem>}
               {opciones.map((opcion) => (
                 <SelectItem key={opcion.valor} value={opcion.valor}>
                   {opcion.etiqueta}

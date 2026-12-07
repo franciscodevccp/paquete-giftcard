@@ -149,7 +149,7 @@ La semilla carga esta matriz. Después es un dato editable, no código.
 
 | Dato | Cómo se determina su unidad |
 |---|---|
-| Tarjeta | Unidad que la custodia en ese momento. Además la ve toda unidad que la custodió antes (para no perder la trazabilidad) |
+| Tarjeta | Unidad que la custodia en ese momento. Además la ve toda unidad que la custodió antes (para no perder la trazabilidad). Registrarla exige `tarjetas.crear` sobre la unidad que la custodiará (RN-18) |
 | Asignación | Unidad de origen y unidad de destino |
 | Rendición, gasto | Unidad del responsable que rinde |
 | Documento | Unidad del registro al que está vinculado |
@@ -161,7 +161,7 @@ La semilla carga esta matriz. Después es un dato editable, no código.
 | Rol y su matriz de permisos | Toda la institución: se consultan, crean, editan y desactivan con `admin.roles` de alcance nacional. Sin ese alcance, la pantalla y las acciones responden «sin permiso» |
 | Asignación de un rol a un usuario | Su unidad de alcance. Asignar y quitar exigen `admin.usuarios` sobre esa unidad. Un rol que da algún permiso de administración (`admin.*`) solo lo asigna o lo quita quien además tiene `admin.roles` con alcance nacional: así nadie con alcance regional crea otros administradores |
 | Usuario | Su unidad principal. Verlo y administrarlo exige `admin.usuarios` sobre esa unidad; cambiarle la unidad exige el permiso también sobre la nueva |
-| Catálogo, estado, transición y parámetro | Toda la institución, como los roles: los catálogos, los estados y las transiciones se administran con `admin.catalogos`, y los parámetros con `admin.parametros`, los dos de alcance nacional. Sin ese alcance, la pantalla y las acciones responden «sin permiso». Los valores activos de un catálogo y las etiquetas de los estados los lee cada pantalla que los ofrece o los muestra, con el permiso de esa pantalla (supuesto de T1.7) |
+| Catálogo, estado, transición y parámetro | Toda la institución, como los roles: los catálogos (desde T2.1, también proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables), los estados y las transiciones se administran con `admin.catalogos`, y los parámetros con `admin.parametros`, los dos de alcance nacional. Sin ese alcance, la pantalla y las acciones responden «sin permiso». Las consultas que ofrecen los valores activos de un catálogo o muestran las etiquetas de los estados reciben el usuario y el permiso de la pantalla que los usa, y lo comprueban (decisión de la persona, 07/12). El registro de tarjetas crea en el momento un proveedor o un origen de adquisición con `tarjetas.crear`, con cualquier alcance: valen para toda la institución (supuesto de T2.1) |
 
 - Toda consulta de lectura recibe el contexto del usuario y filtra por alcance. No existe ninguna consulta «sin alcance» accesible desde la interfaz.
 - Un registro fuera del alcance se responde como «no encontrado» (404), no como «sin permiso», para no revelar que existe.

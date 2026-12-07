@@ -49,6 +49,13 @@ model User {
   estadosActualizados      EstadoConfig[]     @relation("EstadosActualizados")
   transicionesActualizadas TransicionConfig[] @relation("TransicionesActualizadas")
 
+  /// Catálogos de adquisición y tarjetas que registró este usuario (T2.1).
+  proveedoresCreados      Proveedor[]                @relation("ProveedoresCreados")
+  origenesCreados         OrigenAdquisicion[]        @relation("OrigenesCreados")
+  imputacionesCreadas     ImputacionPresupuestaria[] @relation("ImputacionesCreadas")
+  cuentasContablesCreadas CuentaContable[]           @relation("CuentasContablesCreadas")
+  tarjetasRegistradas     Tarjeta[]                  @relation("TarjetasRegistradas")
+
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
   /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
@@ -148,6 +155,8 @@ model UnidadOrganizacional {
   asignaciones  UsuarioRol[]
   /// Usuarios que tienen esta unidad como principal (T1.5).
   usuarios      User[]                  @relation("UnidadPrincipalDelUsuario")
+  /// Tarjetas que custodia hoy (T2.1).
+  tarjetas      Tarjeta[]
 
   @@index([padreId])
   @@index([ruta])
@@ -242,6 +251,149 @@ model UsuarioRol {
   @@index([rolId])
   @@index([unidadId])
   @@map("usuario_rol")
+}
+
+// 2. Tarjetas (T2.1)
+//
+// Proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables valen para
+// toda la institución y no se borran: se desactivan (docs/04, «Reglas comunes a proveedores,
+// orígenes, imputaciones y cuentas contables»).
+
+/// Tipo de origen de la adquisición de una tarjeta (C.3).
+enum TipoOrigen {
+  ORDEN_COMPRA
+  CONVENIO
+  PROYECTO
+}
+
+/// Estado de una tarjeta (C.8; docs/05, sección 1.1). Lo cambian solo las transiciones de
+/// `TransicionConfig`, con la máquina de estados (T2.2). El registro la deja Disponible (RN-01).
+enum EstadoTarjeta {
+  DISPONIBLE
+  ASIGNADA
+  RENDIDA
+  ANULADA
+  BLOQUEADA
+  REINTEGRADA
+  VENCIDA
+  REEMITIDA
+  CERRADA
+}
+
+/// Proveedor emisor de tarjetas (C.4).
+model Proveedor {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  /// Sin puntos y con guion, con su dígito verificador comprobado: `76123456-0`.
+  rut            String              @unique
+  razonSocial    String              @map("razon_social")
+  nombreFantasia String?             @map("nombre_fantasia")
+  activo         Boolean             @default(true)
+  version        Int                 @default(0)
+  creadoEn       DateTime            @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId    String?             @map("creado_por_id") @db.Uuid
+  creadoPor      User?               @relation("ProveedoresCreados", fields: [creadoPorId], references: [id])
+  actualizadoEn  DateTime            @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  origenes       OrigenAdquisicion[]
+  tarjetas       Tarjeta[]
+
+  @@map("proveedor")
+}
+
+/// Orden de compra, convenio o proyecto con que se adquirieron tarjetas (C.3).
+model OrigenAdquisicion {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  tipo          TipoOrigen
+  /// Único por tipo. Sin espacios y en mayúsculas.
+  numero        String
+  descripcion   String?
+  fecha         DateTime?  @db.Date
+  proveedorId   String?    @map("proveedor_id") @db.Uuid
+  proveedor     Proveedor? @relation(fields: [proveedorId], references: [id])
+  /// Pesos chilenos, mayor que cero.
+  montoTotal    Int?       @map("monto_total")
+  activo        Boolean    @default(true)
+  version       Int        @default(0)
+  creadoEn      DateTime   @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?    @map("creado_por_id") @db.Uuid
+  creadoPor     User?      @relation("OrigenesCreados", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime   @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  tarjetas      Tarjeta[]
+
+  @@unique([tipo, numero])
+  @@index([proveedorId])
+  @@map("origen_adquisicion")
+}
+
+/// Imputación presupuestaria (C.6): subtítulo, ítem y asignación del clasificador.
+model ImputacionPresupuestaria {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  /// En mayúsculas. Es el que usa la carga masiva.
+  codigo        String    @unique
+  subtitulo     String
+  item          String
+  asignacion    String
+  denominacion  String
+  activa        Boolean   @default(true)
+  version       Int       @default(0)
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?   @map("creado_por_id") @db.Uuid
+  creadoPor     User?     @relation("ImputacionesCreadas", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  tarjetas      Tarjeta[]
+
+  @@map("imputacion_presupuestaria")
+}
+
+/// Cuenta contable (C.6).
+model CuentaContable {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  /// En mayúsculas. Es el que usa la carga masiva.
+  codigo        String    @unique
+  nombre        String
+  activa        Boolean   @default(true)
+  version       Int       @default(0)
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?   @map("creado_por_id") @db.Uuid
+  creadoPor     User?     @relation("CuentasContablesCreadas", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  tarjetas      Tarjeta[]
+
+  @@map("cuenta_contable")
+}
+
+/// Tarjeta Gift Card (C.1, C.3 a C.7). T2.1 crea los campos del registro; los demás de docs/04 llegan
+/// con la tarea que los usa. Nunca tiene un campo para la clave, el PIN ni el código de canje.
+model Tarjeta {
+  id               String                   @id @default(uuid(7)) @db.Uuid
+  /// Número de serie o código del emisor, sin espacios y en mayúsculas (RN-14).
+  identificador    String                   @unique
+  proveedorId      String                   @map("proveedor_id") @db.Uuid
+  proveedor        Proveedor                @relation(fields: [proveedorId], references: [id])
+  origenId         String                   @map("origen_id") @db.Uuid
+  origen           OrigenAdquisicion        @relation(fields: [origenId], references: [id])
+  imputacionId     String                   @map("imputacion_id") @db.Uuid
+  imputacion       ImputacionPresupuestaria @relation(fields: [imputacionId], references: [id])
+  cuentaContableId String                   @map("cuenta_contable_id") @db.Uuid
+  cuentaContable   CuentaContable           @relation(fields: [cuentaContableId], references: [id])
+  /// Monto asignado a la tarjeta, en pesos (C.5).
+  montoInicial     Int                      @map("monto_inicial")
+  fechaAdquisicion DateTime                 @map("fecha_adquisicion") @db.Date
+  fechaVencimiento DateTime?                @map("fecha_vencimiento") @db.Date
+  estado           EstadoTarjeta
+  /// Unidad que la custodia hoy (RN-18).
+  unidadCustodiaId String                   @map("unidad_custodia_id") @db.Uuid
+  unidadCustodia   UnidadOrganizacional     @relation(fields: [unidadCustodiaId], references: [id])
+  version          Int                      @default(0)
+  creadoEn         DateTime                 @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId      String?                  @map("creado_por_id") @db.Uuid
+  creadoPor        User?                    @relation("TarjetasRegistradas", fields: [creadoPorId], references: [id])
+  actualizadoEn    DateTime                 @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@index([estado, unidadCustodiaId])
+  @@index([proveedorId])
+  @@index([origenId])
+  @@index([fechaAdquisicion])
+  @@map("tarjeta")
 }
 
 // 8. Auditoría

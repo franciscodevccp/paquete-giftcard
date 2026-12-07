@@ -2,6 +2,12 @@
 
 Entradas de la bitácora de sesiones que salieron de `PROGRESO.md`, que conserva solo las cinco últimas. La más reciente arriba, con el mismo formato.
 
+### 2026-12-02 · T1.3 y T1.4
+- Hecho: unidades organizacionales (árbol con la Dirección Nacional y las 16 direcciones regionales; crear, editar, desactivar, reactivar y carga masiva desde Excel o CSV con vista previa) y catálogo de centros de responsabilidad, en `/administracion` (T1.3). Perfiles y roles en `/administracion/roles`: los ocho roles iniciales, crear y editar roles con su matriz de permisos, asignarlos con una unidad de alcance y quitarlos. El menú y las pantallas siguen los permisos, y sin permiso responden 403 (T1.4).
+- Verificación: `pnpm verificar` con 163 pruebas (29 nuevas de T1.3 y 33 de T1.4). Pruebas de extremo a extremo: 55 en tres perfiles, más 9 omitidas que corren solo contra la DEMO o en otro perfil.
+- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.4 no están en GitHub.
+- Siguiente paso: T1.5.
+
 ### 2026-12-01 · T0.1 a T1.1
 - Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales, DEMO publicada en https://demo-giftcard.aeroconce.cl, proceso de trabajos con pg-boss, cuya tarea de ejemplo corre cada 15 minutos en la DEMO, inicio de sesión con Better Auth y contraseñas con recuperación de acceso (estas dos, todavía no desplegadas).
 - Verificación: `pnpm verificar` con 101 pruebas. Pruebas de extremo a extremo en tres perfiles: 46 en local; contra la DEMO, 27 al desplegar T0.6. Ensayo de despliegue fallido con vuelta atrás automática en 20 s. En la DEMO, `sistema.latido` dejó su fila de las 23:00 (hora de Chile).

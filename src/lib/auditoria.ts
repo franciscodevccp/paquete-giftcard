@@ -16,6 +16,7 @@ export const MODULOS_DE_LA_BITACORA = {
   catalogos: 'Catálogos',
   estados: 'Estados',
   parametros: 'Parámetros',
+  tarjetas: 'Tarjetas',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -35,6 +36,7 @@ export const ACCIONES_DE_LA_BITACORA = {
   CERRAR_SESIONES: 'Cerrar sesiones',
   CERRAR_SESION_PROPIA: 'Cerrar una sesión propia',
   EXPORTAR: 'Exportar',
+  REGISTRAR: 'Registrar',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -58,6 +60,21 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   EstadoConfig: { nombre: 'Estado', ficha: '/administracion/estados' },
   TransicionConfig: { nombre: 'Transición de estado' },
   Parametro: { nombre: 'Parámetro', ficha: '/administracion/parametros' },
+  Proveedor: { nombre: 'Proveedor', ficha: '/administracion/catalogos/proveedores' },
+  OrigenAdquisicion: {
+    nombre: 'Origen de adquisición',
+    ficha: '/administracion/catalogos/origenes',
+  },
+  ImputacionPresupuestaria: {
+    nombre: 'Imputación presupuestaria',
+    ficha: '/administracion/catalogos/imputaciones',
+  },
+  CuentaContable: {
+    nombre: 'Cuenta contable',
+    ficha: '/administracion/catalogos/cuentas-contables',
+  },
+  // La ficha de la tarjeta llega con T2.4.
+  Tarjeta: { nombre: 'Tarjeta' },
 };
 
 export const EVENTOS_DE_ACCESO = {

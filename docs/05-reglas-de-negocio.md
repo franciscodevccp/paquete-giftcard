@@ -62,6 +62,13 @@ Además, cada estado admite **subestados** que el administrador define en un cat
 | RN-17 | Nunca se pide ni se guarda la clave, el PIN o el código de canje |
 | RN-18 | La tarjeta nace en custodia de la unidad indicada en el formulario o en el archivo |
 
+Supuestos de T2.1, porque las bases no lo fijan:
+
+- La fecha de adquisición no puede ser posterior a hoy, en hora de Chile.
+- No se registra una tarjeta que ya venció: si se indica la fecha de vencimiento, no puede ser anterior a hoy ni a la fecha de adquisición.
+- El monto llega hasta $999.999.999.
+- Después de registrar, el formulario queda listo para otra tarjeta: borra el identificador y conserva los demás datos, que suelen repetirse en las tarjetas de una misma compra.
+
 ### 1.4 Carga masiva (C.2, L.5)
 
 | RN | Regla |

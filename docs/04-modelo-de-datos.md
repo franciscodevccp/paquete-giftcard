@@ -120,24 +120,36 @@ Por defecto **no se guardan nombres, RUN ni otros datos personales** de niños, 
 
 ### Proveedor
 
-`rut`, `razonSocial`, `nombreFantasia`, `activo`. Es el emisor de la tarjeta. Requisito C.4.
+`rut`, `razonSocial`, `nombreFantasia`, `activo`, `version` y la auditoría de fila. Es el emisor de la tarjeta. Requisito C.4.
+
+- `rut`: único. Se guarda sin puntos y con guion (`76123456-0`), con su dígito verificador comprobado, y se muestra con puntos (`docs/05-reglas-de-negocio.md`, sección 12). `CHECK` del formato.
+- `razonSocial`: de 3 a 150 caracteres. `nombreFantasia`: opcional, hasta 100 (supuestos de T2.1).
 
 ### OrigenAdquisicion
 
 | Campo | Tipo | Notas |
 |---|---|---|
 | `tipo` | enum | `ORDEN_COMPRA`, `CONVENIO`, `PROYECTO` |
-| `numero` | texto | Único por tipo |
-| `descripcion`, `fecha`, `proveedorId`, `montoTotal` | | Opcionales |
+| `numero` | texto | Único por tipo. Se guarda como el identificador de la tarjeta, sin espacios y en mayúsculas: de 1 a 40 letras, números, puntos, guiones o barras (supuesto de T2.1) |
+| `descripcion`, `fecha`, `proveedorId`, `montoTotal` | | Opcionales. Descripción de hasta 300 caracteres; monto total entero mayor que cero |
+| `activo` | booleano | Agregado en T2.1, como en los demás catálogos de esta sección |
 
-Requisito C.3.
+Lleva `version` y la auditoría de fila. Requisito C.3.
 
 ### ImputacionPresupuestaria y CuentaContable
 
 - `ImputacionPresupuestaria`: `codigo` único, `subtitulo`, `item`, `asignacion`, `denominacion`, `activa`.
 - `CuentaContable`: `codigo` único, `nombre`, `activa`.
 
-Requisito C.6. Los valores reales los define el Servicio en la implementación. La demo usa valores ficticios.
+Ambas llevan `version` y la auditoría de fila. Requisito C.6. Los valores reales los define el Servicio en la implementación. La demo usa valores ficticios.
+
+Supuestos de T2.1, que el Servicio puede ajustar (S-15): el código tiene de 2 a 20 letras, números, puntos o guiones, se guarda en mayúsculas y es el que usa la carga masiva (RN-20); subtítulo, ítem y asignación tienen de 1 a 3 dígitos; la denominación y el nombre, de 3 a 150 caracteres.
+
+### Reglas comunes a proveedores, orígenes, imputaciones y cuentas contables
+
+- Valen para toda la institución. Se administran en `/administracion/catalogos` con `admin.catalogos` de alcance nacional: crear, editar, desactivar y reactivar (T2.1). El formulario de registro de tarjetas crea además en el momento un proveedor o un origen (`docs/03-roles-y-permisos.md`, «Reglas de alcance»).
+- No se borran: se desactivan. Uno desactivado deja de ofrecerse al registrar tarjetas y se sigue viendo en las que ya lo usan. El servidor rechaza un valor desactivado en una tarjeta nueva.
+- Las tarjetas guardan su identificador: editar un código, un RUT o un nombre no cambia a qué valor apunta cada tarjeta.
 
 ### LoteCarga
 
@@ -178,6 +190,10 @@ Requisitos C.2 y L.5.
 `estado`: `DISPONIBLE`, `ASIGNADA`, `RENDIDA`, `ANULADA`, `BLOQUEADA`, `REINTEGRADA`, `VENCIDA`, `REEMITIDA`, `CERRADA`.
 
 **Nunca existe un campo para la clave, el PIN o el código de canje.**
+
+- `identificador`: se guarda normalizado, sin espacios y en mayúsculas (RN-14), y es único con esa forma: `gc 0001` y `GC0001` son el mismo. Tiene de 3 a 50 letras, números, puntos, guiones o barras (supuesto de T2.1). `CHECK` del formato.
+- `CHECK`: `montoInicial` mayor que cero (C.5) y `fechaVencimiento` no anterior a `fechaAdquisicion`.
+- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. Los demás llegan con la tarea que los usa: `estadoPrevio` y `subestadoId` con la máquina de estados (T2.2), `loteCargaId` con la carga masiva (T2.3), la custodia, los hitos y la fecha límite con la asignación y la entrega (fase 3), los totales con la rendición (fase 4) y la reemisión con T6.3.
 
 **Regla de recálculo.** Los totales derivados no se suman ni se restan a mano. Una sola función, `recalcularTotalesTarjeta(tarjetaId)`, los vuelve a calcular desde las filas de `Gasto` y `MovimientoSaldo` dentro de la misma transacción que hizo el cambio. Una tarea diaria compara los totales guardados con el cálculo desde cero y avisa si difieren.
 
@@ -509,6 +525,10 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 |---|---|---|
 | `tarjeta` | Único en `identificador` | C.7 |
 | `tarjeta` | (`estado`, `unidad_custodia_id`), (`proveedor_id`), (`origen_id`), (`fecha_adquisicion`), (`fecha_limite_rendicion`) | Listados, reportes y alertas |
+| `tarjeta` | `CHECK` del formato de `identificador`, de `monto_inicial > 0` y de `fecha_vencimiento >= fecha_adquisicion` | C.5, C.7 |
+| `proveedor` | Único en `rut`; `CHECK` del formato del RUT | C.4 |
+| `origen_adquisicion` | Único en (`tipo`, `numero`); (`proveedor_id`); `CHECK` del formato de `numero` y de `monto_total > 0` | C.3 |
+| `imputacion_presupuestaria`, `cuenta_contable` | Único en `codigo`; `CHECK` del formato de `codigo` y, en la imputación, de subtítulo, ítem y asignación | C.6 |
 | `asignacion_tarjeta` | Único parcial en `tarjeta_id` donde `activa` | Una asignación activa por tarjeta |
 | `rendicion` | Único parcial en `tarjeta_id` donde el estado es abierto | Una rendición abierta por tarjeta |
 | `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes |

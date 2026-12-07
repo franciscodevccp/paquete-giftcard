@@ -390,7 +390,7 @@ Está terminada cuando:
 
 ### T2.4 Listado y ficha
 
-- **Requisitos:** A.2, C.8, C.9, J.10
+- **Requisitos:** A.2, C.5, C.8, C.9, J.10
 - **Quién:** Claude Code
 - **Leer antes:** `docs/06-modulos-y-pantallas.md`
 
@@ -398,11 +398,13 @@ Qué se construye:
 
 - Listado con filtros, orden, paginación en el servidor y exportación.
 - Ficha con encabezado, acciones según el estado y pestañas «Resumen», «Trazabilidad», «Historial de movimientos» e «Historial».
+- Acciones «Editar», antes de la primera asignación (`tarjetas.editar`), y «Ajustar monto», después de ella, con motivo y evento en la bitácora (C.5, RN-16). Las sumó la persona el 07/12: ninguna tarea las construía.
 
 Está terminada cuando:
 
 - El listado responde en menos de 1,5 segundos con 32.500 tarjetas.
 - La línea de trazabilidad muestra cada paso con usuario y fecha.
+- Después de la primera asignación, el monto solo cambia con «Ajustar monto», que pide motivo y queda en la bitácora.
 
 ## Fase 3. Asignación y entrega
 

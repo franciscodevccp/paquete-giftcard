@@ -20,7 +20,9 @@ export default async function NuevoValor({ params }: { params: Promise<{ id: str
   if (!catalogo) notFound();
   const [orden, estados] = await Promise.all([
     siguienteOrden(usuario, catalogo.id),
-    catalogo.porEstadoDeTarjeta ? estadosDeTarjetaParaElegir() : undefined,
+    catalogo.porEstadoDeTarjeta
+      ? estadosDeTarjetaParaElegir(usuario, 'admin.catalogos')
+      : undefined,
   ]);
   if (orden === null) notFound();
 

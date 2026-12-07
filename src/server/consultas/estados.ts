@@ -14,14 +14,15 @@ import {
   type EstadoInicial,
 } from '@/server/configuracion/estados';
 import { db } from '@/server/db';
-import { esClaveDePermiso, PERMISOS } from '@/server/permisos/catalogo';
+import { esClaveDePermiso, PERMISOS, type ClaveDePermiso } from '@/server/permisos/catalogo';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
-import { tieneAlcanceNacional } from '@/server/permisos/verificar';
+import { exigirPermiso, tieneAlcanceNacional } from '@/server/permisos/verificar';
 
 /**
  * Lecturas de los estados y de las transiciones de la tarjeta (L.4, C.8; docs/04-modelo-de-datos.md,
  * sección 10). La pantalla de administración exige `admin.catalogos` con alcance nacional.
- * `etiquetasDeEstados` la usan las pantallas que muestran estados, con su propio permiso.
+ * `etiquetasDeEstados` y `estadosDeTarjetaParaElegir` las usan las pantallas que muestran estados:
+ * reciben el usuario y el permiso de esa pantalla, y lo comprueban (docs/03-roles-y-permisos.md).
  */
 
 const PERMISO = 'admin.catalogos';
@@ -45,12 +46,15 @@ function esEntidad(entidad: string): entidad is EntidadConEstado {
 export type EtiquetaDeEstado = { etiqueta: string; tono: TonoDeEstado };
 
 /**
- * Etiqueta y color vigentes de cada estado de una entidad. Un estado que la base todavía no tiene
- * usa sus valores iniciales.
+ * Etiqueta y color vigentes de cada estado de una entidad, para la pantalla que los muestra con su
+ * permiso. Un estado que la base todavía no tiene usa sus valores iniciales.
  */
 export async function etiquetasDeEstados(
+  usuario: ContextoDeUsuario,
+  permiso: ClaveDePermiso,
   entidad: EntidadConEstado,
 ): Promise<Map<string, EtiquetaDeEstado>> {
+  exigirPermiso(usuario, permiso);
   const guardados = await db.estadoConfig.findMany({
     where: { entidad },
     select: { codigo: true, etiqueta: true, color: true },
@@ -66,8 +70,11 @@ export async function etiquetasDeEstados(
 }
 
 /** Estados de la tarjeta para elegir el de un subestado: su código y su etiqueta vigente. */
-export async function estadosDeTarjetaParaElegir(): Promise<{ valor: string; etiqueta: string }[]> {
-  const etiquetas = await etiquetasDeEstados('TARJETA');
+export async function estadosDeTarjetaParaElegir(
+  usuario: ContextoDeUsuario,
+  permiso: ClaveDePermiso,
+): Promise<{ valor: string; etiqueta: string }[]> {
+  const etiquetas = await etiquetasDeEstados(usuario, permiso, 'TARJETA');
   return ESTADOS_DE_TARJETA.map((codigo) => ({
     valor: codigo,
     etiqueta: etiquetas.get(codigo)?.etiqueta ?? codigo,
@@ -231,7 +238,7 @@ export async function listarTransiciones(usuario: ContextoDeUsuario): Promise<Fi
   if (!puedeAdministrar(usuario)) return [];
   const [transiciones, etiquetas] = await Promise.all([
     db.transicionConfig.findMany({ where: { entidad: 'TARJETA' } }),
-    etiquetasDeEstados('TARJETA'),
+    etiquetasDeEstados(usuario, PERMISO, 'TARJETA'),
   ]);
   return transiciones
     .sort(

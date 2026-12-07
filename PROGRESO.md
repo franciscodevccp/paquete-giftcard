@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 2. Tarjetas. La fase 1 está desplegada en la DEMO. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T2.1
+- **Próxima tarea:** T2.2
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -31,10 +31,10 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T1.6 Bitácora de auditoría y registro de accesos · B.4, B.3, J.13, K.22
 - [x] T1.7 Catálogos, estados y parámetros · L.1, L.4, J.12
 ### Fase 2. Tarjetas (vie 4 y sáb 5/12)
-- [ ] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
+- [x] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
 - [ ] T2.2 Estados e historial de movimientos · C.8, C.9, L.4
 - [ ] T2.3 Carga masiva · C.2, L.5
-- [ ] T2.4 Listado y ficha · A.2, C.8, C.9, J.10
+- [ ] T2.4 Listado y ficha · A.2, C.5, C.8, C.9, J.10
 ### Fase 3. Asignación y entrega (dom 6/12)
 - [ ] T3.1 Traspaso de custodia · D.6, A.2
 - [ ] T3.2 Asignación · D.1, D.2, D.4
@@ -229,6 +229,22 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.1: `administrador@aeroconce.cl` es provisoria. Si las cuentas definitivas usan otro correo, esta seguirá existiendo, porque una cuenta de demostración no se desactiva desde la plataforma: decidir qué hacer con ella. Las contraseñas de las demás cuentas pueden generarse en `semilla.env` igual que esta.
   - T14.2: el reinicio diario puede reutilizar el servicio `semilla` y `semilla.env`.
 
+- 07/12 · Registro individual (T2.1). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05`, `docs/06`, `docs/07` y `docs/10`:
+  - Decisión de la persona: las consultas que ofrecen valores de catálogo o etiquetas de estado reciben el usuario y el permiso de la pantalla, y lo comprueban (`opcionesDeCatalogo`, `etiquetasDeEstados` y `estadosDeTarjetaParaElegir`). Se cierra el aviso de la revisión de T1.7.
+  - Decisión de la persona: «Editar» y «Ajustar monto» (C.5, RN-16) pasan a T2.4, con la ficha. C.5 sigue «Pendiente» hasta entonces.
+  - Proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables se administran en `/administracion/catalogos` con `admin.catalogos` nacional, con historial. Supuesto: el registro crea en el momento un proveedor o un origen con `tarjetas.crear` y cualquier alcance, porque valen para toda la institución.
+  - Supuestos de formato (`docs/04`): identificador de 3 a 50 caracteres, sin espacios y en mayúsculas; número de origen igual, de 1 a 40 y único por tipo; códigos de imputación y de cuenta de 2 a 20. Supuestos de fechas y monto (`docs/05`, sección 1.3): la adquisición no es posterior a hoy, no se registra una tarjeta vencida y el monto llega a $999.999.999. La base sostiene el formato del identificador, el monto positivo y el orden de las fechas con `CHECK`.
+  - Un proveedor, origen, imputación o cuenta desactivado se rechaza en el servidor, y las tarjetas que ya lo usan lo conservan. El aviso de T1.7 sobre `exigirValorDeCatalogo` pasa a la primera tarea que guarde un valor de catálogo (el subestado de T2.2).
+  - Dentro de una transacción, las consultas a `ctx.tx` van una tras otra: con `Promise.all`, `pg` avisa que la conexión ya está ocupada (`docs/07`, trampas de Prisma 7).
+- 07/12 · Avisos para tareas siguientes, derivados de T2.1:
+  - T2.2: el movimiento «Registro» en el historial de cada tarjeta (C.9), también para las registradas antes de T2.2.
+  - T2.2: al desactivar una unidad, `cambiarEstadoDeUnidad` debe rechazar la que custodia tarjetas que no están en un estado final (aviso de T1.3). Ya existen tarjetas.
+  - T2.3: la carga masiva aplica las mismas reglas que `registrarTarjeta`: valores activos, fechas, alcance sobre la unidad e identificador único, dentro del archivo y contra la base.
+  - T2.4: «Registrar tarjeta» en el listado y el enlace de vuelta en `/tarjetas/nueva`, que hoy no lo tiene porque `/tarjetas` todavía no existe. Después de registrar, ir a la ficha. El enlace a la ficha desde la bitácora (`Tarjeta` en `REGISTROS_DE_LA_BITACORA`). «Editar» y «Ajustar monto» (C.5).
+  - T14.1: la semilla crea 4 proveedores, 12 orígenes, 6 imputaciones y 6 cuentas contables (`docs/09`) con los servicios de T2.1.
+  - T14.3: el formulario de registro carga todos los valores activos de cada catálogo, sin paginar. Medirlo con el volumen de la prueba.
+  - Las pruebas de extremo a extremo de tarjetas crean en la base local un usuario, catálogos y tarjetas por corrida, y con `E2E_URL` se omiten, salvo el recorrido de las pantallas.
+
 ## Bitácora de sesiones
 
 Una entrada por sesión, la más reciente arriba. Conservar las cinco últimas y mover las anteriores a `docs/historial-sesiones.md`.
@@ -242,6 +258,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-07 · T2.1
+- Hecho: registro individual de tarjetas en `/tarjetas/nueva`, con identificador único sin distinguir mayúsculas ni espacios y sin campo para la clave, el PIN ni el código de canje. Proveedores y orígenes se crean en el momento desde el formulario. Proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables se administran en `/administracion/catalogos`, con historial. Las consultas de opciones comprueban el permiso de la pantalla.
+- Verificación: `pnpm verificar` con 307 pruebas (27 nuevas). Pruebas de extremo a extremo de tarjetas: 10 en tres perfiles. Las de configuración, administración, usuarios y roles siguen pasando: 22, más 6 omitidas que corren solo en escritorio.
+- Pendiente: C.5 se completa en T2.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
+- Siguiente paso: T2.2.
 
 ### 2026-12-07 · Revisión de T1.7 y despliegue de la fase 1
 - Hecho: revisión de T1.7 con contexto limpio (sin bloqueantes, un hallazgo importante y cuatro menores). Se corrigieron tres: toda transición manual exige motivo y la pantalla ya no permite quitarlo (C.8); la copia de la configuración corre en una transacción y deja en la bitácora lo que repone del administrador; y los servicios que corren en una transacción leen los parámetros con ella. Los otros dos quedaron como avisos para T2.1 y T15.4. Después, la fase 1 quedó desplegada en la DEMO, con la semilla automática en cada despliegue y la cuenta provisoria del administrador.
@@ -266,9 +288,3 @@ Formato:
 - Verificación: `pnpm verificar` con 198 pruebas (35 nuevas). Pruebas de extremo a extremo: 61 en tres perfiles (6 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil.
 - Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.5 no están en GitHub.
 - Siguiente paso: T1.6.
-
-### 2026-12-02 · T1.3 y T1.4
-- Hecho: unidades organizacionales (árbol con la Dirección Nacional y las 16 direcciones regionales; crear, editar, desactivar, reactivar y carga masiva desde Excel o CSV con vista previa) y catálogo de centros de responsabilidad, en `/administracion` (T1.3). Perfiles y roles en `/administracion/roles`: los ocho roles iniciales, crear y editar roles con su matriz de permisos, asignarlos con una unidad de alcance y quitarlos. El menú y las pantallas siguen los permisos, y sin permiso responden 403 (T1.4).
-- Verificación: `pnpm verificar` con 163 pruebas (29 nuevas de T1.3 y 33 de T1.4). Pruebas de extremo a extremo: 55 en tres perfiles, más 9 omitidas que corren solo contra la DEMO o en otro perfil.
-- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.4 no están en GitHub.
-- Siguiente paso: T1.5.
