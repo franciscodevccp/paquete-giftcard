@@ -9,7 +9,7 @@ Respalda L.7 (puesta en producción reproducible con un solo comando) y K.18 (re
 | Dirección pública | https://demo-giftcard.aeroconce.cl |
 | Servidor | VPS de Hostinger `srv1946997` (Ubuntu 24.04), alias SSH `vps2`. Es compartido con otros proyectos: no se tocan sus contenedores ni sus sitios |
 | Carpeta | `/srv/giftcard`, legible solo por root |
-| Contenedores | Proyecto de Compose `giftcard-demo`: `app` (escucha en `127.0.0.1:3070`), `worker` (proceso de trabajos, desde T0.6) y `db` (PostgreSQL 18.7, sin puertos publicados). `migraciones` y `semilla` corren solo durante el despliegue y la semilla, y se borran al terminar |
+| Contenedores | Proyecto de Compose `giftcard-demo`: `app` (escucha en `127.0.0.1:3070`), `worker` (proceso de trabajos, desde T0.6) y `db` (PostgreSQL 18.7, sin puertos publicados). `migraciones` y `semilla` corren solo durante el despliegue, y se borran al terminar |
 | HTTPS | El nginx del servidor publica el sitio, con certificado de Let's Encrypt que renueva certbot y redirección de HTTP a HTTPS |
 | DNS | Cloudflare, zona `aeroconce.cl`: registro A `demo-giftcard` hacia la IP del servidor, en modo «Solo DNS» |
 
@@ -19,6 +19,7 @@ Contenido de `/srv/giftcard`:
 |---|---|
 | `.env` | Versión desplegada (`VERSION`) y claves de la base. Lo genera `preparar-servidor.sh`. Si una versión nueva necesita una clave más, el despliegue la genera y la agrega (así llegó `GIFTCARD_TRABAJOS_CLAVE` en T0.6) |
 | `aplicacion.env` | Configuración de la aplicación y del proceso de trabajos, con sus secretos. Lo genera `preparar-servidor.sh` |
+| `semilla.env` | Correo y contraseña de la cuenta del administrador que crea la semilla. El despliegue lo genera la primera vez, con una contraseña aleatoria, y después no lo toca (ver «Semilla») |
 | `compose.yml`, `postgres/` | Copias de `docker/demo/compose.yml` y `docker/postgres/` de la versión desplegada |
 | `versiones/<commit>/` | Código de las tres últimas versiones subidas |
 | `respaldos/` | Los diez últimos respaldos de la base tomados antes de un despliegue |
@@ -44,39 +45,29 @@ bash scripts/desplegar-demo.sh
 El comando:
 
 1. Sube el código del último commit a `/srv/giftcard/versiones/<commit>`.
-2. Construye en el servidor la imagen de la aplicación y la de migraciones (`docker/Dockerfile`).
-3. Genera las claves nuevas que falten en `.env`.
+2. Construye en el servidor la imagen de la aplicación, la de migraciones y la de la semilla (`docker/Dockerfile`).
+3. Genera las claves nuevas que falten en `.env`, y `semilla.env` si no existe.
 4. Levanta la base, si no estaba arriba, y crea los usuarios de la base que falten (`docker/postgres/inicializar.sh`).
 5. Respalda la base en `respaldos/`.
 6. Aplica las migraciones pendientes.
-7. Levanta la versión nueva de la aplicación y del proceso de trabajos, y espera a que ambos estén sanos y `/api/salud` responda.
-8. Si la versión nueva no queda sana en dos minutos, vuelve sola a la anterior y termina con error.
-9. Borra las versiones y las imágenes más antiguas, y conserva las tres últimas.
+7. Ejecuta la semilla, que agrega lo que falta y no toca lo que ya existe. Si falla, el despliegue se detiene sin cambiar de versión.
+8. Levanta la versión nueva de la aplicación y del proceso de trabajos, y espera a que ambos estén sanos y `/api/salud` responda.
+9. Si la versión nueva no queda sana en dos minutos, vuelve sola a la anterior y termina con error.
+10. Borra las versiones y las imágenes más antiguas, y conserva las tres últimas.
 
 La primera construcción en el servidor tarda unos cinco minutos. Las siguientes tardan alrededor de un minuto, porque reutilizan las capas de la imagen mientras no cambie el archivo de bloqueo. Un cambio solo de documentación o de pruebas no obliga a compilar de nuevo: `.dockerignore` deja `docs/` y `tests/` fuera de la imagen.
 
 ## Semilla
 
-La semilla (`prisma/semilla/`, `docs/09-datos-demo.md`) carga lo que la plataforma necesita para que alguien ingrese: la estructura base de unidades, los roles de sistema, la configuración inicial y la cuenta del administrador. Se ejecuta después del despliegue que cierra la fase 1 y cada vez que una tarea agregue datos a la semilla (T14.1). Es determinista: lo que ya existe no se toca, y una cuenta que ya existe conserva su contraseña.
+La semilla (`prisma/semilla/`, `docs/09-datos-demo.md`) carga lo que la plataforma necesita para que alguien ingrese: la estructura base de unidades, los roles de sistema, la configuración inicial y la cuenta del administrador. El despliegue la ejecuta siempre, después de las migraciones, con el servicio `semilla` de Compose: la etapa `semilla` de `docker/Dockerfile`, el usuario de migraciones, la configuración de la aplicación, `semilla.env` y `ENTORNO=demo`, que rechaza la contraseña de ejemplo. Es determinista: lo que ya existe no se toca, y una cuenta que ya existe conserva su contraseña.
 
-La ejecuta la persona, porque la contraseña del administrador la define ella y nadie más la escribe. Desde la raíz del repositorio, en Git Bash y después de desplegar:
+La cuenta del administrador sale de `/srv/giftcard/semilla.env`. El primer despliegue que lo necesita lo genera, con permisos solo para root. El correo es `administrador@` más el dominio de correo de la DEMO, el mismo de `preparar-servidor.sh`, y la contraseña tiene 24 caracteres aleatorios. Nadie la escribe y no sale del servidor: no queda en el repositorio, en este documento ni en el registro del despliegue. Para ingresar, la persona la lee en su propia terminal:
 
 ```bash
-bash scripts/sembrar-demo.sh
+ssh vps2 cat /srv/giftcard/semilla.env
 ```
 
-Desde PowerShell, con el bash de Git:
-
-```powershell
-& "$env:ProgramFiles\Git\bin\bash.exe" scripts/sembrar-demo.sh
-```
-
-El comando:
-
-1. Pide el correo y la contraseña de la cuenta del administrador. La contraseña no se muestra al escribirla, se pide dos veces y debe cumplir la política de contraseñas: al menos 12 caracteres (`docs/08-seguridad.md`, sección 1). Antes de seguir, pide confirmar el correo, porque una cuenta de demostración no se desactiva.
-2. Los envía al servidor por la entrada de SSH. No quedan en la línea de comandos, en el historial ni en archivos, ni en el equipo ni en el servidor.
-3. En el servidor (`docker/demo/sembrar-en-servidor.sh`) construye la imagen de la semilla de la versión desplegada, que reutiliza las capas de la construcción (etapa `semilla` de `docker/Dockerfile`). La ejecuta una vez con el servicio `semilla` de Compose: usuario de migraciones, configuración de la aplicación y `ENTORNO=demo`, que rechaza la contraseña de ejemplo.
-4. Borra la imagen al terminar. Si la contraseña no cumple la política, la semilla se detiene sin crear la cuenta, y el comando se puede repetir.
+Es una cuenta de demostración: desde la plataforma no se le cambia la contraseña ni se desactiva (`docs/09-datos-demo.md`). Las cuentas definitivas que se entregan a la comisión las define T14.1.
 
 ## Comprobar
 

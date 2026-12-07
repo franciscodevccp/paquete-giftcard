@@ -8,8 +8,8 @@
 # - construccion: compila Next.js en modo autónomo (`output: 'standalone'`) y empaqueta el proceso de
 #   trabajos en un solo archivo (dist/trabajos.mjs).
 # - migraciones: aplica las migraciones con la CLI de Prisma. No entra en la imagen de la aplicación.
-# - semilla: ejecuta la semilla (`pnpm db:sembrar`) con el código fuente. Solo la construye
-#   docker/demo/sembrar-en-servidor.sh, y tampoco entra en la imagen de la aplicación.
+# - semilla: ejecuta la semilla (`pnpm db:sembrar`) con el código fuente, en cada despliegue de la
+#   DEMO después de las migraciones. Tampoco entra en la imagen de la aplicación.
 # - aplicacion: solo la salida autónoma y el proceso de trabajos, con un usuario sin privilegios. La
 #   aplicación corre con `node server.js` y el proceso de trabajos con `node trabajos.mjs`.
 

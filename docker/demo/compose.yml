@@ -5,7 +5,7 @@
 # - POSTGRES_PASSWORD, GIFTCARD_MIGRACIONES_CLAVE, GIFTCARD_APP_CLAVE, GIFTCARD_TRABAJOS_CLAVE: claves
 #   de la base.
 # La configuración de la aplicación está en /srv/giftcard/aplicacion.env. El proceso de trabajos usa
-# la misma, más su propia conexión a las colas.
+# la misma, más su propia conexión a las colas. La semilla usa además /srv/giftcard/semilla.env.
 #
 # El servidor es compartido: la aplicación escucha solo en 127.0.0.1:3070, detrás del nginx del
 # servidor, y la base no publica puertos. Cada servicio tiene un límite de memoria.
@@ -41,18 +41,16 @@ services:
         condition: service_healthy
     mem_limit: 512m
 
-  # Carga la semilla (docs/operacion/despliegue.md, «Semilla»). Solo la ejecuta
-  # docker/demo/sembrar-en-servidor.sh, que construye la imagen y entrega por el entorno el correo y
-  # la contraseña del administrador: sin valor aquí, Compose los toma del entorno de quien lo ejecuta.
+  # Se ejecuta en cada despliegue, después de las migraciones: docker compose run --rm semilla
+  # (docs/operacion/despliegue.md, «Semilla»). semilla.env trae el correo y la contraseña del
+  # administrador, que el despliegue genera en el servidor la primera vez.
   semilla:
     image: giftcard-demo-semilla:${VERSION:?falta VERSION en .env}
     profiles: ['semilla']
-    env_file: [aplicacion.env]
+    env_file: [aplicacion.env, semilla.env]
     environment:
       ENTORNO: demo
       DATABASE_URL_MIGRACIONES: postgresql://giftcard_migraciones:${GIFTCARD_MIGRACIONES_CLAVE}@db:5432/giftcard
-      SEMILLA_ADMINISTRADOR_CORREO:
-      SEMILLA_ADMINISTRADOR_CLAVE:
     depends_on:
       db:
         condition: service_healthy

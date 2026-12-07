@@ -4,10 +4,10 @@
 #
 #   bash /srv/giftcard/versiones/<version>/docker/demo/desplegar-en-servidor.sh <version> [--ensayar-falla]
 #
-# Construye las imágenes, respalda la base, aplica las migraciones, cambia de versión la aplicación y
-# el proceso de trabajos, y comprueba /api/salud. Si la versión nueva no queda sana, vuelve sola a la
-# anterior. Con --ensayar-falla la versión nueva arranca con una configuración inválida, para ensayar
-# esa vuelta atrás.
+# Construye las imágenes, respalda la base, aplica las migraciones, ejecuta la semilla, cambia de
+# versión la aplicación y el proceso de trabajos, y comprueba /api/salud. Si la versión nueva no queda
+# sana, vuelve sola a la anterior. Con --ensayar-falla la versión nueva arranca con una configuración
+# inválida, para ensayar esa vuelta atrás.
 set -euo pipefail
 
 VERSION=${1:?Uso: desplegar-en-servidor.sh <version> [--ensayar-falla]}
@@ -27,6 +27,24 @@ asegurar_clave() {
     echo "Se generó $1 en $BASE/.env."
   fi
 }
+# Cuenta del administrador que crea la semilla (docs/operacion/despliegue.md, «Semilla»). Se genera
+# aquí la primera vez, con una contraseña aleatoria que no sale del servidor, y después no se toca.
+# El correo usa el dominio de correo de la DEMO, como preparar-servidor.sh.
+asegurar_semilla() {
+  [ -f semilla.env ] && return
+  local dominio
+  dominio=$(sed -n 's#^APP_URL=https://##p' aplicacion.env)
+  if [ -z "$dominio" ]; then
+    echo "Falta APP_URL en $BASE/aplicacion.env: no se puede generar semilla.env." >&2
+    exit 1
+  fi
+  (
+    umask 077
+    printf 'SEMILLA_ADMINISTRADOR_CORREO=administrador@%s\nSEMILLA_ADMINISTRADOR_CLAVE=%s\n' \
+      "${dominio#*.}" "$(openssl rand -hex 12)" > semilla.env
+  )
+  echo "Se generó $BASE/semilla.env con la cuenta del administrador (solo root puede leerlo)."
+}
 
 if [ ! -f .env ] || [ ! -f aplicacion.env ]; then
   echo "El servidor no está preparado. Ejecute primero, como root:" >&2
@@ -40,6 +58,8 @@ docker build --file "$FUENTE/docker/Dockerfile" --target aplicacion \
   --tag "giftcard-demo:$VERSION" "$FUENTE"
 docker build --file "$FUENTE/docker/Dockerfile" --target migraciones \
   --tag "giftcard-demo-migraciones:$VERSION" "$FUENTE"
+docker build --file "$FUENTE/docker/Dockerfile" --target semilla \
+  --tag "giftcard-demo-semilla:$VERSION" "$FUENTE"
 
 paso "Configuración de Compose"
 install -m 644 "$FUENTE/docker/demo/compose.yml" compose.yml
@@ -47,6 +67,7 @@ rm -rf postgres
 cp -r "$FUENTE/docker/postgres" postgres
 # Clave del usuario de las colas de trabajo (T0.6).
 asegurar_clave GIFTCARD_TRABAJOS_CLAVE
+asegurar_semilla
 
 export VERSION
 
@@ -65,6 +86,11 @@ ls -1t respaldos/*.dump | tail -n +11 | xargs --no-run-if-empty rm --
 
 paso "Migraciones"
 compose --profile migraciones run --rm migraciones
+
+paso "Semilla"
+# Agrega lo que falta y no toca lo que ya existe. Si falla, el despliegue se detiene aquí, antes de
+# cambiar de versión.
+compose --profile semilla run --rm -T semilla < /dev/null
 
 paso "Cambio de versión"
 if [ "$ENSAYO" = "--ensayar-falla" ]; then
@@ -104,6 +130,7 @@ paso "Limpieza"
 for vieja in $(ls -1t versiones | tail -n +4); do
   [ "$vieja" = "$VERSION" ] && continue
   rm -rf "versiones/$vieja"
-  docker image rm "giftcard-demo:$vieja" "giftcard-demo-migraciones:$vieja" > /dev/null 2>&1 || true
+  docker image rm "giftcard-demo:$vieja" "giftcard-demo-migraciones:$vieja" \
+    "giftcard-demo-semilla:$vieja" > /dev/null 2>&1 || true
 done
 echo "Listo."
