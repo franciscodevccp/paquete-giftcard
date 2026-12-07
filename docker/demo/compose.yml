@@ -41,6 +41,26 @@ services:
         condition: service_healthy
     mem_limit: 512m
 
+  # Carga la semilla (docs/operacion/despliegue.md, «Semilla»). Solo la ejecuta
+  # docker/demo/sembrar-en-servidor.sh, que construye la imagen y entrega por el entorno el correo y
+  # la contraseña del administrador: sin valor aquí, Compose los toma del entorno de quien lo ejecuta.
+  semilla:
+    image: giftcard-demo-semilla:${VERSION:?falta VERSION en .env}
+    profiles: ['semilla']
+    env_file: [aplicacion.env]
+    environment:
+      ENTORNO: demo
+      DATABASE_URL_MIGRACIONES: postgresql://giftcard_migraciones:${GIFTCARD_MIGRACIONES_CLAVE}@db:5432/giftcard
+      SEMILLA_ADMINISTRADOR_CORREO:
+      SEMILLA_ADMINISTRADOR_CLAVE:
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 768m
+
   app:
     image: giftcard-demo:${VERSION:?falta VERSION en .env}
     restart: unless-stopped

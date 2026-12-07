@@ -381,6 +381,7 @@ Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 - Dominio `demo-giftcard.aeroconce.cl`, con el DNS en Cloudflare en modo «Solo DNS», como los demás sitios del servidor. Activar el proxy de Cloudflare (modo completo y estricto) queda para la protección de la DEMO (T14.2).
 - La aplicación escucha solo en `127.0.0.1:3070` y la base no publica puertos. Cada servicio (base, aplicación y proceso de trabajos) tiene un límite de memoria, para no afectar a los otros proyectos.
 - Las imágenes se construyen en el servidor a partir del commit que se despliega (`scripts/desplegar-demo.sh`). Los secretos viven solo en `/srv/giftcard`, en el servidor.
+- La semilla corre en el servidor con su propio comando (`scripts/sembrar-demo.sh`), en un contenedor que se crea para eso y se borra al terminar: la etapa `semilla` de `docker/Dockerfile`, con el usuario de migraciones y la configuración de la aplicación. La contraseña del administrador la escribe la persona y no queda en archivos (`docs/operacion/despliegue.md`, «Semilla»).
 - nginx entrega la IP del usuario en `X-Real-IP`, y la aplicación solo confía en esa cabecera.
 - El procedimiento completo está en `docs/operacion/despliegue.md`.
 

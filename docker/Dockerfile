@@ -8,6 +8,8 @@
 # - construccion: compila Next.js en modo autónomo (`output: 'standalone'`) y empaqueta el proceso de
 #   trabajos en un solo archivo (dist/trabajos.mjs).
 # - migraciones: aplica las migraciones con la CLI de Prisma. No entra en la imagen de la aplicación.
+# - semilla: ejecuta la semilla (`pnpm db:sembrar`) con el código fuente. Solo la construye
+#   docker/demo/sembrar-en-servidor.sh, y tampoco entra en la imagen de la aplicación.
 # - aplicacion: solo la salida autónoma y el proceso de trabajos, con un usuario sin privilegios. La
 #   aplicación corre con `node server.js` y el proceso de trabajos con `node trabajos.mjs`.
 
@@ -35,6 +37,13 @@ RUN pnpm build && pnpm construir:trabajos
 FROM dependencias AS migraciones
 USER node
 CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
+
+# La semilla crea los datos con los servicios de la aplicación, así que necesita el código fuente. El
+# `COPY` es el mismo de la construcción y reutiliza su capa.
+FROM dependencias AS semilla
+COPY . .
+USER node
+CMD ["pnpm", "db:sembrar"]
 
 FROM node:26.13.1-trixie-slim AS aplicacion
 ENV NODE_ENV=production \
