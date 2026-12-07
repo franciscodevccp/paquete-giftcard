@@ -4,9 +4,9 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 
 ## Estado
 
-- **Fase en curso:** 2. Tarjetas. La fase 1 está cerrada en el equipo y falta desplegarla en la DEMO. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
+- **Fase en curso:** 2. Tarjetas. La fase 1 está desplegada en la DEMO. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
 - **Próxima tarea:** T2.1
-- **Último despliegue en la DEMO:** 01/12/2026 23:02 (hora de Chile), commit «T0.6: colas y tareas programadas», en https://demo-giftcard.aeroconce.cl
+- **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
 
@@ -114,7 +114,7 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 01/12 · La validación del entorno (`src/server/entorno.ts`) también exige las variables del proveedor elegido y los límites de correo con `ENTORNO=demo`. Fuera de desarrollo rechaza la firma simulada y los secretos de `.env.example` (llevan la palabra «ejemplo»). Si falla, `src/server/arranque.ts` termina el proceso.
 - 01/12 · Las pruebas de extremo a extremo levantan `pnpm dev` con los valores de `.env.example`. Con `E2E_URL` apuntan a otro servidor, por ejemplo la DEMO.
 - 01/12 · Estilo: Prettier con comillas simples y 100 columnas, sin formatear Markdown ni `docs/`. ESLint suma `no-floating-promises` y `no-misused-promises` con información de tipos. `.gitattributes` fija finales de línea LF. `allowBuilds` deja `esbuild: false`: su script solo verifica un binario que pnpm ya instala.
-- **Pendiente desde el 05/12:** `pnpm audit` informa una vulnerabilidad crítica en `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m, solo Windows al ejecutar archivos `.bat`). La traen ESLint y la CLI de Prisma (por `@prisma/dev`), solo en desarrollo, y no entra en la imagen de producción, así que no bloquea el despliegue. La corrección (7.1.x) se publicó el 28/11: actualizar el archivo de bloqueo cuando cumpla 7 días. Next.js trae otra copia interna que solo usan sus comandos de desarrollo y compilación.
+- **Pendiente:** al desplegar la fase 1 (07/12), `pnpm audit` informa 1 vulnerabilidad crítica y 5 altas. Cinco vienen de la CLI de Prisma 7.9.1, que se usa solo en desarrollo y en las migraciones, sin datos de terceros: `cross-spawn` (tres, solo Windows), y `effect` y `deepmerge-ts` (por `@prisma/config`). La sexta es `mysql2`, que Better Auth importa solo en sus utilidades de prueba. La persona las dio por mitigadas para ese despliegue (`docs/07`, trampas de Prisma 7). Sus padres fijan versiones sin la corrección, así que actualizar el archivo de bloqueo no basta: hay que forzar las corregidas con `overrides` y verificar que la CLI de Prisma siga funcionando.
 - Observación: npm marca `eslint` 9.39.5 como obsoleta. Se mantiene porque `docs/07` exige ESLint 9.
 - 01/12 · Prisma quedó en 7.9.1 por decisión de la persona: la CLI 7.10.x se publicó sin procedencia y pnpm la rechaza (ver trampas en `docs/07`). **Pendiente:** subir a la versión vigente cuando la CLI vuelva a la publicación confiable (issue prisma/orm#30850).
 - 01/12 · Avisos para tareas siguientes, derivados de los permisos de T0.2:
@@ -128,7 +128,7 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 01/12 · Los mensajes de validación de Zod salen en español (`z.config(z.locales.es())` en el cliente de acciones). Los esquemas igual deben traer su propio mensaje para cada campo.
 - 01/12 · DEMO (T0.5) en https://demo-giftcard.aeroconce.cl, con el mecanismo del servidor compartido (ver `docs/07`, «Despliegue», y `docs/operacion/despliegue.md`). Avisos:
   - **Pendiente (persona):** configurar el monitor externo cada minuto con aviso al teléfono y comprobar que avisa al detener la aplicación (`docs/operacion/despliegue.md`, «Monitor externo»). Con eso T0.5 queda completa.
-  - La DEMO sigue en T0.6 hasta cerrar la fase 1: entonces pide ingresar (ver los avisos de T1.1).
+  - Desde el 07/12 la DEMO tiene la fase 1 y pide ingresar. La semilla corre en cada despliegue (ver «Despliegue de la fase 1», más abajo).
   - Para T15.4: el nginx del servidor anuncia su versión (`Server: nginx/1.24.0 (Ubuntu)`). `server_tokens off` es global y afecta a todos los sitios del servidor: decidirlo con la persona.
   - La imagen de migraciones pesa unos 3,4 GB porque lleva todas las dependencias de desarrollo; comparte capas entre versiones. Se puede achicar más adelante.
 - 01/12 · Proceso de trabajos (T0.6). Avisos:
@@ -148,7 +148,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 02/12 · Avisos para tareas siguientes, derivados de T1.1:
   - T1.3: `unidadPrincipalId` es un campo adicional de `user`: se declara en `src/server/auth-opciones.ts` y se genera con `pnpm auth:esquema`. La barra superior muestra la unidad.
   - T13.2: montar `/api/auth/[...all]` solo con las rutas del inicio de sesión único (`disabledPaths` para el resto).
-  - Cierre de la fase 1 (despliegue): crear en el servidor la cuenta del administrador con `pnpm db:sembrar`. La persona fija `SEMILLA_ADMINISTRADOR_CLAVE`. La semilla necesita el entorno de la aplicación, que el contenedor de migraciones no trae: resolverlo en ese despliegue. Las pruebas de extremo a extremo contra la DEMO ingresan con `E2E_CORREO` y `E2E_CLAVE`.
 - 02/12 · Contraseñas y recuperación (T1.2). Decisiones y avisos:
   - T7.3: con Resend, enviar el correo de recuperación sin que el ingreso espere (por ejemplo, `advanced.backgroundTasks` de Better Auth o la cola `correo.enviar`): hoy se espera el envío, y con un proveedor real la demora delataría qué cuentas existen. Hasta T7.3, en la DEMO la recuperación no envía correos.
   - Después de una acción que cambia la cookie de la sesión (como cambiar la contraseña), Next.js vuelve a dibujar la página con las cabeceras viejas: esas acciones terminan con `redirect` para que la pantalla siguiente se pida con la cookie nueva.
@@ -163,7 +162,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Fases 2 y 3: al desactivar una unidad, comprobar también que no tenga tarjetas ni asignaciones vigentes (`cambiarEstadoDeUnidad`, que desde T1.5 revisa usuarios y roles).
   - T14.1: un archivo de ejemplo de carga masiva de unidades entre los casos preparados.
   - T15.4: `read-excel-file` no limita el tamaño descomprimido de un `.xlsx`, y un archivo de 1 MB puede expandirse mucho al leerse. Evaluar un límite.
-  - Despliegue del cierre de la fase 1: aplica la migración `20261202034441_unidades_y_centros`, y la semilla crea las 17 unidades base.
   - En la base local quedaron datos de la revisión a mano: RF-041, RF-200, FAE-201 y el centro CR-041.
 - 02/12 · Roles, permisos y alcance (T1.4). Decisiones y supuestos, ya pasados a `docs/03` y `docs/04`:
   - Un rol vale para toda la institución: crearlo, editarlo o desactivarlo exige `admin.roles` de alcance nacional; sin él, «sin permiso». Asignar o quitar un rol exige `admin.usuarios` sobre la unidad de la asignación; fuera de alcance, «no encontrado».
@@ -175,7 +173,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 02/12 · Avisos para tareas siguientes, derivados de T1.4:
   - Panel de Inicio: `/inicio` exige solo la sesión, no `panel.ver`. Un usuario sin roles entra a Inicio y su menú muestra solo Ayuda.
   - T14.2: en la DEMO, quien use la cuenta de administración puede cambiar la matriz de los roles de sistema. El reinicio diario debe restaurarla (`docs/09`).
-  - Despliegue del cierre de la fase 1: aplica la migración `20261202215602_roles_y_permisos`, y la semilla crea los ocho roles y le asigna al administrador «Administrador de plataforma» con alcance nacional. Sin ese paso, el administrador no ve Administración.
   - Las pruebas de extremo a extremo de administración y de roles crean datos en la base local en cada corrida, y con `E2E_URL` se omiten.
   - Los botones de envío (`BotonEnviar`) se activan cuando React ya maneja el formulario (`useFormularioListo`): en el iPhone, un envío anterior perdía lo escrito. Las pruebas de extremo a extremo esperan el botón activo antes de llenar un formulario.
 - 02/12 · Administración de usuarios (T1.5). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/06`, `docs/07`, `docs/08` y `docs/09`:
@@ -189,7 +186,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
 - 02/12 · Avisos para tareas siguientes, derivados de T1.5:
   - T14.3: la carga masiva de unidades (T1.3) inserta fila por fila dentro de la transacción. Desde T1.6 tiene un plazo de 30 s: medirla con 5.000 filas y, si hace falta, insertar de una vez como la de usuarios.
   - T14.1: las demás cuentas de demostración de `docs/09`, con `esCuentaDemo` y su unidad principal, y un archivo de ejemplo de carga masiva de usuarios.
-  - Despliegue del cierre de la fase 1: aplica la migración `20261202222444_usuarios`, y la semilla deja la cuenta del administrador en la Dirección Nacional y marcada como cuenta de demostración. En la DEMO no se edita, no se bloquea ni cambia su contraseña.
   - Las pruebas de extremo a extremo de usuarios crean un usuario en la base local en cada corrida, y con `E2E_URL` se omiten.
 - 02/12 · Bitácora de auditoría y registro de accesos (T1.6). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/06`, `docs/07` y `docs/08`:
   - La bitácora y el registro de accesos no se filtran por unidad: los controla solo el permiso. El historial de una ficha lo ve quien ve la ficha (supuesto).
@@ -200,7 +196,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - La bitácora inserta sus eventos en lotes de 1.000, uno tras otro, para conservar el orden de la cadena: Prisma divide un `createMany` más grande en partes paralelas (`docs/07`, trampas).
   - Un rol con solo `auditoria.exportar` ve «Auditoría» en el menú, pero `/auditoria` le responde 403: exportar exige además el permiso para consultar.
 - 02/12 · Avisos para tareas siguientes, derivados de T1.6:
-  - Despliegue del cierre de la fase 1: aplica la migración `20261203004010_bitacora_de_auditoria`. El proceso de trabajos agenda `auditoria.verificar_cadena` todos los días a la 01:30.
   - T7.1: la alerta en la plataforma cuando la verificación encuentra la cadena alterada. Hoy queda en `ejecucion_tarea`, en la pantalla de la bitácora y en el registro del servidor.
   - T14.2: en la DEMO, la cuenta de auditoría ve las IP de quienes ingresan con las cuentas compartidas. Decidir si se muestran.
   - T14.3: medir la exportación de 30.000 filas y los filtros de texto de la bitácora (`ILIKE` sin índice) con el volumen de la prueba.
@@ -218,7 +213,6 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T2.2: la máquina de estados aplica `TransicionConfig` (`activa` y `requiereMotivo`) y los subestados de cada estado (`subestadosDeTarjeta`). Toda transición manual pide motivo (en RN-02, la finalidad de la asignación), y las automáticas registran el suyo. Entonces L.4 pasa a «Construido». J.12 espera los flujos de T5.1.
   - T13.1: agregar `seguridad.mfa_obligatorio_roles`, con su pantalla en `/administracion/autenticacion` (`docs/05`, sección 11).
   - T14.2: el reinicio diario de la DEMO también restaura los parámetros, los estados, las transiciones y los valores de los catálogos. En la DEMO, la cuenta de administración puede cambiar los parámetros de seguridad dentro de sus rangos.
-  - Despliegue del cierre de la fase 1: aplica la migración `20261203021247_catalogos_estados_y_parametros`. El servidor copia la configuración al iniciar, y la semilla también.
   - Las pruebas de extremo a extremo de configuración dejan en la base local un valor desactivado en «Categorías de gasto» por corrida. El parámetro, el estado y la transición que cambian vuelven a su valor al terminar, aunque la prueba falle. Con `E2E_URL` se omiten, salvo el recorrido sin cambios.
 - 07/12 · Revisión de T1.7 con contexto limpio: sin bloqueantes, un hallazgo importante y cuatro menores. Correcciones, ya pasadas a `docs/04`, `docs/05` y `docs/06`:
   - Toda transición manual exige motivo y el administrador no lo quita (C.8): RN-02, RN-06, RN-10, RN-11 y RN-12 pasan a «Motivo obligatorio». En RN-02, el motivo es la finalidad de la asignación (D.4). La pantalla de transiciones muestra el motivo como texto y solo edita «Habilitada».
@@ -228,6 +222,12 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T2.1: un valor de catálogo desactivado solo deja de ofrecerse en la lista. El servidor debe rechazar un valor desactivado, salvo el que el registro ya tenía (por ejemplo, `exigirValorDeCatalogo(tx, clave, id, conservar?)`).
   - T2.1: `opcionesDeCatalogo`, `etiquetasDeEstados` y `estadosDeTarjetaParaElegir` no reciben el contexto del usuario. El supuesto de `docs/03` (fila de catálogos y estados) choca con la regla «Toda consulta de lectura recibe el contexto del usuario». Decidir con la persona: escribir la excepción en `docs/03` y en `.claude/rules/servidor.md`, o pasarles `ctx`.
   - T15.4: las reglas entre parámetros (aviso menor que el plazo, inicio del horario antes del fin) y «un catálogo conserva siempre un valor activo» se revisan sin bloquear las filas. Dos administradores que guardan a la vez pueden romperlas. Bloquear las filas en juego antes de revisar, o usar aislamiento serializable con reintento.
+- 07/12 · Despliegue de la fase 1. Decisiones y avisos, ya pasados a `docs/07`, `docs/09` y `docs/operacion/despliegue.md`:
+  - La construcción falló dos veces en el servidor, sin cambiar nada, por fallas que venían de T1.1. `next build` revisaba los tipos de `playwright.config.ts`, que importa desde `tests/`: ahora la configuración de las pruebas no entra en la imagen. Y esbuild no empaqueta el binario nativo de `@node-rs/argon2`: ahora queda fuera de `trabajos.mjs` y se carga desde la salida autónoma. `pnpm verificar` no compila la imagen ni empaqueta el proceso de trabajos, así que un error así aparece recién al desplegar: evaluar sumarle `pnpm construir:trabajos`.
+  - Decisión de la persona: la semilla corre sola en cada despliegue, después de las migraciones, y nadie escribe la contraseña del administrador. La primera vez el servidor genera `/srv/giftcard/semilla.env`, que solo root puede leer, con una contraseña aleatoria de 24 caracteres. Supuesto: el correo es `administrador@aeroconce.cl`, del dominio de correo de la DEMO. La persona lee la contraseña con `ssh vps2 cat /srv/giftcard/semilla.env`; Claude Code no la lee ni ingresa con ella.
+  - **Pendiente (persona):** correr las pruebas de extremo a extremo con sesión contra la DEMO (comando en `docs/operacion/despliegue.md`, «Comprobar»). Las públicas pasaron: 15 en tres perfiles.
+  - T14.1: `administrador@aeroconce.cl` es provisoria. Si las cuentas definitivas usan otro correo, esta seguirá existiendo, porque una cuenta de demostración no se desactiva desde la plataforma: decidir qué hacer con ella. Las contraseñas de las demás cuentas pueden generarse en `semilla.env` igual que esta.
+  - T14.2: el reinicio diario puede reutilizar el servicio `semilla` y `semilla.env`.
 
 ## Bitácora de sesiones
 
@@ -243,11 +243,11 @@ Formato:
 - Siguiente paso: ...
 ```
 
-### 2026-12-07 · Revisión de T1.7
-- Hecho: revisión de T1.7 con contexto limpio (sin bloqueantes, un hallazgo importante y cuatro menores). Se corrigieron tres: toda transición manual exige motivo y la pantalla ya no permite quitarlo (C.8); la copia de la configuración corre en una transacción y deja en la bitácora lo que repone del administrador; y los servicios que corren en una transacción leen los parámetros con ella. Los otros dos quedaron como avisos para T2.1 y T15.4.
-- Verificación: `pnpm verificar` con 280 pruebas (3 nuevas). Pruebas de extremo a extremo de configuración y administración: 13 en tres perfiles, más 6 omitidas que corren solo en escritorio.
-- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.7 no están en GitHub. La fase 1 está cerrada en el equipo y falta desplegarla en la DEMO.
-- Siguiente paso: desplegar la fase 1 en la DEMO (`/desplegar-demo`) y seguir con T2.1.
+### 2026-12-07 · Revisión de T1.7 y despliegue de la fase 1
+- Hecho: revisión de T1.7 con contexto limpio (sin bloqueantes, un hallazgo importante y cuatro menores). Se corrigieron tres: toda transición manual exige motivo y la pantalla ya no permite quitarlo (C.8); la copia de la configuración corre en una transacción y deja en la bitácora lo que repone del administrador; y los servicios que corren en una transacción leen los parámetros con ella. Los otros dos quedaron como avisos para T2.1 y T15.4. Después, la fase 1 quedó desplegada en la DEMO, con la semilla automática en cada despliegue y la cuenta provisoria del administrador.
+- Verificación: `pnpm verificar` con 280 pruebas (3 nuevas). Pruebas de extremo a extremo de configuración y administración: 13 en tres perfiles, más 6 omitidas que corren solo en escritorio. Imagen de la aplicación y de la semilla probadas en el equipo. En la DEMO: 7 migraciones con respaldo previo, `/api/salud` sana, `app` y `worker` sanos, y 15 pruebas públicas en tres perfiles.
+- Pendiente: pruebas con sesión contra la DEMO (persona), y lo de siempre: monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
+- Siguiente paso: T2.1.
 
 ### 2026-12-02 · T1.7
 - Hecho: catálogos, estados y parámetros en `/administracion`: los 13 catálogos con sus valores (agregar, editar, desactivar y reactivar), los estados de tarjeta, asignación, rendición, gasto y ticket con etiqueta, color y descripción editables, las transiciones de la tarjeta (habilitarlas y exigir motivo) y los 23 parámetros por módulo, con su rango. Cada ficha tiene historial. El servidor copia la configuración del código al iniciar, y la plataforma lee los parámetros de la base en cada uso.

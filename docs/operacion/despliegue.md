@@ -89,10 +89,16 @@ Las últimas ejecuciones de las tareas programadas. La tarea `sistema.latido` de
 ssh vps2 "docker compose --file /srv/giftcard/compose.yml exec -T db psql --username=postgres --dbname=giftcard --command='SELECT tarea, franja, iniciada_en FROM ejecucion_tarea ORDER BY franja DESC LIMIT 5'"
 ```
 
-Las pruebas de extremo a extremo contra la DEMO, en PowerShell:
+Las pruebas de extremo a extremo contra la DEMO, en PowerShell. Sin cuenta corren solo las públicas (HTTPS, cabeceras y modalidad web):
 
 ```powershell
 $env:E2E_URL = 'https://demo-giftcard.aeroconce.cl'; pnpm test:e2e; Remove-Item Env:E2E_URL
+```
+
+Con la cuenta del administrador de `semilla.env` corren también las que necesitan una sesión. Las ejecuta la persona en su terminal, porque ingresan con la contraseña:
+
+```powershell
+$env:E2E_CORREO = ssh vps2 "sed -n 's/^SEMILLA_ADMINISTRADOR_CORREO=//p' /srv/giftcard/semilla.env"; $env:E2E_CLAVE = ssh vps2 "sed -n 's/^SEMILLA_ADMINISTRADOR_CLAVE=//p' /srv/giftcard/semilla.env"; $env:E2E_URL = 'https://demo-giftcard.aeroconce.cl'; pnpm test:e2e; Remove-Item Env:E2E_URL, Env:E2E_CORREO, Env:E2E_CLAVE
 ```
 
 ## Si un despliegue falla
@@ -161,3 +167,5 @@ ssh vps2 'docker compose --file /srv/giftcard/compose.yml start app'
 | 01/12/2026 | Despliegue de una versión nueva | 70 s | Respaldo previo, migraciones al día y `/api/salud` sana |
 | 01/12/2026 | Despliegue fallido (`--ensayar-falla`) | 20 s | La versión nueva no arrancó («La configuración del entorno no es válida»), el comando volvió solo a la anterior y terminó con error. `/api/salud` siguió sana |
 | 01/12/2026 | Primer despliegue con el proceso de trabajos (T0.6) | 4 min, con dependencias nuevas | Generó la clave nueva en `.env`, recreó la base con ella y creó el usuario `giftcard_trabajos`. La migración creó el esquema de las colas. `app` y `worker` quedaron sanos, y `sistema.latido` dejó su fila de las 23:00 |
+| 07/12/2026 | Despliegue de la fase 1 | 8 min, con dependencias nuevas | La construcción falló dos veces sin tocar el servidor: `next build` revisaba los tipos de `playwright.config.ts`, que importa desde `tests/`, y esbuild no empaqueta el binario nativo de `@node-rs/argon2`. Corregido y probado en el equipo, aplicó las 7 migraciones de la fase 1 con respaldo previo, y `app` y `worker` quedaron sanos |
+| 07/12/2026 | Primera semilla automática | 3 min | Generó `semilla.env`, creó las 17 unidades, los 8 roles y la cuenta del administrador con alcance nacional. La contraseña no aparece en el registro del despliegue. Las 15 pruebas públicas pasaron contra la DEMO en los tres perfiles |
