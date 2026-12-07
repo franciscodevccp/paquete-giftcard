@@ -182,7 +182,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 │   │   ├── (plataforma)/      inicio, tarjetas, asignaciones, rendiciones, revision, saldos,
 │   │   │                      alertas, documentos, reportes, auditoria, soporte,
 │   │   │                      administracion, mi-cuenta, ayuda
-│   │   └── api/               auth, salud, documentos (descarga), indicadores, exportaciones
+│   │   └── api/               auth, salud, documentos (descarga), indicadores, exportaciones, plantillas
 │   ├── components/
 │   │   ├── ui/                Componentes de shadcn (adaptados: ver «Trampas conocidas»)
 │   │   ├── comunes/           Tabla paginada, formulario, diálogo con motivo, estado vacío
@@ -261,7 +261,7 @@ Cómo funciona (T0.4):
 - Los errores tipificados están en `src/server/errores.ts`. Un servicio lanza `ErrorNoEncontrado`, `ErrorDeNegocio` o `ErrorDeConflicto`; cualquier otro error se responde como «error inesperado», sin detalles.
 - El servicio recibe `ctx.tx`, la transacción donde hace todas sus escrituras, y anota con `ctx.anotarEvento()` lo que la bitácora debe guardar (entidad, valores anterior y nuevo). El cliente escribe ese evento en la misma transacción.
 - La sesión y la bitácora entran como dependencias del cliente. Desde T1.6 la bitácora escribe en `evento_auditoria` con `registrarEnBitacora` (`src/server/auditoria/bitacora.ts`), la única función que escribe eventos: el cliente le pasa juntos todos los eventos que anotó el servicio (una carga masiva anota uno por fila, y se insertan en lotes de 1.000, uno tras otro, para que conserven el orden de la cadena), y las tareas programadas la llaman con su `tx`. Los rechazos se escriben en una transacción propia.
-- Las exportaciones (T1.6) son acciones del cliente, con su permiso, su límite de uso (`exportacion`) y su evento `EXPORTAR`: el servicio lee las filas en la transacción y anota el evento, y la ruta de `src/app/api/exportaciones/` arma el archivo después. Un archivo exportado lleva el título, los filtros, la fecha y hora de emisión y el usuario (RN-127), y hasta 30.000 filas: con más, se pide acotar los filtros.
+- Las exportaciones (T1.6) son acciones del cliente, con su permiso, su límite de uso (`exportacion`) y su evento `EXPORTAR`: el servicio lee las filas en la transacción y anota el evento, y la ruta de `src/app/api/exportaciones/` arma el archivo después. Un archivo exportado lleva el título, los filtros, la fecha y hora de emisión y el usuario (RN-127), y hasta 30.000 filas: con más, se pide acotar los filtros. La plantilla de la carga masiva de tarjetas (T2.3) sigue el mismo camino: la acción `descargarPlantillaDeTarjetas` y la ruta `src/app/api/plantillas/carga-de-tarjetas/`.
 
 ### Transacciones
 
@@ -275,7 +275,7 @@ Cada servicio externo tiene una interfaz y dos implementaciones: la real y una l
 
 | Interfaz | Real | Local |
 |---|---|---|
-| Almacenamiento | Google Cloud Storage | Carpeta en disco |
+| Almacenamiento | Google Cloud Storage. Llega con T4.1 | Carpeta en disco. Desde T2.3 existe la interfaz con este adaptador (`src/server/almacenamiento/`), que usa también la DEMO, con el volumen del contenedor `app` |
 | OCR | Google Cloud Vision | Tesseract, o ninguno |
 | Correo | Resend | Consola y tabla `CorreoEnviado`. Desde T1.2 existe la interfaz con el adaptador de consola: en desarrollo escribe el correo completo; en otro ambiente solo deja constancia, sin el contenido, porque los enlaces de recuperación valen como una contraseña. Resend llega con T7.3 |
 | Firma | FirmaGob | Simulada (solo en pruebas; **nunca** en la DEMO) |

@@ -150,6 +150,7 @@ La semilla carga esta matriz. Después es un dato editable, no código.
 | Dato | Cómo se determina su unidad |
 |---|---|
 | Tarjeta | Unidad que la custodia en ese momento. Además la ve toda unidad que la custodió antes (para no perder la trazabilidad). Registrarla exige `tarjetas.crear` sobre la unidad que la custodiará (RN-18) |
+| Lote de carga masiva | La unidad común más baja de las unidades que custodian sus tarjetas al cargarlo (supuesto de T2.3). Cargar exige `tarjetas.cargar_masivo` sobre la unidad de cada fila: una fila de una unidad fuera de alcance tiene el mismo error que una unidad que no existe. Ver los lotes y anular uno exigen `tarjetas.cargar_masivo` sobre la unidad del lote, y la máquina de estados exige además `tarjetas.cambiar_estado` sobre la unidad que custodia cada tarjeta |
 | Asignación | Unidad de origen y unidad de destino |
 | Rendición, gasto | Unidad del responsable que rinde |
 | Documento | Unidad del registro al que está vinculado |

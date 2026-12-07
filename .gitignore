@@ -21,6 +21,9 @@ next-env.d.ts
 /playwright/.cache/
 /playwright/.auth/
 
+# Almacén local de documentos (ALMACEN_RUTA_LOCAL de .env.example)
+/almacen-local/
+
 # Variables de entorno: solo se sube el ejemplo, con valores falsos
 .env
 .env.*

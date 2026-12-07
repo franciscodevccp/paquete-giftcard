@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 2. Tarjetas. La fase 1 está desplegada en la DEMO. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T2.3
+- **Próxima tarea:** T2.4
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -33,7 +33,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 ### Fase 2. Tarjetas (vie 4 y sáb 5/12)
 - [x] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
 - [x] T2.2 Estados e historial de movimientos · C.8, C.9, L.4
-- [ ] T2.3 Carga masiva · C.2, L.5
+- [x] T2.3 Carga masiva · C.2, L.5
 - [ ] T2.4 Listado y ficha · A.2, C.5, C.8, C.9, J.10
 ### Fase 3. Asignación y entrega (dom 6/12)
 - [ ] T3.1 Traspaso de custodia · D.6, A.2
@@ -259,6 +259,25 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.1: las tarjetas de la semilla se registran con `registrarTarjeta`, para que tengan su movimiento «Registro».
   - T14.3: medir `tarjetas.vencer` con el volumen de la prueba (plazo de 5 minutos; inserta movimientos y eventos en lotes de 1.000).
   - Las pruebas de extremo a extremo de estados crean en la base local un usuario, un proveedor, una orden de compra, catálogos y una tarjeta por corrida y perfil, y con `E2E_URL` se omiten.
+- 07/12 · Carga masiva (T2.3). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05`, `docs/06`, `docs/07`, `docs/08` y `docs/09`:
+  - Decisiones de la persona: revisar el archivo no guarda nada, y el lote nace «Confirmado» al cargar, en la misma transacción que las tarjetas y con su archivo original. Del almacén de documentos de T4.1 se adelantó lo mínimo: la interfaz con el adaptador de disco (`src/server/almacenamiento/`), que usa también la DEMO, y la tabla `Documento` con los campos del archivo de un lote.
+  - Supuestos: cada fila cumple las reglas del registro individual, y la carga no crea proveedores ni orígenes. El alcance de un lote es la unidad común más baja de sus tarjetas. Anularlo pide un motivo del catálogo y anula sus tarjetas vigentes por la máquina de estados; se rechaza completo si una tarjeta fue asignada alguna vez. Exige además `tarjetas.cambiar_estado` sobre cada tarjeta: sin ese permiso, «sin permiso»; con él, pero sin alcance sobre una tarjeta, el mensaje la nombra.
+  - Supuesto (C.7): como el original se guarda, se rechaza completo el archivo que trae una columna para la clave, el PIN, el código de canje, la contraseña, el CVV o el CVC. Las demás columnas ajenas a la plantilla se ignoran.
+  - La plantilla trae la hoja «Tarjetas», solo con los encabezados, y la hoja «Instrucciones». Su descarga queda en la bitácora.
+  - Las pruebas guardan los archivos en una carpeta temporal del equipo (`vitest.config.mts`), y el desarrollo en `almacen-local/`, que Git ignora.
+  - Piezas comunes: `CargaMasiva` sin `destino` ofrece «Cargar otro archivo» y vuelve a leer la página para mostrar lo cargado; `BotonExportar` acepta otro texto, como «Descargar plantilla»; `motivosParaElegir` comprueba el permiso de la pantalla, como las demás consultas de opciones.
+- 07/12 · Avisos para tareas siguientes, derivados de T2.3:
+  - T2.4: «Carga masiva» en el listado de tarjetas y el enlace de regreso en `/tarjetas/carga-masiva`, que hoy no lo tiene. Desde cada lote, sus tarjetas en el listado filtrado por lote. `LoteCarga` no tiene ficha: la bitácora no enlaza a él.
+  - T4.1: completar `Documento` con sus demás campos y vínculos, ampliar su `CHECK` de vínculo, el adaptador de Google Cloud Storage y el volumen del almacén en `worker`. Si la transacción falla después de guardar el archivo, el archivo queda en el almacén sin documento: limpiarlo.
+  - T10.5: los archivos C-01 y C-02 se descargan desde `/ayuda` (`docs/09`).
+  - T14.1: la semilla crea los valores de los archivos C-01 y C-02 y la tarjeta GC-DEMO-0001 (`docs/09`) sin duplicarlos: en la base local ya los crea la preparación de las pruebas de extremo a extremo (`carga-demo`).
+  - T14.2: el reinicio diario de la DEMO también vacía el almacén de documentos.
+  - T14.3: medir en la pantalla la vista previa de 5.000 filas.
+  - T15.4, por comprobar: Next.js acepta hasta 1 MB por acción de servidor, así que un archivo cercano a 1 MB o mayor lo rechazaría Next.js antes que la plataforma, sin el mensaje «El archivo puede pesar hasta 1 MB.». Vale también para las cargas de unidades y usuarios. Comprobar el tamaño en el navegador antes de enviar, o subir `serverActions.bodySizeLimit`.
+  - Las cargas de unidades y de usuarios todavía no registran lotes (`docs/04`).
+  - Una celda numérica de Excel con tres decimales exactos (1,234) se lee como miles. Es improbable en un monto en pesos.
+  - Pruebas de extremo a extremo en el teléfono: un aviso de éxito tapa el botón del menú, y si Playwright pasa el puntero sobre el aviso, el aviso no se cierra. `menuPrincipal` (`tests/e2e/utilidades/plataforma.ts`) falló así una vez en iPhone, con el equipo cargado, y pasó al repetirla. Para T15.3: esperar a que el aviso se cierre antes de abrir el menú, o mostrar los avisos al pie en el teléfono.
+  - Las pruebas de extremo a extremo de la carga crean en la base local un usuario y un lote anulado con dos tarjetas por corrida y perfil, y con `E2E_URL` se omiten.
 
 ## Bitácora de sesiones
 
@@ -273,6 +292,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-07 · T2.3
+- Hecho: carga masiva de tarjetas en `/tarjetas/carga-masiva`, desde Excel o CSV: plantilla descargable, vista previa con los errores de cada fila y columna, y confirmación en una sola transacción que registra el lote con su archivo original en el almacén. Los lotes se listan a su alcance y se anulan completos, con motivo, si ninguna tarjeta fue asignada. Se rechaza el archivo con una columna para la clave, el PIN o el código de canje. Archivos C-01 y C-02 en `tests/datos/cargas/`.
+- Verificación: `pnpm verificar` con 399 pruebas (29 nuevas): el archivo C-01 crea 50 tarjetas, el C-02 muestra sus cinco errores sin crear nada, y 5.000 filas se revisan y se cargan en 7,4 s. Pruebas de extremo a extremo: la suite completa dio 92 aprobadas y 2 fallidas en iPhone, más 15 omitidas. Una falla la causó esta tarea (la carga de unidades volvía a leer la página y cortaba la navegación siguiente) y se corrigió; la otra es intermitente (ver los avisos de T2.3). Después, las 16 pruebas afectadas pasan en tres perfiles.
+- Pendiente: lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub. La fase 2 no está desplegada en la DEMO.
+- Siguiente paso: T2.4.
 
 ### 2026-12-07 · T2.2
 - Hecho: máquina de estados de la tarjeta sobre la tabla de transiciones configurable: «Bloquear», «Desbloquear» y «Anular» con motivo, y «Cambiar subestado», con control de versión. Tarea diaria `tarjetas.vencer` a las 00:10. Cada cambio, y también el registro, deja un `MovimientoTarjeta` solo de inserción; la migración agregó el «Registro» a las tarjetas existentes. Ficha de la tarjeta en `/tarjetas/[id]` con encabezado, acciones y las pestañas «Historial de movimientos» e «Historial». Una unidad que custodia tarjetas vigentes no se desactiva.
@@ -297,9 +322,3 @@ Formato:
 - Verificación: `pnpm verificar` con 277 pruebas (38 nuevas). Pruebas de extremo a extremo: 79 en tres perfiles (6 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.
 - Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.7 no están en GitHub. La fase 1 está cerrada en el equipo y falta desplegarla en la DEMO.
 - Siguiente paso: desplegar la fase 1 en la DEMO (`/desplegar-demo`) y seguir con T2.1.
-
-### 2026-12-02 · T1.6
-- Hecho: bitácora de auditoría en `/auditoria/bitacora`, solo de inserción y con cadena de huellas que se verifica cada día a la 01:30. Listado con filtros por usuario, módulo, acción, registro, resultado y fechas; detalle de cada evento con valores anteriores y nuevos. Registro de accesos en `/auditoria/accesos`. Pestaña «Historial» en las fichas de unidades, centros, roles y usuarios. Ambos registros se exportan a Excel. Las cargas masivas tienen plazo de transacción propio.
-- Verificación: `pnpm verificar` con 239 pruebas (41 nuevas). Pruebas de extremo a extremo: 73 en tres perfiles (12 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil. Las de auditoría pasaron 3 veces seguidas en los tres perfiles.
-- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.6 no están en GitHub.
-- Siguiente paso: T1.7.

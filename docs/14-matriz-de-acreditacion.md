@@ -22,7 +22,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 |---|---|---|---|---|
 | A. Requisitos generales | 3 | 1 | 2 | 0 |
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
-| C. Administración de tarjetas Gift Card | 9 | 4 | 5 | 0 |
+| C. Administración de tarjetas Gift Card | 9 | 3 | 6 | 0 |
 | D. Asignación y entrega | 6 | 6 | 0 | 0 |
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
@@ -31,8 +31,8 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
-| L. Implementación y capacitación | 18 | 15 | 3 | 0 |
-| **Obligatorios** | **130** | **110** | **20** | **0** |
+| L. Implementación y capacitación | 18 | 14 | 4 | 0 |
+| **Obligatorios** | **130** | **108** | **22** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -61,7 +61,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
 | C.1 | Registro individual de tarjetas | Funcional | T2.1 | 3 | Construido | `/tarjetas/nueva` (llega a la DEMO al cerrar la fase 2) | |
-| C.2 | Registro masivo mediante carga de archivos Excel y CSV | Funcional | T2.3 | 3 | Pendiente | | |
+| C.2 | Registro masivo mediante carga de archivos Excel y CSV | Funcional | T2.3 | 3 | Construido | `/tarjetas/carga-masiva`, con la plantilla descargable, la vista previa de errores por fila y los lotes de carga con su archivo (llega a la DEMO al cerrar la fase 2) | |
 | C.3 | Asociación de tarjetas a órdenes de compra, convenios o proyectos | Funcional | T2.1 | 3 | Construido | «Origen de la adquisición» en `/tarjetas/nueva` y `/administracion/catalogos/origenes` (llegan a la DEMO al cerrar la fase 2) | |
 | C.4 | Registro de proveedor | Funcional | T2.1 | 3 | Construido | «Proveedor» en `/tarjetas/nueva` y `/administracion/catalogos/proveedores` (llegan a la DEMO al cerrar la fase 2) | |
 | C.5 | Registro del monto asignado | Funcional | T2.1, T2.4 | 3 | Pendiente | | |
@@ -210,7 +210,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | L.2 | Creación de perfiles de usuario y roles | Mixto | T1.4 | 1 | Construido | `/administracion/roles/nuevo` (llega a la DEMO al cerrar la fase 1) | |
 | L.3 | Configuración de flujos de aprobación | Mixto | T5.1 | 11 | Pendiente | | |
 | L.4 | Parametrización de catálogos, estados y reglas de negocio | Mixto | T1.7, T2.2 | 21 | Construido | `/administracion/catalogos`, `/administracion/estados` y `/administracion/parametros`; la ficha de la tarjeta aplica las transiciones habilitadas y los subestados (llega a la DEMO al cerrar la fase 2) | |
-| L.5 | Carga inicial de datos, cuando corresponda | Mixto | T1.3, T1.5, T2.3 | 3 | Pendiente | | |
+| L.5 | Carga inicial de datos, cuando corresponda | Mixto | T1.3, T1.5, T2.3 | 3 | Construido | Cargas masivas desde Excel o CSV en `/administracion/unidades/carga-masiva`, `/administracion/usuarios/carga-masiva` y `/tarjetas/carga-masiva` (la de tarjetas llega a la DEMO al cerrar la fase 2) | |
 | L.6 | Ejecución de pruebas funcionales | Servicio | T15.3 | Propuesta técnica | Pendiente | | |
 | L.7 | Puesta en producción de la plataforma | Servicio | T0.5, T16.2 | Propuesta técnica | Pendiente | | |
 | L.8 | Entrega de manual de usuario | Servicio | T10.5 | Propuesta técnica | Pendiente | | |

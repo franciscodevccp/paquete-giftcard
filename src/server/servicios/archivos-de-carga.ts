@@ -40,6 +40,11 @@ export type FormatoDeCarga<C extends string> = {
   obligatorias: readonly C[];
   /** Nombre de cada columna en los mensajes. */
   nombres: Readonly<Record<C, string>>;
+  /**
+   * Columnas que el archivo no puede traer: si una palabra de un encabezado, sin tildes ni
+   * mayúsculas, es una de estas, se rechaza el archivo completo con el motivo.
+   */
+  prohibidas?: { palabras: readonly string[]; motivo: string };
 };
 
 /** Fila del archivo con su número tal como se ve en la planilla, y el texto de cada columna. */
@@ -99,6 +104,18 @@ export async function leerFilasDelArchivo<C extends string>(
   cliente: LectorDeParametros,
 ): Promise<FilaDelArchivo<C>[]> {
   const [encabezado = [], ...datos] = await leerCeldas(archivo);
+
+  const { prohibidas } = formato;
+  const prohibida = prohibidas
+    ? encabezado.map(texto).find((titulo) =>
+        normalizarTexto(titulo)
+          .split(/[^a-z0-9]+/)
+          .some((palabra) => prohibidas.palabras.includes(palabra)),
+      )
+    : undefined;
+  if (prohibidas && prohibida) {
+    throw errorDeArchivo(`El archivo trae la columna «${prohibida}». ${prohibidas.motivo}`);
+  }
 
   const posiciones = new Map<C, number>();
   encabezado.forEach((celda, posicion) => {

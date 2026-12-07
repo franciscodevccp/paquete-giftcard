@@ -26,7 +26,7 @@ import {
   ErrorNoEncontrado,
 } from '@/server/errores';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
-import { exigirAlcance } from '@/server/permisos/verificar';
+import { estaEnAlcance, exigirAlcance, exigirPermiso } from '@/server/permisos/verificar';
 
 import { exigirValorDeCatalogo, type ValorElegido } from './catalogos';
 
@@ -476,4 +476,143 @@ export async function vencerTarjetas(
   }
   await registrarEnBitacora(tx, eventos);
   return { vencidas: movimientos.length };
+}
+
+/** Lo que pide anular un lote de carga (RN-24). */
+export type AnulacionDeLasTarjetasDelLote = {
+  loteId: string;
+  /** Nombre del archivo del lote, para la bitácora. */
+  archivo: string;
+  motivoId: string;
+  detalle: string;
+};
+
+/**
+ * Anula las tarjetas de un lote de carga (RN-24): cada una que no esté anulada pasa a Anulada con la
+ * misma tabla de transiciones que la anulación individual (RN-03, RN-06), con el motivo del catálogo
+ * «Motivos de anulación», su movimiento y su evento. Se rechaza completo si alguna tarjeta fue
+ * asignada alguna vez, está en un estado desde el que no se anula o está en una unidad fuera del
+ * alcance de `tarjetas.cambiar_estado`. El servicio del lote exige antes el alcance sobre el lote.
+ */
+export async function anularTarjetasDeLote(
+  ctx: ContextoDeServicio,
+  pedido: AnulacionDeLasTarjetasDelLote,
+  ahora: Date,
+): Promise<{ motivo: ValorElegido; anuladas: number }> {
+  const motivo = await motivoDelCatalogo(
+    ctx.tx,
+    'MOTIVO_ANULACION',
+    pedido.motivoId,
+    pedido.detalle,
+  );
+  const asignada = await ctx.tx.movimientoTarjeta.findFirst({
+    where: { tipo: 'ASIGNACION', tarjeta: { loteCargaId: pedido.loteId } },
+    select: { tarjeta: { select: { identificador: true } } },
+  });
+  if (asignada) {
+    throw new ErrorDeNegocio(
+      `La tarjeta ${asignada.tarjeta.identificador} ya fue asignada: el lote no se puede anular.`,
+    );
+  }
+
+  const tarjetas = await ctx.tx.tarjeta.findMany({
+    where: { loteCargaId: pedido.loteId, estado: { not: 'ANULADA' } },
+    select: {
+      id: true,
+      identificador: true,
+      estado: true,
+      unidadCustodia: { select: { ruta: true } },
+    },
+    orderBy: { identificador: 'asc' },
+  });
+  const reglas = await ctx.tx.transicionConfig.findMany({
+    where: { entidad: 'TARJETA' },
+    select: {
+      regla: true,
+      desde: true,
+      hacia: true,
+      accion: true,
+      permisoClave: true,
+      automatica: true,
+      activa: true,
+    },
+  });
+  const etiquetas = await etiquetasDeEstados(ctx.tx);
+  const anulada = etiquetas.get('ANULADA') ?? 'Anulada';
+
+  // Primero se revisan todas: el lote se anula completo o no se anula.
+  const porEstado = new Map<EstadoTarjeta, typeof tarjetas>();
+  for (const tarjeta of tarjetas) {
+    const resultado = buscarTransicion(reglas, tarjeta.estado, 'ANULADA', 'PERSONA');
+    if (!resultado.permitida) {
+      const accion = reglas.find(
+        (regla) => regla.desde === tarjeta.estado && regla.hacia === 'ANULADA',
+      )?.accion;
+      throw new ErrorDeNegocio(
+        `El lote no se puede anular. Tarjeta ${tarjeta.identificador}: ${mensajeDeRechazo(
+          resultado.rechazo,
+          {
+            desde: etiquetas.get(tarjeta.estado) ?? tarjeta.estado,
+            hacia: anulada,
+            verbo: 'anular',
+            accion: accion ?? null,
+          },
+        )}`,
+      );
+    }
+    const permiso = resultado.transicion.permisoClave as ClaveDePermiso;
+    // Sin el permiso de la transición, «sin permiso»; con él, pero no sobre esa unidad, se explica.
+    exigirPermiso(ctx.usuario, permiso);
+    if (!estaEnAlcance(ctx.usuario, permiso, tarjeta.unidadCustodia.ruta)) {
+      throw new ErrorDeNegocio(
+        `El lote no se puede anular: la tarjeta ${tarjeta.identificador} está en una unidad fuera de su alcance.`,
+      );
+    }
+    porEstado.set(tarjeta.estado, [...(porEstado.get(tarjeta.estado) ?? []), tarjeta]);
+  }
+
+  const movimientos: Prisma.MovimientoTarjetaCreateManyInput[] = [];
+  for (const [desde, grupo] of porEstado) {
+    // Con el estado leído en la condición: si otra persona cambió una tarjeta, no se pisa su cambio.
+    const { count } = await ctx.tx.tarjeta.updateMany({
+      where: { id: { in: grupo.map((tarjeta) => tarjeta.id) }, estado: desde },
+      data: { estado: 'ANULADA', estadoPrevio: null, subestadoId: null, version: { increment: 1 } },
+    });
+    if (count !== grupo.length) {
+      throw new ErrorDeConflicto(`Lote ${pedido.loteId}: ${count} de ${grupo.length} en ${desde}`);
+    }
+    for (const tarjeta of grupo) {
+      movimientos.push({
+        tarjetaId: tarjeta.id,
+        tipo: 'CAMBIO_ESTADO' satisfies TipoMovimientoTarjeta,
+        estadoAnterior: desde,
+        estadoNuevo: 'ANULADA',
+        motivoId: motivo.id,
+        detalle: pedido.detalle === '' ? null : pedido.detalle,
+        referenciaTipo: 'LoteCarga',
+        referenciaId: pedido.loteId,
+        usuarioId: ctx.usuario.id,
+        fecha: ahora,
+      });
+      ctx.anotarEvento({
+        descripcion: `Anuló la tarjeta ${tarjeta.identificador} al anular su lote de carga`,
+        entidadTipo: 'Tarjeta',
+        entidadId: tarjeta.id,
+        entidadFolio: tarjeta.identificador,
+        datosAntes: { estado: etiquetas.get(desde) ?? desde },
+        datosDespues: {
+          estado: anulada,
+          motivo: motivo.nombre,
+          ...(pedido.detalle ? { detalle: pedido.detalle } : {}),
+          lote: pedido.archivo,
+        },
+      });
+    }
+  }
+  for (let inicio = 0; inicio < movimientos.length; inicio += MOVIMIENTOS_POR_LOTE) {
+    await ctx.tx.movimientoTarjeta.createMany({
+      data: movimientos.slice(inicio, inicio + MOVIMIENTOS_POR_LOTE),
+    });
+  }
+  return { motivo, anuladas: movimientos.length };
 }

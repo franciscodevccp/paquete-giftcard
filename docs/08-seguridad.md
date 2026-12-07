@@ -77,6 +77,7 @@
 | Entrega | Los archivos se sirven a través de la aplicación, tras comprobar permiso y alcance, con `Content-Disposition`, `X-Content-Type-Options: nosniff` y sin caché compartida. Nunca se entrega una URL pública permanente |
 | Registro | Cada consulta y descarga queda en la bitácora |
 | Huella | SHA-256 guardado al subir. Permite verificar la integridad y detectar duplicados |
+| Archivos de carga masiva | Excel (`.xlsx`) o CSV en UTF-8, de hasta 1 MB y con el máximo de filas del parámetro. El lector comprueba el contenido, no la extensión: un `.xlsx` debe ser un ZIP que se pueda leer y un CSV, texto UTF-8. Desde T2.3, el archivo original de un lote de tarjetas se guarda en el almacén con clave aleatoria, su nombre como dato y su SHA-256, y confirmar la carga cuenta como una subida (sección 9). Por eso se rechaza completo un archivo de tarjetas con una columna cuyo encabezado nombra la clave, el PIN, el código de canje u otro código secreto (C.7, supuesto de T2.3) |
 
 ## 6. Datos personales y confidencialidad
 

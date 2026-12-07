@@ -2,6 +2,12 @@
 
 Entradas de la bitácora de sesiones que salieron de `PROGRESO.md`, que conserva solo las cinco últimas. La más reciente arriba, con el mismo formato.
 
+### 2026-12-02 · T1.6
+- Hecho: bitácora de auditoría en `/auditoria/bitacora`, solo de inserción y con cadena de huellas que se verifica cada día a la 01:30. Listado con filtros por usuario, módulo, acción, registro, resultado y fechas; detalle de cada evento con valores anteriores y nuevos. Registro de accesos en `/auditoria/accesos`. Pestaña «Historial» en las fichas de unidades, centros, roles y usuarios. Ambos registros se exportan a Excel. Las cargas masivas tienen plazo de transacción propio.
+- Verificación: `pnpm verificar` con 239 pruebas (41 nuevas). Pruebas de extremo a extremo: 73 en tres perfiles (12 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil. Las de auditoría pasaron 3 veces seguidas en los tres perfiles.
+- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.6 no están en GitHub.
+- Siguiente paso: T1.7.
+
 ### 2026-12-02 · T1.5
 - Hecho: administración de usuarios en `/administracion/usuarios`: listado con búsqueda y filtro por estado, nuevo usuario con contraseña temporal, ficha con editar, bloquear, desbloquear, desactivar, reactivar, forzar el cambio de contraseña, enviar el enlace para restablecerla, roles y sesiones abiertas, y carga masiva desde Excel o CSV con vista previa. Mi cuenta muestra las sesiones abiertas y cierra las de otros equipos. La barra superior muestra la unidad principal.
 - Verificación: `pnpm verificar` con 198 pruebas (35 nuevas). Pruebas de extremo a extremo: 61 en tres perfiles (6 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil.

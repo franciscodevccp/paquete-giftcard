@@ -98,7 +98,7 @@ const version = z.number().int().min(0);
 const subestadoId = z.union([z.literal(''), z.uuid('Elija el subestado de la lista.')]);
 
 /** Detalle del motivo elegido. Es obligatorio si el motivo es «Otro»: lo revisa el servidor. */
-const detalle = z
+export const detalleDelMotivo = z
   .string()
   .trim()
   .max(
@@ -120,7 +120,7 @@ export const esquemaDeBloqueo = z.object({
   tarjetaId,
   version,
   motivoId: z.uuid('Elija el motivo del bloqueo.'),
-  detalle,
+  detalle: detalleDelMotivo,
   subestadoId,
 });
 
@@ -129,7 +129,7 @@ export const esquemaDeAnulacion = z.object({
   tarjetaId,
   version,
   motivoId: z.uuid('Elija el motivo de la anulación.'),
-  detalle,
+  detalle: detalleDelMotivo,
   subestadoId,
 });
 

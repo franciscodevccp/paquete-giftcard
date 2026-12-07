@@ -156,12 +156,20 @@ Supuestos de T2.1, que el Servicio puede ajustar (S-15): el código tiene de 2 a
 | Campo | Tipo | Notas |
 |---|---|---|
 | `tipo` | enum | `TARJETAS`, `USUARIOS`, `UNIDADES` |
-| `archivoDocumentoId` | FK | Archivo original, guardado en el repositorio |
-| `totalFilas`, `filasValidas`, `filasConError` | enteros | |
-| `errores` | JSON | Fila, columna y mensaje |
-| `estado` | enum | `VALIDADO`, `CONFIRMADO`, `ANULADO` |
+| `totalFilas` | entero | Filas del archivo: una tarjeta por fila |
+| `estado` | enum | `CONFIRMADO`, `ANULADO` |
+| `unidadId` | FK | Unidad común más baja de las unidades que custodian sus tarjetas al cargarlo. Da el alcance del lote (`docs/03-roles-y-permisos.md`) |
+| `motivoAnulacionId`, `detalleAnulacion` | FK a catálogo, texto | Motivo de la anulación, del catálogo `MOTIVO_ANULACION`, y su detalle |
+| `anuladoPorId`, `anuladoEn` | | Quién y cuándo lo anuló |
+| `version` | entero | Control de concurrencia |
+| `creadoPorId`, `creadoEn` | | |
 
 Requisitos C.2 y L.5.
+
+- El lote nace «Confirmado» al cargar el archivo: revisar el archivo no guarda nada (RN-21; decisión de la persona, 07/12). Por eso no guarda errores ni filas con error.
+- Su archivo original es el `Documento` del lote, de tipo «Archivo de carga» (RN-24).
+- Desde T2.3 registra lotes la carga de tarjetas. Las cargas de usuarios y de unidades (T1.3 y T1.5) todavía no los registran.
+- `CHECK`: un lote «Anulado» tiene motivo y fecha de anulación, y uno «Confirmado» no los tiene.
 
 ### Tarjeta
 
@@ -379,6 +387,8 @@ La reemisión (F.5) no es un movimiento de saldo: se registra con la tarjeta nue
 | `subidoPorId`, `subidoEn` | | |
 
 Las consultas y descargas de cada documento se registran en `EventoAuditoria`.
+
+T2.3 crea la tabla con los campos del archivo original de un lote de carga: `tipoDocumentalId`, `origen`, `nombreOriginal`, `mime`, `tamanoBytes`, `sha256`, `claveAlmacen`, `loteCargaId`, `unidadId`, `subidoPorId` y `subidoEn`, con el `CHECK` de vínculo solo sobre `loteCargaId`. T4.1 agrega los demás campos y vínculos, y amplía el `CHECK`.
 
 ---
 

@@ -51,19 +51,23 @@ const CAMPOS_CON_MOTIVO = ['motivoId', 'detalle', 'subestadoId'] as const;
 const CAMPOS_SIN_CATALOGO = ['detalle', 'subestadoId'] as const;
 const SIN_MOTIVO: DatosConMotivo = { motivoId: '', detalle: '', subestadoId: '' };
 
-/** Detalle del motivo: obligatorio si el motivo elegido es «Otro». */
-function CampoDeDetalle({
+/**
+ * Detalle del motivo: obligatorio si el motivo elegido es «Otro». Lo usan también otros diálogos con
+ * motivo del catálogo, como «Anular lote» de la carga masiva.
+ */
+export function CampoDeDetalle<T extends { motivoId: string; detalle: string }>({
   control,
   motivos,
 }: {
-  control: Control<DatosConMotivo>;
+  control: Control<T>;
   motivos: readonly OpcionDeMotivo[];
 }) {
-  const motivoId = useWatch({ control, name: 'motivoId' });
+  const campos = control as unknown as Control<{ motivoId: string; detalle: string }>;
+  const motivoId = useWatch({ control: campos, name: 'motivoId' });
   const exigeDetalle = motivos.some((motivo) => motivo.valor === motivoId && motivo.exigeDetalle);
   return (
     <CampoAreaDeTexto
-      control={control}
+      control={campos}
       nombre="detalle"
       etiqueta={exigeDetalle ? 'Detalle' : 'Detalle (opcional)'}
       descripcion={

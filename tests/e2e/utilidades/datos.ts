@@ -60,6 +60,14 @@ export function crearCatalogosDePrueba(sufijo: string): { imputacion: string; cu
 }
 
 /**
+ * Deja activos el proveedor, la orden de compra, la imputación y la cuenta contable de los archivos
+ * de carga masiva C-01 y C-02, y la tarjeta GC-DEMO-0001 (docs/09-datos-demo.md), si no existen.
+ */
+export function prepararCargaDemo(): void {
+  preparar(['carga-demo']);
+}
+
+/**
  * Un proveedor activo con un RUT válido y una orden de compra suya, propios de la prueba, para
  * registrar tarjetas. Devuelve cómo se ofrecen en el formulario.
  */

@@ -1,3 +1,6 @@
+import { z } from 'zod';
+
+import { esquemaDeAnulacionDeLote } from '@/lib/carga-de-tarjetas';
 import { esquemaDeOrigenNuevo, esquemaDeProveedorNuevo } from '@/lib/catalogos-de-adquisicion';
 import {
   esquemaDeAnulacion,
@@ -16,6 +19,17 @@ import {
   cambiarSubestadoDeTarjeta,
   desbloquearTarjeta,
 } from '@/server/servicios/estados-de-tarjeta';
+import {
+  contenidoDe,
+  esquemaDeArchivoDeCarga,
+  PLAZO_DE_LA_CARGA_MASIVA,
+} from '@/server/servicios/archivos-de-carga';
+import {
+  anularLoteDeCarga,
+  cargarTarjetas,
+  leerArchivoDeTarjetas,
+  revisarCargaDeTarjetas,
+} from '@/server/servicios/carga-de-tarjetas';
 import { registrarTarjeta } from '@/server/servicios/tarjetas';
 
 import type { DefinicionDeAccion } from '../cliente';
@@ -23,8 +37,10 @@ import type { DefinicionDeAccion } from '../cliente';
 /**
  * Acciones de las tarjetas. El registro (C.1, C.3 a C.7) exige `tarjetas.crear`; bloquear,
  * desbloquear, anular y cambiar el subestado (C.8, L.4) exigen `tarjetas.cambiar_estado`, y el
- * servicio lo comprueba sobre la unidad que custodia la tarjeta. Las define este módulo y las publica
- * src/server/acciones/tarjetas.ts: así las pruebas las ejecutan con un usuario de prueba.
+ * servicio lo comprueba sobre la unidad que custodia la tarjeta. La carga masiva (C.2, L.5) exige
+ * `tarjetas.cargar_masivo`, y el servicio lo comprueba sobre la unidad de cada fila y del lote. Las
+ * define este módulo y las publica src/server/acciones/tarjetas.ts (la plantilla, la ruta de
+ * src/app/api/plantillas/): así las pruebas las ejecutan con un usuario de prueba.
  */
 
 function definicion<E, S>(def: DefinicionDeAccion<E, S>): DefinicionDeAccion<E, S> {
@@ -87,5 +103,45 @@ export const accionesDeTarjetas = {
     permiso: 'tarjetas.cambiar_estado',
     esquema: esquemaDeCambioDeSubestado,
     servicio: (entrada, ctx) => cambiarSubestadoDeTarjeta(entrada, ctx),
+  }),
+  revisarCargaDeTarjetas: definicion({
+    modulo: 'tarjetas',
+    accion: 'REVISAR_CARGA',
+    descripcion: 'Revisó un archivo de carga masiva de tarjetas',
+    permiso: 'tarjetas.cargar_masivo',
+    esquema: esquemaDeArchivoDeCarga,
+    servicio: async ({ archivo }, ctx) =>
+      revisarCargaDeTarjetas(await leerArchivoDeTarjetas(await contenidoDe(archivo), ctx.tx), ctx),
+  }),
+  cargarTarjetas: definicion({
+    modulo: 'tarjetas',
+    accion: 'CARGA_MASIVA',
+    descripcion: 'Cargó tarjetas desde un archivo',
+    permiso: 'tarjetas.cargar_masivo',
+    esquema: esquemaDeArchivoDeCarga,
+    servicio: async ({ archivo }, ctx) => {
+      const contenido = await contenidoDe(archivo);
+      return cargarTarjetas(contenido, await leerArchivoDeTarjetas(contenido, ctx.tx), ctx);
+    },
+    // Guarda el archivo original: cuenta como una subida (docs/08-seguridad.md, sección 9).
+    limite: 'subida',
+    tiempoMaximo: PLAZO_DE_LA_CARGA_MASIVA,
+  }),
+  anularLoteDeCarga: definicion({
+    modulo: 'tarjetas',
+    accion: 'ANULAR_LOTE',
+    descripcion: 'Anuló un lote de carga de tarjetas',
+    permiso: 'tarjetas.cargar_masivo',
+    esquema: esquemaDeAnulacionDeLote,
+    servicio: (entrada, ctx) => anularLoteDeCarga(entrada, ctx),
+    tiempoMaximo: PLAZO_DE_LA_CARGA_MASIVA,
+  }),
+  descargarPlantillaDeTarjetas: definicion({
+    modulo: 'tarjetas',
+    accion: 'DESCARGAR_PLANTILLA',
+    descripcion: 'Descargó la plantilla de carga masiva de tarjetas',
+    permiso: 'tarjetas.cargar_masivo',
+    esquema: z.object({}),
+    servicio: () => Promise.resolve({ emitidaEn: new Date() }),
   }),
 };

@@ -11,8 +11,9 @@ import type { TonoDeEstado } from '@/lib/estados';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import { db } from '@/server/db';
 import type { ClaveDeCatalogo } from '@/server/configuracion/catalogos';
+import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
-import { estaEnAlcance, unidadesEnAlcance } from '@/server/permisos/verificar';
+import { estaEnAlcance, exigirPermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
 
 import { etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
 
@@ -83,6 +84,19 @@ async function motivosDe(clave: ClaveDeCatalogo): Promise<OpcionDeMotivo[]> {
     etiqueta: nombre,
     exigeDetalle: codigo === CODIGO_DEL_MOTIVO_OTRO,
   }));
+}
+
+/**
+ * Motivos de un catálogo para el diálogo de otra pantalla, con el permiso de esa pantalla: «Anular
+ * lote» en la carga masiva (T2.3).
+ */
+export async function motivosParaElegir(
+  usuario: ContextoDeUsuario,
+  permiso: ClaveDePermiso,
+  clave: ClaveDeCatalogo,
+): Promise<OpcionDeMotivo[]> {
+  exigirPermiso(usuario, permiso);
+  return motivosDe(clave);
 }
 
 /** Subestados activos de cada estado de la tarjeta, en su orden. */

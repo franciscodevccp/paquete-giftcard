@@ -7,19 +7,95 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts rol <correo> <nombre del rol>
  *   tsx tests/e2e/utilidades/preparar-datos.ts catalogos <sufijo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts adquisicion <sufijo> <rut>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts carga-demo
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
  * correo, que en el equipo solo se escribe en la consola. `rol` le asigna a la cuenta un rol de
  * sistema con alcance nacional. `catalogos` crea una imputación presupuestaria y una cuenta contable
  * activas, propias de la prueba, para registrar tarjetas. `adquisicion` crea un proveedor con ese RUT
- * y una orden de compra suya, para registrar tarjetas sin crearlos en el formulario.
+ * y una orden de compra suya, para registrar tarjetas sin crearlos en el formulario. `carga-demo`
+ * deja activos los valores de los archivos de carga masiva C-01 y C-02 y la tarjeta GC-DEMO-0001
+ * (docs/09-datos-demo.md), si no existen: los comparten todas las corridas.
  */
 import { db } from '../../../src/server/db';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
 import { crearUsuarioConClave } from '../../../src/server/servicios/usuarios';
 
+/** Valores de los archivos C-01 y C-02 y la tarjeta GC-DEMO-0001 del caso C-03 (docs/09). */
+async function prepararCargaDemo(): Promise<void> {
+  const proveedor = await db.proveedor.upsert({
+    where: { rut: '76543210-3' },
+    update: { activo: true },
+    create: { rut: '76543210-3', razonSocial: 'Emisora de Tarjetas Demo SpA' },
+    select: { id: true },
+  });
+  const origen = await db.origenAdquisicion.upsert({
+    where: { tipo_numero: { tipo: 'ORDEN_COMPRA', numero: 'OC-DEMO-2026-01' } },
+    update: { activo: true },
+    create: {
+      tipo: 'ORDEN_COMPRA',
+      numero: 'OC-DEMO-2026-01',
+      fecha: new Date('2026-10-15T00:00:00.000Z'),
+      proveedorId: proveedor.id,
+    },
+    select: { id: true },
+  });
+  const imputacion = await db.imputacionPresupuestaria.upsert({
+    where: { codigo: '24-01-008' },
+    update: { activa: true },
+    create: {
+      codigo: '24-01-008',
+      subtitulo: '24',
+      item: '01',
+      asignacion: '008',
+      denominacion: 'Programa de protección especializada',
+    },
+    select: { id: true },
+  });
+  const cuenta = await db.cuentaContable.upsert({
+    where: { codigo: '5310201' },
+    update: { activa: true },
+    create: { codigo: '5310201', nombre: 'Tarjetas de prepago' },
+    select: { id: true },
+  });
+  const registrada = await db.tarjeta.findUnique({ where: { identificador: 'GC-DEMO-0001' } });
+  if (registrada) return;
+  const biobio = await db.unidadOrganizacional.findUniqueOrThrow({ where: { codigo: 'R08' } });
+  await db.$transaction(async (tx) => {
+    const tarjeta = await tx.tarjeta.create({
+      data: {
+        identificador: 'GC-DEMO-0001',
+        proveedorId: proveedor.id,
+        origenId: origen.id,
+        imputacionId: imputacion.id,
+        cuentaContableId: cuenta.id,
+        montoInicial: 50_000,
+        fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
+        fechaVencimiento: new Date('2028-12-31T00:00:00.000Z'),
+        estado: 'DISPONIBLE',
+        unidadCustodiaId: biobio.id,
+      },
+      select: { id: true },
+    });
+    await tx.movimientoTarjeta.create({
+      data: {
+        tarjetaId: tarjeta.id,
+        tipo: 'REGISTRO',
+        estadoNuevo: 'DISPONIBLE',
+        unidadDestinoId: biobio.id,
+        monto: 50_000,
+        fecha: new Date(),
+      },
+    });
+  });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
+  if (comando === 'carga-demo') {
+    await prepararCargaDemo();
+    return;
+  }
   if (!correo) throw new Error('Falta el correo o el sufijo');
 
   if (comando === 'catalogos') {

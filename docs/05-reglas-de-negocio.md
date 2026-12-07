@@ -89,6 +89,15 @@ Supuestos de T2.1, porque las bases no lo fijan:
 | RN-24 | Cada carga queda como un `LoteCarga`, con su archivo original guardado. Un lote se puede anular completo mientras ninguna de sus tarjetas haya sido asignada |
 | RN-25 | Límite de 5.000 filas por archivo (parámetro) |
 
+Supuestos y decisiones de T2.3:
+
+- Cada fila cumple las reglas del registro individual (RN-14 a RN-18 y los supuestos de T2.1). El proveedor, el origen, la imputación, la cuenta y la unidad deben existir y estar activos: la carga no crea proveedores ni orígenes.
+- Las fechas se escriben como `dd-mm-aaaa`, `dd/mm/aaaa` o `aaaa-mm-dd`, o como fecha de Excel.
+- Cada error indica su columna, y la vista previa lo muestra en su fila. Una fila que repite el identificador de una fila anterior del archivo tiene error; la primera no.
+- Revisar el archivo no guarda nada. El lote se registra al confirmar, con su archivo, en la misma transacción que las tarjetas (decisión de la persona, 07/12).
+- Como el archivo original se guarda, se rechaza completo si trae una columna cuyo encabezado nombra la clave, el PIN, el código de canje, la contraseña, el CVV o el CVC, aunque la carga no la lea (C.7). Las demás columnas que no son de la plantilla se ignoran.
+- Anular un lote pide un motivo del catálogo de motivos de anulación. Cada tarjeta del lote que no esté anulada pasa a Anulada por la máquina de estados (RN-03 y RN-06), con su movimiento. Se rechaza el lote completo si alguna tarjeta fue asignada alguna vez o está en un estado desde el que no se anula.
+
 ## 2. Custodia, asignación y entrega
 
 | RN | Regla |

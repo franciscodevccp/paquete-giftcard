@@ -60,7 +60,8 @@ export type ProveedorNuevo = z.output<typeof esquemaDeProveedorNuevo>;
 export const esquemaDeEdicionDeProveedor = esquemaDeProveedorNuevo.extend({ id, version });
 export type EdicionDeProveedor = z.output<typeof esquemaDeEdicionDeProveedor>;
 
-const numeroDeOrigen = z
+/** Número de una orden de compra, convenio o proyecto: lo usan el formulario y la carga masiva. */
+export const numeroDeOrigen = z
   .string('Ingrese el número.')
   .transform(normalizarIdentificador)
   .pipe(

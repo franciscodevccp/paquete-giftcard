@@ -76,6 +76,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
     ficha: '/administracion/catalogos/cuentas-contables',
   },
   Tarjeta: { nombre: 'Tarjeta', ficha: '/tarjetas' },
+  LoteCarga: { nombre: 'Lote de carga' },
 };
 
 export const EVENTOS_DE_ACCESO = {

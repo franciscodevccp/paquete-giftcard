@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
@@ -43,8 +44,11 @@ type Propiedades<F> = {
   registros: (cantidad: number) => string;
   /** «Se cargaron 2 unidades.» */
   textoDeCarga: (cantidad: number) => string;
-  /** Enlace al terminar: «Ver unidades». */
-  destino: { ruta: string; texto: string };
+  /**
+   * Enlace al terminar: «Ver unidades». Sin él, la pantalla ofrece «Cargar otro archivo» y muestra
+   * lo cargado en la misma página, como los lotes de la carga de tarjetas.
+   */
+  destino?: { ruta: string; texto: string };
 };
 
 /** «1 fila», «2 filas». */
@@ -73,6 +77,7 @@ export function CargaMasiva<F>({
   const [cargados, setCargados] = useState<number | null>(null);
   // Elegir el archivo antes de que React tome la pantalla no lo guarda en el estado.
   const listo = useFormularioListo();
+  const router = useRouter();
 
   async function revisarArchivo() {
     if (!archivo) {
@@ -96,6 +101,9 @@ export function CargaMasiva<F>({
     if (resultado.ok) {
       setCargados(resultado.datos);
       toast.success(textoDeCarga(resultado.datos));
+      // Sin destino, lo cargado se muestra en la misma página: la página vuelve a leer sus datos
+      // para que aparezca sin recargarla. Con destino no hace falta.
+      if (!destino) router.refresh();
     } else {
       toast.error(resultado.error.mensaje);
     }
@@ -105,9 +113,23 @@ export function CargaMasiva<F>({
     return (
       <div className="space-y-4">
         <p role="status">{textoDeCarga(cargados)}</p>
-        <Button asChild>
-          <Link href={destino.ruta}>{destino.texto}</Link>
-        </Button>
+        {destino ? (
+          <Button asChild>
+            <Link href={destino.ruta}>{destino.texto}</Link>
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setArchivo(null);
+              setRevision(null);
+              setCargados(null);
+            }}
+          >
+            Cargar otro archivo
+          </Button>
+        )}
       </div>
     );
   }

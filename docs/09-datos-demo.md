@@ -121,8 +121,8 @@ Registros con identificador fijo, que el guion del video y el documento de crede
 
 | Caso | Registro | Estado inicial | Sirve para |
 |---|---|---|---|
-| C-01 | Archivo `carga-demo-50-tarjetas.xlsx` | Listo para subir, sin errores | Carga masiva correcta (C.2) |
-| C-02 | Archivo `carga-demo-con-errores.csv` | Con cinco errores distintos | Vista previa de errores (C.2) |
+| C-01 | Archivo `carga-demo-50-tarjetas.xlsx` | Listo para subir, sin errores: tarjetas `GC-LOTE-0001` a `0050` para la Dirección Regional del Biobío | Carga masiva correcta (C.2) |
+| C-02 | Archivo `carga-demo-con-errores.csv` | Ocho filas separadas por punto y coma: tres sin errores y cinco con un error distinto cada una | Vista previa de errores (C.2) |
 | C-03 | Tarjetas `GC-DEMO-0001` a `0010` | Disponibles en el Biobío | Asignación y entrega (D.1 a D.5) |
 | C-04 | Tarjeta `GC-DEMO-0100` | Entregada al usuario `responsable`, sin gastos | Rendición desde cero (E.1 a E.8) |
 | C-05 | Tarjeta `GC-DEMO-0101` | Con saldo disponible de $5.000 | Validación de saldo: un gasto mayor se rechaza (E.8) |
@@ -138,6 +138,22 @@ Registros con identificador fijo, que el guion del video y el documento de crede
 | C-15 | Ticket `TKT-DEMO-0001` | En atención, nivel alto | Seguimiento y vencimientos (K.5 a K.11) |
 
 Las pruebas de extremo a extremo usan estos mismos casos. Si un caso deja de servir, la prueba falla antes de que lo note la comisión.
+
+### Archivos de carga masiva (C-01 y C-02)
+
+Están en `tests/datos/cargas/` (T2.3). Usan estos valores, que la semilla debe crear con los mismos datos (T14.1):
+
+| Dato | Valor |
+|---|---|
+| Proveedor | «Emisora de Tarjetas Demo SpA», RUT 76.543.210-3 |
+| Origen de la adquisición | Orden de compra `OC-DEMO-2026-01`, de ese proveedor |
+| Imputación presupuestaria | Código `24-01-008` |
+| Cuenta contable | Código `5310201` |
+| Unidad que custodia | `R08`, Dirección Regional del Biobío |
+
+- C-01: 40 tarjetas de $50.000 y 10 de $100.000, adquiridas el 02-11-2026 y con vencimiento el 31-12-2028.
+- C-02: sus cinco errores son un identificador repetido dentro del archivo, un identificador ya registrado (`GC-DEMO-0001`, del caso C-03), un RUT sin proveedor (77.777.777-7), un monto con decimales y un vencimiento anterior a la adquisición.
+- La comisión los descarga desde `/ayuda` (T10.5), como las boletas del caso C-12.
 
 ## Documentos ficticios
 

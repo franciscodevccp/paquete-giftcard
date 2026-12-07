@@ -56,6 +56,11 @@ model User {
   cuentasContablesCreadas CuentaContable[]           @relation("CuentasContablesCreadas")
   tarjetasRegistradas     Tarjeta[]                  @relation("TarjetasRegistradas")
 
+  /// Lotes de carga masiva que cargó o anuló, y documentos que subió (T2.3).
+  lotesCargados     LoteCarga[] @relation("LotesCargados")
+  lotesAnulados     LoteCarga[] @relation("LotesAnulados")
+  documentosSubidos Documento[] @relation("DocumentosSubidos")
+
   /// Movimientos de tarjetas que hizo este usuario, y de cuya custodia fue parte (T2.2).
   movimientosDeTarjetas             MovimientoTarjeta[] @relation("MovimientosDeTarjetasHechos")
   movimientosComoResponsableOrigen  MovimientoTarjeta[] @relation("ResponsableDeOrigenDelMovimiento")
@@ -165,6 +170,9 @@ model UnidadOrganizacional {
   /// Movimientos de custodia desde y hacia esta unidad (T2.2).
   movimientosDeOrigen  MovimientoTarjeta[]     @relation("UnidadDeOrigenDelMovimiento")
   movimientosDeDestino MovimientoTarjeta[]     @relation("UnidadDeDestinoDelMovimiento")
+  /// Lotes de carga masiva y documentos cuyo alcance es esta unidad (T2.3).
+  lotesDeCarga         LoteCarga[]
+  documentos           Documento[]
 
   @@index([padreId])
   @@index([ruta])
@@ -396,6 +404,9 @@ model Tarjeta {
   /// Unidad que la custodia hoy (RN-18).
   unidadCustodiaId String                   @map("unidad_custodia_id") @db.Uuid
   unidadCustodia   UnidadOrganizacional     @relation(fields: [unidadCustodiaId], references: [id])
+  /// Lote de la carga masiva que la registró. Vacío en el registro individual (T2.3).
+  loteCargaId      String?                  @map("lote_carga_id") @db.Uuid
+  loteCarga        LoteCarga?               @relation(fields: [loteCargaId], references: [id])
   version          Int                      @default(0)
   creadoEn         DateTime                 @default(now()) @map("creado_en") @db.Timestamptz(3)
   creadoPorId      String?                  @map("creado_por_id") @db.Uuid
@@ -410,6 +421,8 @@ model Tarjeta {
   @@index([fechaAdquisicion])
   /// Tarjetas que vencen: la tarea diaria `tarjetas.vencer` (RN-07).
   @@index([fechaVencimiento])
+  /// Tarjetas de un lote: su anulación (RN-24) y el filtro por lote del listado.
+  @@index([loteCargaId])
   @@map("tarjeta")
 }
 
@@ -473,6 +486,93 @@ model MovimientoTarjeta {
 
   @@index([tarjetaId, fecha])
   @@map("movimiento_tarjeta")
+}
+
+/// Tipo de una carga masiva (docs/04-modelo-de-datos.md, «LoteCarga»).
+enum TipoLoteCarga {
+  TARJETAS
+  USUARIOS
+  UNIDADES
+}
+
+/// Estado de un lote de carga. Nace Confirmado: revisar el archivo no guarda nada (RN-21).
+enum EstadoLoteCarga {
+  CONFIRMADO
+  ANULADO
+}
+
+/// Lote de una carga masiva (C.2, L.5; RN-24): las tarjetas que creó un archivo, que se anulan
+/// juntas mientras ninguna se haya asignado. Su archivo original es su `Documento` (T2.3).
+model LoteCarga {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  tipo              TipoLoteCarga
+  /// Filas del archivo: una tarjeta por fila.
+  totalFilas        Int                  @map("total_filas")
+  estado            EstadoLoteCarga      @default(CONFIRMADO)
+  /// Unidad común más baja de las unidades que custodian sus tarjetas al cargarlo: da su alcance.
+  unidadId          String               @map("unidad_id") @db.Uuid
+  unidad            UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  /// Motivo de la anulación (`MOTIVO_ANULACION`) y su detalle. Solo en un lote Anulado (`CHECK`).
+  motivoAnulacionId String?              @map("motivo_anulacion_id") @db.Uuid
+  motivoAnulacion   ItemCatalogo?        @relation("MotivoDeAnulacionDelLote", fields: [motivoAnulacionId], references: [id])
+  detalleAnulacion  String?              @map("detalle_anulacion")
+  anuladoEn         DateTime?            @map("anulado_en") @db.Timestamptz(3)
+  anuladoPorId      String?              @map("anulado_por_id") @db.Uuid
+  anuladoPor        User?                @relation("LotesAnulados", fields: [anuladoPorId], references: [id])
+  version           Int                  @default(0)
+  creadoEn          DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId       String?              @map("creado_por_id") @db.Uuid
+  creadoPor         User?                @relation("LotesCargados", fields: [creadoPorId], references: [id])
+  actualizadoEn     DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  tarjetas          Tarjeta[]
+  /// Su archivo original, de tipo «Archivo de carga» (RN-24).
+  documentos        Documento[]
+
+  @@index([tipo, creadoEn])
+  @@index([unidadId])
+  @@map("lote_carga")
+}
+
+// 6. Documentos (T2.3; T4.1 completa la tabla)
+
+/// Cómo entró un documento a la plataforma (docs/04, «Documento»).
+enum OrigenDocumento {
+  CARGA
+  CAMARA
+  GENERADO
+  FIRMADO
+}
+
+/// Documento del repositorio (I.5, I.7). T2.3 crea la tabla con lo que necesita el archivo original
+/// de un lote de carga; T4.1 agrega los respaldos de los gastos, las versiones, los metadatos y el
+/// OCR. La aplicación no puede borrar filas.
+model Documento {
+  id               String               @id @default(uuid(7)) @db.Uuid
+  tipoDocumentalId String               @map("tipo_documental_id") @db.Uuid
+  tipoDocumental   ItemCatalogo         @relation("TipoDelDocumento", fields: [tipoDocumentalId], references: [id])
+  origen           OrigenDocumento
+  /// Nombre con que se subió. Es un dato: la clave en el almacén es otra.
+  nombreOriginal   String               @map("nombre_original")
+  /// Tipo de contenido que comprobó la plataforma, no el que declaró el navegador.
+  mime             String
+  tamanoBytes      Int                  @map("tamano_bytes")
+  /// Huella SHA-256 del archivo guardado, en hexadecimal.
+  sha256           String
+  /// Ruta dentro del almacén: aleatoria y sin datos personales.
+  claveAlmacen     String               @unique @map("clave_almacen")
+  /// Registro al que está vinculado: al menos uno (`CHECK`, RN-102). T4.1 agrega los demás.
+  loteCargaId      String?              @map("lote_carga_id") @db.Uuid
+  loteCarga        LoteCarga?           @relation(fields: [loteCargaId], references: [id])
+  /// Unidad que da su alcance: la del registro al que está vinculado.
+  unidadId         String               @map("unidad_id") @db.Uuid
+  unidad           UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  subidoPorId      String?              @map("subido_por_id") @db.Uuid
+  subidoPor        User?                @relation("DocumentosSubidos", fields: [subidoPorId], references: [id])
+  subidoEn         DateTime             @default(now()) @map("subido_en") @db.Timestamptz(3)
+
+  @@index([loteCargaId])
+  @@index([unidadId])
+  @@map("documento")
 }
 
 // 8. Auditoría
@@ -623,6 +723,9 @@ model ItemCatalogo {
   tarjetasConEsteSubestado    Tarjeta[]           @relation("SubestadoDeLaTarjeta")
   movimientosConEsteSubestado MovimientoTarjeta[] @relation("SubestadoDelMovimiento")
   movimientosConEsteMotivo    MovimientoTarjeta[] @relation("MotivoDelMovimiento")
+  /// Documentos de este tipo y lotes de carga anulados con este motivo (T2.3).
+  documentosDeEsteTipo        Documento[]         @relation("TipoDelDocumento")
+  lotesAnuladosConEsteMotivo  LoteCarga[]         @relation("MotivoDeAnulacionDelLote")
 
   @@unique([catalogoId, codigo])
   @@map("item_catalogo")

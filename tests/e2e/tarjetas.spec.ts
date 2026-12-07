@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { digitoVerificador, formatearRut } from '../../src/lib/rut';
@@ -10,14 +12,16 @@ import {
   crearUsuarioDePrueba,
   hayBaseLocal,
   MOTIVO_SIN_BASE_LOCAL,
+  prepararCargaDemo,
 } from './utilidades/datos';
 import { elegir, ingresar, sufijoDePrueba } from './utilidades/plataforma';
 import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES, SIN_SESION } from './utilidades/sesion';
 
 /**
  * Registro individual de tarjetas y sus catálogos (T2.1: C.1, C.3 a C.7), y estados e historial de
- * movimientos de la tarjeta (T2.2: C.8, C.9, L.4). El registro y los cambios de estado los hace una
- * cuenta propia de la prueba con el rol «Gestión nacional»; los catálogos, la cuenta del
+ * movimientos de la tarjeta (T2.2: C.8, C.9, L.4), y carga masiva (T2.3: C.2, L.5). El registro,
+ * la carga y los cambios de estado los hace una cuenta propia de la prueba con el rol «Gestión
+ * nacional»; los catálogos, la cuenta del
  * administrador de la semilla. Cada corrida y cada perfil crea sus propios datos en la base del
  * equipo, y con `E2E_URL` se omiten.
  */
@@ -363,5 +367,125 @@ test.describe('O.7 C.3 C.4 C.6 pantallas de los catálogos de adquisición', () 
       ).toBeVisible();
       await sinDesbordeHorizontal(page);
     }
+  });
+});
+
+/** Encabezados de la plantilla de la carga masiva. */
+const ENCABEZADOS_DE_LA_CARGA = [
+  'Identificador',
+  'RUT del proveedor',
+  'Tipo de origen',
+  'Número de origen',
+  'Monto',
+  'Código de imputación',
+  'Código de cuenta contable',
+  'Fecha de adquisición',
+  'Fecha de vencimiento',
+  'Código de unidad',
+].join(';');
+
+test.describe('C.2 carga masiva de tarjetas', () => {
+  test.use({ storageState: SIN_SESION });
+
+  test('C.2 L.5 descarga la plantilla, muestra los cinco errores del archivo C-02 sin cargarlo, carga un archivo correcto como lote y lo anula', async ({
+    page,
+  }, informacion) => {
+    test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
+    test.slow();
+    const sufijo = sufijoDePrueba(informacion.project.name);
+    const correo = correoDePrueba('carga-de-tarjetas', informacion.project.name);
+    crearUsuarioDePrueba(correo, CLAVE);
+    asignarRolDePrueba(correo, 'Gestión nacional');
+    prepararCargaDemo();
+    const principal = page.getByRole('main');
+    const archivo = page.getByLabel('Archivo', { exact: true });
+    const revisar = page.getByRole('button', { name: 'Revisar archivo' });
+
+    await ingresar(page, correo, CLAVE);
+    await page.goto('/tarjetas/carga-masiva');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Carga masiva de tarjetas' }),
+    ).toBeVisible();
+    await sinDesbordeHorizontal(page);
+
+    // RN-19 La plantilla se descarga desde la misma pantalla.
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Descargar plantilla' }).click();
+    const plantilla = await descarga;
+    expect(plantilla.suggestedFilename()).toBe('plantilla-carga-de-tarjetas.xlsx');
+    // Un .xlsx es un ZIP: empieza con «PK».
+    expect(
+      readFileSync(await plantilla.path())
+        .subarray(0, 2)
+        .toString('latin1'),
+    ).toBe('PK');
+
+    // RN-21 El archivo C-02 muestra sus cinco errores, cada uno en su fila, y no se puede cargar.
+    await expect(revisar).toBeEnabled();
+    await archivo.setInputFiles('tests/datos/cargas/carga-demo-con-errores.csv');
+    await revisar.click();
+    await expect(
+      principal.getByText('8 filas: 3 listas para cargar y 5 con errores.'),
+    ).toBeVisible();
+    const vistaPrevia = principal.getByRole('table').filter({ hasText: 'Resultado' });
+    for (const [fila, error] of [
+      ['4', 'Identificador: se repite en el archivo: ya está en la fila 3.'],
+      ['5', 'Identificador: ya existe una tarjeta con este identificador.'],
+      ['6', 'RUT del proveedor: no hay un proveedor con ese RUT.'],
+      ['7', 'Monto: escriba el monto en pesos, sin decimales: por ejemplo 50000 o 50.000.'],
+      ['8', 'Fecha de vencimiento: no puede ser anterior a la de adquisición.'],
+    ] as const) {
+      await expect(
+        vistaPrevia
+          .getByRole('row')
+          .filter({ has: page.getByRole('cell', { name: fila, exact: true }) }),
+      ).toContainText(error);
+    }
+    await expect(page.getByRole('button', { name: /^Cargar \d/ })).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
+
+    // RN-22 Un archivo sin errores se carga completo y queda como un lote.
+    const nombre = `carga-e2e-${sufijo.toLowerCase()}.csv`;
+    const fila = (numero: number) =>
+      `E2E-${sufijo}-${numero};76.543.210-3;Orden de compra;OC-DEMO-2026-01;50.000;24-01-008;5310201;02-11-2026;31-12-2028;R08`;
+    await archivo.setInputFiles({
+      name: nombre,
+      mimeType: 'text/csv',
+      buffer: Buffer.from(`${[ENCABEZADOS_DE_LA_CARGA, fila(1), fila(2)].join('\r\n')}\r\n`),
+    });
+    await revisar.click();
+    await expect(
+      principal.getByText('2 filas: 2 listas para cargar y 0 con errores.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Cargar 2 tarjetas' }).click();
+    await expect(principal.getByRole('status')).toContainText(
+      'Se cargaron 2 tarjetas. El archivo quedó guardado con su lote.',
+    );
+
+    // El lote aparece en el listado sin recargar la página, confirmado, y se encuentra por su
+    // archivo. Esperarlo antes de buscar evita que la búsqueda corra mientras la página se lee.
+    const lote = page
+      .getByRole('table', { name: 'Lotes de carga' })
+      .getByRole('row')
+      .filter({ hasText: nombre });
+    await expect(lote).toContainText('Confirmado');
+    await page.getByLabel('Buscar por archivo').fill(nombre);
+    await expect(page).toHaveURL(/q=carga-e2e/);
+    await expect(lote).toContainText('Confirmado');
+    await expect(lote).toContainText('R08 · Dirección Regional del Biobío');
+
+    // RN-24 Se anula completo, con un motivo del catálogo.
+    await lote.getByRole('button', { name: 'Anular lote' }).click();
+    const dialogo = page.getByRole('dialog', { name: `Anular el lote ${nombre}` });
+    await expect(dialogo).toContainText('No se puede deshacer.');
+    const anular = dialogo.getByRole('button', { name: 'Anular lote' });
+    await expect(anular).toBeEnabled();
+    await elegir(page, 'Motivo', 'Error de registro');
+    await anular.click();
+    await expect(dialogo).toBeHidden();
+    await expect(page.getByText(`Se anuló el lote ${nombre} y sus 2 tarjetas.`)).toBeVisible();
+    await expect(lote).toContainText('Anulado');
+    await expect(lote.getByRole('button', { name: 'Anular lote' })).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
   });
 });

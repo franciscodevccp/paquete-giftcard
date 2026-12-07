@@ -16,14 +16,18 @@ function nombreDelArchivo(respuesta: Response): string {
  * «Exportar a Excel» (RN-127): descarga lo que muestran los filtros de la pantalla. Si el servidor
  * rechaza la exportación (sin permiso, demasiadas filas o demasiadas exportaciones seguidas), muestra
  * su mensaje con el código de referencia. Con `motivoDeshabilitado`, el botón queda desactivado y se
- * explica por qué.
+ * explica por qué. Con otro `texto`, descarga otro archivo de Excel, como «Descargar plantilla».
  */
 export function BotonExportar({
   href,
   motivoDeshabilitado,
+  texto = 'Exportar a Excel',
+  textoEnCurso = 'Exportando…',
 }: {
   href: string;
   motivoDeshabilitado: string | null;
+  texto?: string;
+  textoEnCurso?: string;
 }) {
   const [exportando, setExportando] = useState(false);
 
@@ -33,7 +37,7 @@ export function BotonExportar({
       const respuesta = await fetch(href, { cache: 'no-store' });
       if (!respuesta.ok) {
         const [mensaje = '', ...resto] = (await respuesta.text()).trim().split('\n');
-        toast.error(mensaje || 'No se pudo exportar. Intente de nuevo.', {
+        toast.error(mensaje || 'No se pudo descargar el archivo. Intente de nuevo.', {
           description: resto.join(' ') || undefined,
         });
         return;
@@ -48,7 +52,7 @@ export function BotonExportar({
       setTimeout(() => URL.revokeObjectURL(enlace.href), 60_000);
       toast.success('Se descargó el archivo de Excel.');
     } catch {
-      toast.error('No se pudo exportar: revise su conexión e intente de nuevo.');
+      toast.error('No se pudo descargar el archivo: revise su conexión e intente de nuevo.');
     } finally {
       setExportando(false);
     }
@@ -64,7 +68,7 @@ export function BotonExportar({
         onClick={() => void exportar()}
       >
         <Download aria-hidden />
-        {exportando ? 'Exportando…' : 'Exportar a Excel'}
+        {exportando ? textoEnCurso : texto}
       </Button>
       {motivoDeshabilitado && (
         <p
