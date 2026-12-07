@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 2. Tarjetas. La fase 1 está desplegada en la DEMO. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T2.2
+- **Próxima tarea:** T2.3
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -32,7 +32,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T1.7 Catálogos, estados y parámetros · L.1, L.4, J.12
 ### Fase 2. Tarjetas (vie 4 y sáb 5/12)
 - [x] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
-- [ ] T2.2 Estados e historial de movimientos · C.8, C.9, L.4
+- [x] T2.2 Estados e historial de movimientos · C.8, C.9, L.4
 - [ ] T2.3 Carga masiva · C.2, L.5
 - [ ] T2.4 Listado y ficha · A.2, C.5, C.8, C.9, J.10
 ### Fase 3. Asignación y entrega (dom 6/12)
@@ -244,6 +244,21 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.1: la semilla crea 4 proveedores, 12 orígenes, 6 imputaciones y 6 cuentas contables (`docs/09`) con los servicios de T2.1.
   - T14.3: el formulario de registro carga todos los valores activos de cada catálogo, sin paginar. Medirlo con el volumen de la prueba.
   - Las pruebas de extremo a extremo de tarjetas crean en la base local un usuario, catálogos y tarjetas por corrida, y con `E2E_URL` se omiten, salvo el recorrido de las pantallas.
+- 07/12 · Estados e historial de movimientos (T2.2). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05`, `docs/06` y `docs/07`:
+  - Decisión de la persona: el subestado se elige al bloquear, desbloquear o anular, entre los del estado con que queda la tarjeta, y aparte con «Cambiar subestado», que no cambia el estado. Un cambio de estado sin subestado elegido lo borra.
+  - Supuestos: bloquear y anular piden un motivo de su catálogo, y con «Otro» el detalle es obligatorio; desbloquear y «Cambiar subestado» piden un motivo escrito de 10 a 500 caracteres. Desbloquear vuelve al estado que tenía (`estadoPrevio`, que solo guarda una Bloqueada: `CHECK` en la base).
+  - `MovimientoTarjeta` es solo de inserción, con permiso y disparador como la bitácora, y se creó sin `documentoId`, que llega con T4.1. La migración agregó el movimiento «Registro» a las tarjetas ya registradas.
+  - `tarjetas.vencer` corre a las 00:10 de Chile: una tarjeta que vence el 07-12 pasa a Vencida el 08-12, con su movimiento y su evento a nombre de la plataforma. Una Bloqueada que vence pierde el estado al que volvía.
+  - Cada cambio compara y aumenta `version` con `updateMany`: si otra persona cambió la tarjeta, se pide recargar. La prueba deja abierta la transacción del primer cambio y comprueba que el segundo espera la fila y se rechaza.
+  - `exigirValorDeCatalogo` rechaza un valor desactivado, salvo el que el registro ya tenía (se cierra el aviso de la revisión de T1.7). Una unidad no se desactiva mientras custodie tarjetas que no estén anuladas ni cerradas (se cierra el aviso de T1.3).
+  - `DialogoConFormulario` pasó a `src/components/comunes/`, y `TablaDeHistorial` se separó de `HistorialDeFicha` para las fichas que arman su propio encabezado.
+- 07/12 · Avisos para tareas siguientes, derivados de T2.2:
+  - T2.4: «Resumen» en `/tarjetas/[id]`, que hoy lleva al historial de movimientos, y el enlace de regreso al listado. Con la ficha y el listado, C.8 y C.9 pasan a «Construido».
+  - T3.1 y T3.2: los traspasos, asignaciones y entregas dejan su `MovimientoTarjeta`, y los cambios de estado de otros permisos (RN-02, RN-08) pasan por la misma máquina: hoy `cambiarEstado` (`src/server/servicios/estados-de-tarjeta.ts`) es interna y solo la usan bloquear, desbloquear y anular. La ficha muestra todos los movimientos a quien ve la tarjeta, también los de cuando estaba en otra unidad.
+  - T4.2: RN-06 exige que la tarjeta no tenga gastos para anularla. Hoy se anula una Disponible o una Bloqueada sin revisarlo.
+  - T14.1: las tarjetas de la semilla se registran con `registrarTarjeta`, para que tengan su movimiento «Registro».
+  - T14.3: medir `tarjetas.vencer` con el volumen de la prueba (plazo de 5 minutos; inserta movimientos y eventos en lotes de 1.000).
+  - Las pruebas de extremo a extremo de estados crean en la base local un usuario, un proveedor, una orden de compra, catálogos y una tarjeta por corrida y perfil, y con `E2E_URL` se omiten.
 
 ## Bitácora de sesiones
 
@@ -258,6 +273,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-07 · T2.2
+- Hecho: máquina de estados de la tarjeta sobre la tabla de transiciones configurable: «Bloquear», «Desbloquear» y «Anular» con motivo, y «Cambiar subestado», con control de versión. Tarea diaria `tarjetas.vencer` a las 00:10. Cada cambio, y también el registro, deja un `MovimientoTarjeta` solo de inserción; la migración agregó el «Registro» a las tarjetas existentes. Ficha de la tarjeta en `/tarjetas/[id]` con encabezado, acciones y las pestañas «Historial de movimientos» e «Historial». Una unidad que custodia tarjetas vigentes no se desactiva.
+- Verificación: `pnpm verificar` con 370 pruebas (63 nuevas: una por cada una de las 23 transiciones permitidas, las prohibidas relevantes, y dos cambios simultáneos que no se pisan). Pruebas de extremo a extremo: 91 en tres perfiles (3 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.
+- Pendiente: C.8 y C.9 se completan en T2.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
+- Siguiente paso: T2.3.
 
 ### 2026-12-07 · T2.1
 - Hecho: registro individual de tarjetas en `/tarjetas/nueva`, con identificador único sin distinguir mayúsculas ni espacios y sin campo para la clave, el PIN ni el código de canje. Proveedores y orígenes se crean en el momento desde el formulario. Proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables se administran en `/administracion/catalogos`, con historial. Las consultas de opciones comprueban el permiso de la pantalla.
@@ -282,9 +303,3 @@ Formato:
 - Verificación: `pnpm verificar` con 239 pruebas (41 nuevas). Pruebas de extremo a extremo: 73 en tres perfiles (12 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil. Las de auditoría pasaron 3 veces seguidas en los tres perfiles.
 - Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.6 no están en GitHub.
 - Siguiente paso: T1.7.
-
-### 2026-12-02 · T1.5
-- Hecho: administración de usuarios en `/administracion/usuarios`: listado con búsqueda y filtro por estado, nuevo usuario con contraseña temporal, ficha con editar, bloquear, desbloquear, desactivar, reactivar, forzar el cambio de contraseña, enviar el enlace para restablecerla, roles y sesiones abiertas, y carga masiva desde Excel o CSV con vista previa. Mi cuenta muestra las sesiones abiertas y cierra las de otros equipos. La barra superior muestra la unidad principal.
-- Verificación: `pnpm verificar` con 198 pruebas (35 nuevas). Pruebas de extremo a extremo: 61 en tres perfiles (6 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil.
-- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.5 no están en GitHub.
-- Siguiente paso: T1.6.

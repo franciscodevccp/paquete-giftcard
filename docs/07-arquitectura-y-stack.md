@@ -299,7 +299,7 @@ Cómo funciona (T0.6):
 | `sistema.latido` | Cada 15 minutos | Registra que el proceso de trabajos está vivo. Es la tarea de ejemplo de T0.6 |
 | `sesiones.cerrar_vencidas` | Cada 15 minutos | Cierra y registra las sesiones vencidas por inactividad o por su vida máxima que nadie volvió a usar (B.3) |
 | `alertas.evaluar` | Cada hora | Genera, recuerda y resuelve alertas |
-| `tarjetas.vencer` | Diaria, 00:10 | Pasa a Vencida las tarjetas con fecha cumplida |
+| `tarjetas.vencer` | Diaria, 00:10 | Pasa a Vencida las tarjetas Disponibles, Asignadas o Bloqueadas cuyo vencimiento es anterior a hoy, con su movimiento y su evento en la bitácora a nombre de la plataforma (T2.2, RN-07) |
 | `correo.enviar` | Cola | Envía un correo y actualiza su estado |
 | `correo.resumen_diario` | Diaria, 08:00 | Envía el resumen de alertas a quien lo eligió |
 | `ocr.procesar` | Cola | Lee un documento y guarda el texto y los datos |

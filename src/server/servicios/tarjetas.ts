@@ -152,6 +152,19 @@ export async function registrarTarjeta(
     throw error;
   }
 
+  // Primer movimiento de su historial (C.9): nace Disponible, en custodia de la unidad y con su monto.
+  await ctx.tx.movimientoTarjeta.create({
+    data: {
+      tarjetaId: tarjeta.id,
+      tipo: 'REGISTRO',
+      estadoNuevo: ESTADO_AL_REGISTRAR,
+      unidadDestinoId: unidad.id,
+      monto: entrada.montoInicial,
+      usuarioId: ctx.usuario.id,
+      fecha: ahora,
+    },
+  });
+
   ctx.anotarEvento({
     descripcion: `Registró la tarjeta ${tarjeta.identificador}`,
     entidadTipo: 'Tarjeta',

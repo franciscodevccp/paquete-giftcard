@@ -52,6 +52,14 @@ Además, cada estado admite **subestados** que el administrador define en un cat
 - La tabla vive en `TransicionConfig`, una fila por cada par de estados (RN-02 a RN-12; RN-05 son dos filas, de Bloqueada a Disponible y a Asignada). El administrador puede deshabilitar transiciones manuales, pero no crear transiciones que rompan los cálculos de saldo. Toda transición manual exige motivo y el administrador no lo quita (C.8): lo indica quien hace el cambio y, en RN-02, es la finalidad de la asignación (D.4). Las automáticas (RN-07 y RN-09) no se deshabilitan, y la plataforma registra su motivo (`/administracion/estados/transiciones`, T1.7).
 - El cambio de estado usa control de versión: si dos usuarios actúan a la vez sobre la misma tarjeta, el segundo recibe un aviso y debe recargar.
 
+Supuestos de T2.2, porque las bases no lo fijan:
+
+- Bloquear y anular piden el motivo de su catálogo («Motivos de bloqueo» y «Motivos de anulación»), y el detalle escrito es obligatorio si el motivo es «Otro». Desbloquear y «Cambiar subestado» piden el motivo escrito. El motivo escrito tiene de 10 a 500 caracteres.
+- Desbloquear vuelve al estado previo que guardó el bloqueo (RN-05).
+- Al cambiar de estado se puede elegir un subestado del estado nuevo; si no se elige, la tarjeta queda sin subestado. «Cambiar subestado» lo cambia o lo quita sin cambiar el estado, con `tarjetas.cambiar_estado` y motivo, y deja un movimiento.
+- La condición de RN-06 («solo si no tiene gastos») se comprueba desde que existen los gastos (T4.2).
+- RN-07 la aplica la tarea diaria `tarjetas.vencer` a las 00:10, hora de Chile: una tarjeta que vence el 07-12 pasa a Vencida el 08-12. Si estaba Bloqueada, pierde su estado previo. El motivo que registra la plataforma es «Pasó su fecha de vencimiento».
+
 ### 1.3 Registro
 
 | RN | Regla |

@@ -5,6 +5,7 @@ import { digitoVerificador, formatearRut } from '../../src/lib/rut';
 import {
   asignarRolDePrueba,
   correoDePrueba,
+  crearAdquisicionDePrueba,
   crearCatalogosDePrueba,
   crearUsuarioDePrueba,
   hayBaseLocal,
@@ -14,7 +15,8 @@ import { elegir, ingresar, sufijoDePrueba } from './utilidades/plataforma';
 import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES, SIN_SESION } from './utilidades/sesion';
 
 /**
- * Registro individual de tarjetas y sus catálogos (T2.1: C.1, C.3 a C.7). El registro lo hace una
+ * Registro individual de tarjetas y sus catálogos (T2.1: C.1, C.3 a C.7), y estados e historial de
+ * movimientos de la tarjeta (T2.2: C.8, C.9, L.4). El registro y los cambios de estado los hace una
  * cuenta propia de la prueba con el rol «Gestión nacional»; los catálogos, la cuenta del
  * administrador de la semilla. Cada corrida y cada perfil crea sus propios datos en la base del
  * equipo, y con `E2E_URL` se omiten.
@@ -127,6 +129,138 @@ test.describe('C.1 registro individual de tarjetas', () => {
         `Ya existe una tarjeta con el identificador E2E-${sufijo}. Revise el número: no se aceptan repetidos, aunque cambien las mayúsculas o los espacios.`,
       ),
     ).toBeVisible();
+  });
+});
+
+test.describe('C.8 C.9 estados e historial de movimientos de la tarjeta', () => {
+  test.use({ storageState: SIN_SESION });
+
+  test('C.8 C.9 L.4 bloquea, desbloquea y anula una tarjeta desde su ficha, y cada cambio queda en su historial de movimientos y en su historial', async ({
+    page,
+  }, informacion) => {
+    test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
+    // Recorrido largo: registra la tarjeta y la cambia tres veces. Con `pnpm dev`, el primer perfil
+    // además espera que se compilen la ficha y sus diálogos.
+    test.slow();
+    const sufijo = sufijoDePrueba(informacion.project.name);
+    const correo = correoDePrueba('estados-de-tarjetas', informacion.project.name);
+    crearUsuarioDePrueba(correo, CLAVE);
+    asignarRolDePrueba(correo, 'Gestión nacional');
+    const { imputacion, cuenta } = crearCatalogosDePrueba(sufijo);
+    const { proveedor, origen } = crearAdquisicionDePrueba(sufijo);
+    const identificador = `E2E-${sufijo}`;
+    const principal = page.getByRole('main');
+    const boton = (nombre: string) => page.getByRole('button', { name: nombre, exact: true });
+
+    // Registra la tarjeta y abre su ficha desde el mensaje.
+    await ingresar(page, correo, CLAVE);
+    await page.goto('/tarjetas/nueva');
+    const registrar = page.getByRole('button', { name: 'Registrar tarjeta' });
+    await expect(registrar).toBeEnabled();
+    await page.getByLabel('Identificador de la tarjeta').fill(identificador);
+    await elegir(page, 'Proveedor', proveedor);
+    await elegir(page, 'Origen de la adquisición', origen);
+    await page.getByLabel('Monto asignado').fill('75.000');
+    await elegir(page, 'Imputación presupuestaria', imputacion);
+    await elegir(page, 'Cuenta contable', cuenta);
+    await page.getByLabel('Fecha de adquisición').fill('2026-11-30');
+    await registrar.click();
+    await principal.getByRole('status').getByRole('link', { name: 'Ver la ficha' }).click();
+
+    // C.9 La ficha abre en el historial de movimientos, con el registro.
+    await page.waitForURL(/\/tarjetas\/[0-9a-f-]+\/movimientos$/);
+    await expect(page.getByRole('heading', { level: 1, name: identificador })).toBeVisible();
+    const movimientos = page.getByRole('table', {
+      name: `Historial de movimientos de ${identificador}`,
+    });
+    await expect(movimientos.getByRole('row')).toHaveCount(2);
+    await expect(movimientos.getByRole('row').nth(1)).toContainText('Registro');
+    await expect(movimientos.getByRole('row').nth(1)).toContainText('$75.000');
+    await expect(boton('Desbloquear')).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
+
+    // C.8 Bloquear exige un motivo del catálogo; el subestado es opcional (L.4).
+    await boton('Bloquear').click();
+    const dialogoDeBloqueo = page.getByRole('dialog', {
+      name: `Bloquear la tarjeta ${identificador}`,
+    });
+    const bloquear = dialogoDeBloqueo.getByRole('button', { name: 'Bloquear tarjeta' });
+    await expect(bloquear).toBeEnabled();
+    await bloquear.click();
+    await expect(dialogoDeBloqueo.getByText('Elija el motivo del bloqueo.')).toBeVisible();
+    await elegir(page, 'Motivo', 'Robo');
+    await elegir(page, 'Subestado (opcional)', 'Robada');
+    await bloquear.click();
+    await expect(dialogoDeBloqueo).toBeHidden();
+    await expect(page.getByText(`Se bloqueó la tarjeta ${identificador}.`)).toBeVisible();
+    await expect(principal.getByText('Subestado: Robada')).toBeVisible();
+    await expect(movimientos.getByRole('row')).toHaveCount(3);
+    await expect(movimientos.getByRole('row').nth(2)).toContainText('Cambio de estado');
+    await expect(movimientos.getByRole('row').nth(2)).toContainText('Robo');
+    await expect(boton('Bloquear')).toHaveCount(0);
+
+    // C.8 Desbloquear vuelve al estado que tenía, con un motivo escrito.
+    await boton('Desbloquear').click();
+    const dialogoDeDesbloqueo = page.getByRole('dialog', {
+      name: `Desbloquear la tarjeta ${identificador}`,
+    });
+    await expect(dialogoDeDesbloqueo).toContainText('La tarjeta vuelve a «Disponible»');
+    const desbloquear = dialogoDeDesbloqueo.getByRole('button', { name: 'Desbloquear tarjeta' });
+    await expect(desbloquear).toBeEnabled();
+    await dialogoDeDesbloqueo
+      .getByLabel('Motivo', { exact: true })
+      .fill('Se recuperó en la oficina regional.');
+    await desbloquear.click();
+    await expect(dialogoDeDesbloqueo).toBeHidden();
+    await expect(page.getByText(`Se desbloqueó la tarjeta ${identificador}.`)).toBeVisible();
+    await expect(movimientos.getByRole('row')).toHaveCount(4);
+    await expect(movimientos.getByRole('row').nth(3)).toContainText(
+      'Se recuperó en la oficina regional.',
+    );
+    await expect(principal.getByText('Subestado: Robada')).toHaveCount(0);
+
+    // C.8 Anular: con «Otro», el detalle es obligatorio. Anulada es un estado final.
+    await boton('Anular').click();
+    const dialogoDeAnulacion = page.getByRole('dialog', {
+      name: `Anular la tarjeta ${identificador}`,
+    });
+    await expect(dialogoDeAnulacion).toContainText('No se puede deshacer.');
+    const anular = dialogoDeAnulacion.getByRole('button', { name: 'Anular tarjeta' });
+    await expect(anular).toBeEnabled();
+    await elegir(page, 'Motivo', 'Otro');
+    await anular.click();
+    await expect(
+      dialogoDeAnulacion.getByText('Con el motivo «Otro», escriba el detalle.'),
+    ).toBeVisible();
+    await dialogoDeAnulacion
+      .getByLabel('Detalle', { exact: true })
+      .fill('La tarjeta llegó sin saldo desde el emisor.');
+    await anular.click();
+    await expect(dialogoDeAnulacion).toBeHidden();
+    await expect(page.getByText(`Se anuló la tarjeta ${identificador}.`)).toBeVisible();
+    await expect(movimientos.getByRole('row')).toHaveCount(5);
+    await expect(movimientos.getByRole('row').nth(4)).toContainText(
+      'La tarjeta llegó sin saldo desde el emisor.',
+    );
+    for (const accion of ['Bloquear', 'Desbloquear', 'Anular', 'Cambiar subestado']) {
+      await expect(boton(accion)).toHaveCount(0);
+    }
+    await sinDesbordeHorizontal(page);
+
+    // La pestaña «Historial» muestra los eventos de la bitácora, el más reciente primero.
+    await page
+      .getByRole('navigation', { name: 'Secciones de la ficha' })
+      .getByRole('link', { name: 'Historial', exact: true })
+      .click();
+    const historial = page.getByRole('table', { name: `Historial de ${identificador}` });
+    await expect(historial.getByRole('row')).toHaveCount(5);
+    await expect(historial.getByRole('row').nth(1)).toContainText(
+      `Anuló la tarjeta ${identificador}`,
+    );
+    await expect(historial.getByRole('row').nth(4)).toContainText(
+      `Registró la tarjeta ${identificador}`,
+    );
+    await sinDesbordeHorizontal(page);
   });
 });
 

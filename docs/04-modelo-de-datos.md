@@ -65,7 +65,7 @@ ReportePersonalizado            ParametrosGuardados      PanelUsuario     Busque
 | `padreId` | FK a sí misma | Nulo solo en la unidad nacional |
 | `regionCodigo` | texto | Código de una de las 16 regiones (`01` a `16`). Nulo en la nacional. Las residencias y los programas toman la de su unidad superior |
 | `ruta` | texto | Ruta materializada del árbol (`/nac/r08/rf-012/`), para filtrar descendientes con un índice. Se arma con los códigos en minúsculas: cambiar un código cambia la ruta de la unidad y de todas las que dependen de ella |
-| `activa` | booleano | Una unidad desactivada no recibe unidades, centros ni asignaciones nuevas |
+| `activa` | booleano | Una unidad desactivada no recibe unidades, centros, tarjetas ni asignaciones nuevas. No se desactiva mientras custodie tarjetas que no están Anuladas ni Cerradas (T2.2) |
 | `version` | entero | Concurrencia: cada edición y cada cambio de estado la compara y la aumenta |
 
 Lleva la auditoría de fila (`creadoEn`, `creadoPorId`, `actualizadoEn`). Árbol: la Dirección Nacional es la raíz; de ella dependen las direcciones regionales y las unidades `OTRA`; de una dirección regional, las residencias, los programas y otras unidades `OTRA`. Hay una sola Dirección Nacional y una dirección regional por región. La semilla crea la nacional (`NAC`) y las 16 regionales (`R01` a `R16`).
@@ -193,7 +193,9 @@ Requisitos C.2 y L.5.
 
 - `identificador`: se guarda normalizado, sin espacios y en mayúsculas (RN-14), y es único con esa forma: `gc 0001` y `GC0001` son el mismo. Tiene de 3 a 50 letras, números, puntos, guiones o barras (supuesto de T2.1). `CHECK` del formato.
 - `CHECK`: `montoInicial` mayor que cero (C.5) y `fechaVencimiento` no anterior a `fechaAdquisicion`.
-- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. Los demás llegan con la tarea que los usa: `estadoPrevio` y `subestadoId` con la máquina de estados (T2.2), `loteCargaId` con la carga masiva (T2.3), la custodia, los hitos y la fecha límite con la asignación y la entrega (fase 3), los totales con la rendición (fase 4) y la reemisión con T6.3.
+- `estadoPrevio`: solo en una tarjeta Bloqueada, con el estado al que vuelve al desbloquearla (Disponible o Asignada). `CHECK`.
+- `subestadoId`: un valor de `SUBESTADO_TARJETA` del estado de la tarjeta, o vacío. Un cambio de estado lo quita, salvo que se elija uno del estado nuevo (`docs/05-reglas-de-negocio.md`, sección 1.2).
+- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. T2.2 agrega `estadoPrevio` y `subestadoId`. Los demás llegan con la tarea que los usa: `loteCargaId` con la carga masiva (T2.3), la custodia, los hitos y la fecha límite con la asignación y la entrega (fase 3), los totales con la rendición (fase 4) y la reemisión con T6.3.
 
 **Regla de recálculo.** Los totales derivados no se suman ni se restan a mano. Una sola función, `recalcularTotalesTarjeta(tarjetaId)`, los vuelve a calcular desde las filas de `Gasto` y `MovimientoSaldo` dentro de la misma transacción que hizo el cambio. Una tarea diaria compara los totales guardados con el cálculo desde cero y avisa si difieren.
 
@@ -204,15 +206,21 @@ Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
 | Campo | Tipo | Notas |
 |---|---|---|
 | `tarjetaId` | FK | |
-| `tipo` | enum | `REGISTRO`, `CAMBIO_ESTADO`, `TRASPASO_CUSTODIA`, `ASIGNACION`, `ENTREGA`, `RECEPCION`, `ANULACION_ASIGNACION`, `GASTO`, `RENDICION_ENVIADA`, `RENDICION_RESUELTA`, `REINTEGRO`, `DEVOLUCION`, `REEMISION`, `AJUSTE_MONTO`, `VENCIMIENTO`, `CIERRE` |
-| `estadoAnterior`, `estadoNuevo` | enum | |
+| `tipo` | enum | `REGISTRO`, `CAMBIO_ESTADO`, `CAMBIO_SUBESTADO`, `TRASPASO_CUSTODIA`, `ASIGNACION`, `ENTREGA`, `RECEPCION`, `ANULACION_ASIGNACION`, `GASTO`, `RENDICION_ENVIADA`, `RENDICION_RESUELTA`, `REINTEGRO`, `DEVOLUCION`, `REEMISION`, `AJUSTE_MONTO`, `VENCIMIENTO`, `CIERRE` |
+| `estadoAnterior`, `estadoNuevo` | enum | Estado antes y después del movimiento. En el registro no hay anterior; si el estado no cambia, los dos son el mismo |
+| `subestadoId` | FK a catálogo | Subestado con que quedó la tarjeta. Vacío si quedó sin subestado (T2.2) |
 | `unidadOrigenId`, `unidadDestinoId` | FK | Para custodia |
 | `responsableOrigenId`, `responsableDestinoId` | FK | Para custodia |
 | `monto` | entero | Cuando aplica |
 | `motivoId`, `detalle` | | Motivo de catálogo y texto libre |
 | `referenciaTipo`, `referenciaId` | | Registro que originó el movimiento |
 | `documentoId` | FK | Comprobante asociado |
-| `usuarioId`, `fecha` | | |
+| `usuarioId`, `fecha` | | `usuarioId` vacío: lo hizo la plataforma, como el vencimiento, y se muestra como «Sistema» |
+
+- Solo de inserción, como la bitácora: la aplicación no puede modificar ni borrar filas, y un disparador lo rechaza.
+- `motivoId` es un valor del catálogo de la acción (`MOTIVO_BLOQUEO`, `MOTIVO_ANULACION`). `detalle`, hasta 500 caracteres.
+- El movimiento `REGISTRO` lleva la unidad que recibe la tarjeta en custodia (`unidadDestinoId`) y el monto asignado (`monto`).
+- T2.2 crea la tabla con todos sus campos, salvo `documentoId`, que llega con el almacén de documentos (T4.1). Su migración crea el movimiento `REGISTRO` de las tarjetas registradas antes.
 
 ---
 

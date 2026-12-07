@@ -32,6 +32,7 @@ import {
 import { obtenerEstado } from './estados';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
+import { buscarTarjetaVisible } from './tarjetas';
 import { obtenerCentro, obtenerUnidad } from './unidades';
 import { obtenerUsuario } from './usuarios';
 
@@ -550,4 +551,16 @@ export async function historialDeCuenta(
   if (!cuenta) return null;
   const eventos = await historialDe([{ tipo: 'CuentaContable', ids: [cuenta.id] }], parametros);
   return { registro: cuenta, ...eventos };
+}
+
+/** Historial de una tarjeta que el usuario ve (`tarjetas.ver` sobre la unidad que la custodia), o null. */
+export async function historialDeTarjeta(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const tarjeta = await buscarTarjetaVisible(usuario, id);
+  if (!tarjeta) return null;
+  const eventos = await historialDe([{ tipo: 'Tarjeta', ids: [tarjeta.id] }], parametros);
+  return { registro: tarjeta, ...eventos };
 }

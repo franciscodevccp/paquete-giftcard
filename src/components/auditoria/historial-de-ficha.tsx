@@ -29,23 +29,31 @@ type Propiedades = {
   enlazarAlDetalle: boolean;
 };
 
+type PropiedadesDeLaTabla = {
+  /** Nombre del registro. */
+  titulo: string;
+  /** Ruta de la pestaña «Historial», para armar los enlaces del listado. */
+  ruta: string;
+  historial: { filas: readonly FilaDeEvento[]; total: number };
+  parametros: ParametrosDelHistorial;
+  busqueda: ParametrosDeBusqueda;
+  /** Si el usuario puede abrir cada evento en la bitácora (`auditoria.ver_bitacora`). */
+  enlazarAlDetalle: boolean;
+};
+
 /**
- * Pestaña «Historial» de una ficha (B.4; docs/06-modulos-y-pantallas.md, regla 8): los eventos de
- * la bitácora de ese registro, del más reciente al más antiguo, con fecha, usuario, acción,
- * descripción y resultado.
+ * Eventos de la bitácora de un registro (B.4), del más reciente al más antiguo, con fecha, usuario,
+ * acción, descripción y resultado. La usan las fichas que arman su propio encabezado, como la de la
+ * tarjeta.
  */
-export function HistorialDeFicha({
-  regreso,
+export function TablaDeHistorial({
   titulo,
   ruta,
-  tituloDeLaFicha,
-  descripcion,
   historial,
   parametros,
   busqueda,
   enlazarAlDetalle,
-}: Propiedades) {
-  const rutaDelHistorial = `${ruta}/historial`;
+}: PropiedadesDeLaTabla) {
   const columnas: ColumnaDeTabla<FilaDeEvento, 'fecha'>[] = [
     {
       clave: 'fecha',
@@ -90,6 +98,41 @@ export function HistorialDeFicha({
   ];
 
   return (
+    <TablaPaginada
+      titulo={`Historial de ${titulo}`}
+      ruta={ruta}
+      columnas={columnas}
+      filas={historial.filas}
+      claveDeFila={(fila) => fila.id}
+      total={historial.total}
+      parametros={parametros}
+      busqueda={busqueda}
+      vacio={{
+        titulo: 'Sin eventos',
+        descripcion: 'No hay eventos de este registro en la bitácora de auditoría.',
+      }}
+    />
+  );
+}
+
+/**
+ * Pestaña «Historial» de una ficha (B.4; docs/06-modulos-y-pantallas.md, regla 8): los eventos de
+ * la bitácora de ese registro, del más reciente al más antiguo, con fecha, usuario, acción,
+ * descripción y resultado.
+ */
+export function HistorialDeFicha({
+  regreso,
+  titulo,
+  ruta,
+  tituloDeLaFicha,
+  descripcion,
+  historial,
+  parametros,
+  busqueda,
+  enlazarAlDetalle,
+}: Propiedades) {
+  const rutaDelHistorial = `${ruta}/historial`;
+  return (
     <div className="space-y-6">
       <EnlaceDeRegreso href={regreso.href}>{regreso.texto}</EnlaceDeRegreso>
       <h1 className="text-2xl font-semibold break-words">{titulo}</h1>
@@ -99,19 +142,13 @@ export function HistorialDeFicha({
         actual={rutaDelHistorial}
       />
       <p className="max-w-2xl text-muted-foreground">{descripcion}</p>
-      <TablaPaginada
-        titulo={`Historial de ${titulo}`}
+      <TablaDeHistorial
+        titulo={titulo}
         ruta={rutaDelHistorial}
-        columnas={columnas}
-        filas={historial.filas}
-        claveDeFila={(fila) => fila.id}
-        total={historial.total}
+        historial={historial}
         parametros={parametros}
         busqueda={busqueda}
-        vacio={{
-          titulo: 'Sin eventos',
-          descripcion: 'No hay eventos de este registro en la bitácora de auditoría.',
-        }}
+        enlazarAlDetalle={enlazarAlDetalle}
       />
     </div>
   );

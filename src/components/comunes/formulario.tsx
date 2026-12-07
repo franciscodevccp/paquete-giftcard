@@ -188,16 +188,24 @@ export function BotonEnviar({
   children,
   textoEnviando = 'Guardando…',
   listo = true,
+  variante = 'default',
 }: {
   enviando: boolean;
   children: ReactNode;
   textoEnviando?: string;
   /** Falso mientras el formulario no puede enviarse por otra razón. */
   listo?: boolean;
+  /** `destructive` en una acción que no se puede deshacer. */
+  variante?: 'default' | 'destructive';
 }) {
   const enElNavegador = useFormularioListo();
   return (
-    <Button type="submit" disabled={enviando || !listo || !enElNavegador} aria-busy={enviando}>
+    <Button
+      type="submit"
+      variant={variante}
+      disabled={enviando || !listo || !enElNavegador}
+      aria-busy={enviando}
+    >
       {enviando ? textoEnviando : children}
     </Button>
   );

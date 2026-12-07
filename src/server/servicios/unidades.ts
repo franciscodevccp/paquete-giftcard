@@ -263,6 +263,17 @@ export async function cambiarEstadoDeUnidad(
           : `Hay ${rolesVigentes} roles vigentes con alcance en ella. Quítelos primero.`,
       );
     }
+    // Tarjetas que custodia y que no están en un estado final (RN-13, T2.2).
+    const tarjetasVigentes = await ctx.tx.tarjeta.count({
+      where: { unidadCustodiaId: unidad.id, estado: { notIn: ['ANULADA', 'CERRADA'] } },
+    });
+    if (tarjetasVigentes > 0) {
+      throw new ErrorDeNegocio(
+        tarjetasVigentes === 1
+          ? 'Custodia 1 tarjeta que no está anulada ni cerrada. No se puede desactivar mientras la custodie.'
+          : `Custodia ${tarjetasVigentes} tarjetas que no están anuladas ni cerradas. No se puede desactivar mientras las custodie.`,
+      );
+    }
   } else if (unidad.padreId) {
     const superior = await ctx.tx.unidadOrganizacional.findUnique({
       where: { id: unidad.padreId },

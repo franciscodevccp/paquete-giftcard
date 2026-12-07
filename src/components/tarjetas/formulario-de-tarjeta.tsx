@@ -1,6 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -43,7 +44,7 @@ function unidadPropuesta(unidades: OpcionesDelRegistro['unidades']): string {
 export function FormularioDeTarjeta({ opciones }: { opciones: OpcionesDelRegistro }) {
   const [proveedores, setProveedores] = useState(opciones.proveedores);
   const [origenes, setOrigenes] = useState(opciones.origenes);
-  const [registrada, setRegistrada] = useState<string | null>(null);
+  const [registrada, setRegistrada] = useState<{ id: string; identificador: string } | null>(null);
   const formulario = useForm<Datos, unknown, TarjetaNueva>({
     resolver: zodResolver(esquemaDeTarjetaNueva),
     defaultValues: {
@@ -67,7 +68,7 @@ export function FormularioDeTarjeta({ opciones }: { opciones: OpcionesDelRegistr
       return;
     }
     toast.success(`Se registró la tarjeta ${resultado.datos.identificador}.`);
-    setRegistrada(resultado.datos.identificador);
+    setRegistrada(resultado.datos);
     formulario.reset({ ...formulario.getValues(), identificador: '' });
     formulario.setFocus('identificador');
   });
@@ -79,8 +80,11 @@ export function FormularioDeTarjeta({ opciones }: { opciones: OpcionesDelRegistr
           role="status"
           className="rounded-md border border-emerald-600/40 bg-emerald-600/10 px-3 py-2 text-sm text-emerald-900 dark:text-emerald-100"
         >
-          Se registró la tarjeta {registrada}. Para registrar otra, escriba su identificador y
-          revise los demás datos.
+          Se registró la tarjeta {registrada.identificador}.{' '}
+          <Link href={`/tarjetas/${registrada.id}`} className="font-medium underline">
+            Ver la ficha
+          </Link>
+          . Para registrar otra, escriba su identificador y revise los demás datos.
         </p>
       )}
       <CampoTexto

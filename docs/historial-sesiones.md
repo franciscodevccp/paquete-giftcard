@@ -2,6 +2,12 @@
 
 Entradas de la bitácora de sesiones que salieron de `PROGRESO.md`, que conserva solo las cinco últimas. La más reciente arriba, con el mismo formato.
 
+### 2026-12-02 · T1.5
+- Hecho: administración de usuarios en `/administracion/usuarios`: listado con búsqueda y filtro por estado, nuevo usuario con contraseña temporal, ficha con editar, bloquear, desbloquear, desactivar, reactivar, forzar el cambio de contraseña, enviar el enlace para restablecerla, roles y sesiones abiertas, y carga masiva desde Excel o CSV con vista previa. Mi cuenta muestra las sesiones abiertas y cierra las de otros equipos. La barra superior muestra la unidad principal.
+- Verificación: `pnpm verificar` con 198 pruebas (35 nuevas). Pruebas de extremo a extremo: 61 en tres perfiles (6 nuevas), más 9 omitidas que corren solo contra la DEMO o en otro perfil.
+- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.5 no están en GitHub.
+- Siguiente paso: T1.6.
+
 ### 2026-12-02 · T1.3 y T1.4
 - Hecho: unidades organizacionales (árbol con la Dirección Nacional y las 16 direcciones regionales; crear, editar, desactivar, reactivar y carga masiva desde Excel o CSV con vista previa) y catálogo de centros de responsabilidad, en `/administracion` (T1.3). Perfiles y roles en `/administracion/roles`: los ocho roles iniciales, crear y editar roles con su matriz de permisos, asignarlos con una unidad de alcance y quitarlos. El menú y las pantallas siguen los permisos, y sin permiso responden 403 (T1.4).
 - Verificación: `pnpm verificar` con 163 pruebas (29 nuevas de T1.3 y 33 de T1.4). Pruebas de extremo a extremo: 55 en tres perfiles, más 9 omitidas que corren solo contra la DEMO o en otro perfil.

@@ -17,15 +17,15 @@ datasource db {
 // `pnpm auth:esquema` y no se editan a mano (docs/04, «Convenciones»).
 
 model User {
-  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name             String
   email            String
-  emailVerified    Boolean          @default(false)
+  emailVerified    Boolean           @default(false)
   image            String?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  estado           String           @default("ACTIVO")
-  intentosFallidos Int              @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  estado           String            @default("ACTIVO")
+  intentosFallidos Int               @default(0)
   bloqueadoHasta   DateTime?
   ultimoAccesoEn   DateTime?
   sessions         Session[]
@@ -55,6 +55,11 @@ model User {
   imputacionesCreadas     ImputacionPresupuestaria[] @relation("ImputacionesCreadas")
   cuentasContablesCreadas CuentaContable[]           @relation("CuentasContablesCreadas")
   tarjetasRegistradas     Tarjeta[]                  @relation("TarjetasRegistradas")
+
+  /// Movimientos de tarjetas que hizo este usuario, y de cuya custodia fue parte (T2.2).
+  movimientosDeTarjetas             MovimientoTarjeta[] @relation("MovimientosDeTarjetasHechos")
+  movimientosComoResponsableOrigen  MovimientoTarjeta[] @relation("ResponsableDeOrigenDelMovimiento")
+  movimientosComoResponsableDestino MovimientoTarjeta[] @relation("ResponsableDeDestinoDelMovimiento")
 
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
@@ -132,31 +137,34 @@ enum TipoUnidad {
 /// Unidad organizacional (J.9; docs/04, «UnidadOrganizacional»): Dirección Nacional, direcciones
 /// regionales y, bajo ellas, residencias y programas. No se borra: se desactiva.
 model UnidadOrganizacional {
-  id            String                  @id @default(uuid(7)) @db.Uuid
-  tipo          TipoUnidad
+  id                   String                  @id @default(uuid(7)) @db.Uuid
+  tipo                 TipoUnidad
   /// Código corto y único, en mayúsculas. Se usa en las cargas masivas y en la ruta.
-  codigo        String                  @unique
-  nombre        String
-  padreId       String?                 @map("padre_id") @db.Uuid
-  padre         UnidadOrganizacional?   @relation("ArbolDeUnidades", fields: [padreId], references: [id])
-  hijas         UnidadOrganizacional[]  @relation("ArbolDeUnidades")
+  codigo               String                  @unique
+  nombre               String
+  padreId              String?                 @map("padre_id") @db.Uuid
+  padre                UnidadOrganizacional?   @relation("ArbolDeUnidades", fields: [padreId], references: [id])
+  hijas                UnidadOrganizacional[]  @relation("ArbolDeUnidades")
   /// Código de una de las 16 regiones (src/lib/regiones.ts). Nulo solo en la Dirección Nacional.
-  regionCodigo  String?                 @map("region_codigo")
+  regionCodigo         String?                 @map("region_codigo")
   /// Ruta materializada del árbol, con los códigos en minúsculas: `/nac/r08/rf-012/`.
-  ruta          String
-  activa        Boolean                 @default(true)
-  version       Int                     @default(0)
-  creadoEn      DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
-  creadoPorId   String?                 @map("creado_por_id") @db.Uuid
-  creadoPor     User?                   @relation("UnidadesCreadas", fields: [creadoPorId], references: [id])
-  actualizadoEn DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
-  centros       CentroResponsabilidad[]
+  ruta                 String
+  activa               Boolean                 @default(true)
+  version              Int                     @default(0)
+  creadoEn             DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId          String?                 @map("creado_por_id") @db.Uuid
+  creadoPor            User?                   @relation("UnidadesCreadas", fields: [creadoPorId], references: [id])
+  actualizadoEn        DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  centros              CentroResponsabilidad[]
   /// Roles asignados con alcance en esta unidad (T1.4).
-  asignaciones  UsuarioRol[]
+  asignaciones         UsuarioRol[]
   /// Usuarios que tienen esta unidad como principal (T1.5).
-  usuarios      User[]                  @relation("UnidadPrincipalDelUsuario")
+  usuarios             User[]                  @relation("UnidadPrincipalDelUsuario")
   /// Tarjetas que custodia hoy (T2.1).
-  tarjetas      Tarjeta[]
+  tarjetas             Tarjeta[]
+  /// Movimientos de custodia desde y hacia esta unidad (T2.2).
+  movimientosDeOrigen  MovimientoTarjeta[]     @relation("UnidadDeOrigenDelMovimiento")
+  movimientosDeDestino MovimientoTarjeta[]     @relation("UnidadDeDestinoDelMovimiento")
 
   @@index([padreId])
   @@index([ruta])
@@ -380,6 +388,11 @@ model Tarjeta {
   fechaAdquisicion DateTime                 @map("fecha_adquisicion") @db.Date
   fechaVencimiento DateTime?                @map("fecha_vencimiento") @db.Date
   estado           EstadoTarjeta
+  /// Estado al que vuelve al desbloquearla. Solo en una tarjeta Bloqueada (RN-04, RN-05).
+  estadoPrevio     EstadoTarjeta?           @map("estado_previo")
+  /// Clasificación adicional del estado, de `SUBESTADO_TARJETA` (L.4).
+  subestadoId      String?                  @map("subestado_id") @db.Uuid
+  subestado        ItemCatalogo?            @relation("SubestadoDeLaTarjeta", fields: [subestadoId], references: [id])
   /// Unidad que la custodia hoy (RN-18).
   unidadCustodiaId String                   @map("unidad_custodia_id") @db.Uuid
   unidadCustodia   UnidadOrganizacional     @relation(fields: [unidadCustodiaId], references: [id])
@@ -388,12 +401,78 @@ model Tarjeta {
   creadoPorId      String?                  @map("creado_por_id") @db.Uuid
   creadoPor        User?                    @relation("TarjetasRegistradas", fields: [creadoPorId], references: [id])
   actualizadoEn    DateTime                 @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  /// Historial de movimientos (C.9), del más antiguo al más reciente.
+  movimientos      MovimientoTarjeta[]
 
   @@index([estado, unidadCustodiaId])
   @@index([proveedorId])
   @@index([origenId])
   @@index([fechaAdquisicion])
+  /// Tarjetas que vencen: la tarea diaria `tarjetas.vencer` (RN-07).
+  @@index([fechaVencimiento])
   @@map("tarjeta")
+}
+
+/// Tipo de movimiento de una tarjeta (docs/04-modelo-de-datos.md, «MovimientoTarjeta»).
+enum TipoMovimientoTarjeta {
+  REGISTRO
+  CAMBIO_ESTADO
+  CAMBIO_SUBESTADO
+  TRASPASO_CUSTODIA
+  ASIGNACION
+  ENTREGA
+  RECEPCION
+  ANULACION_ASIGNACION
+  GASTO
+  RENDICION_ENVIADA
+  RENDICION_RESUELTA
+  REINTEGRO
+  DEVOLUCION
+  REEMISION
+  AJUSTE_MONTO
+  VENCIMIENTO
+  CIERRE
+}
+
+/// Historial de movimientos de una tarjeta (C.9) y cadena de custodia (D.6). Solo se inserta: la
+/// aplicación no puede modificar filas, y un disparador rechaza cambios y borrados (T2.2).
+model MovimientoTarjeta {
+  id                   String                @id @default(uuid(7)) @db.Uuid
+  tarjetaId            String                @map("tarjeta_id") @db.Uuid
+  tarjeta              Tarjeta               @relation(fields: [tarjetaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tipo                 TipoMovimientoTarjeta
+  /// Estado antes y después. En el registro no hay anterior; si el estado no cambia, son el mismo.
+  estadoAnterior       EstadoTarjeta?        @map("estado_anterior")
+  estadoNuevo          EstadoTarjeta?        @map("estado_nuevo")
+  /// Subestado con que quedó la tarjeta. Vacío si quedó sin subestado.
+  subestadoId          String?               @map("subestado_id") @db.Uuid
+  subestado            ItemCatalogo?         @relation("SubestadoDelMovimiento", fields: [subestadoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Custodia: de qué unidad y responsable a cuáles (fase 3).
+  unidadOrigenId       String?               @map("unidad_origen_id") @db.Uuid
+  unidadOrigen         UnidadOrganizacional? @relation("UnidadDeOrigenDelMovimiento", fields: [unidadOrigenId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  unidadDestinoId      String?               @map("unidad_destino_id") @db.Uuid
+  unidadDestino        UnidadOrganizacional? @relation("UnidadDeDestinoDelMovimiento", fields: [unidadDestinoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  responsableOrigenId  String?               @map("responsable_origen_id") @db.Uuid
+  responsableOrigen    User?                 @relation("ResponsableDeOrigenDelMovimiento", fields: [responsableOrigenId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  responsableDestinoId String?               @map("responsable_destino_id") @db.Uuid
+  responsableDestino   User?                 @relation("ResponsableDeDestinoDelMovimiento", fields: [responsableDestinoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Monto del movimiento, en pesos, cuando aplica.
+  monto                Int?
+  /// Motivo del catálogo de la acción (`MOTIVO_BLOQUEO`, `MOTIVO_ANULACION`).
+  motivoId             String?               @map("motivo_id") @db.Uuid
+  motivo               ItemCatalogo?         @relation("MotivoDelMovimiento", fields: [motivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Motivo escrito o detalle, hasta 500 caracteres.
+  detalle              String?
+  /// Registro que originó el movimiento, por ejemplo una asignación.
+  referenciaTipo       String?               @map("referencia_tipo")
+  referenciaId         String?               @map("referencia_id") @db.Uuid
+  /// Quién lo hizo. Vacío si lo hizo la plataforma: se muestra como «Sistema».
+  usuarioId            String?               @map("usuario_id") @db.Uuid
+  usuario              User?                 @relation("MovimientosDeTarjetasHechos", fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fecha                DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@index([tarjetaId, fecha])
+  @@map("movimiento_tarjeta")
 }
 
 // 8. Auditoría
@@ -539,6 +618,11 @@ model ItemCatalogo {
   creadoPorId   String?  @map("creado_por_id") @db.Uuid
   creadoPor     User?    @relation("ValoresDeCatalogoCreados", fields: [creadoPorId], references: [id])
   actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  /// Tarjetas con este subestado, y movimientos que lo usan como subestado o como motivo (T2.2).
+  tarjetasConEsteSubestado    Tarjeta[]           @relation("SubestadoDeLaTarjeta")
+  movimientosConEsteSubestado MovimientoTarjeta[] @relation("SubestadoDelMovimiento")
+  movimientosConEsteMotivo    MovimientoTarjeta[] @relation("MotivoDelMovimiento")
 
   @@unique([catalogoId, codigo])
   @@map("item_catalogo")

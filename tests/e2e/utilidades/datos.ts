@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 
 import { parse } from 'dotenv';
 
+import { digitoVerificador, formatearRut } from '../../../src/lib/rut';
+
 /**
  * Prepara datos en la base del equipo con tests/e2e/utilidades/preparar-datos.ts. Solo sirve sin
  * `E2E_URL`: contra otro servidor no hay acceso a su base.
@@ -54,5 +56,19 @@ export function crearCatalogosDePrueba(sufijo: string): { imputacion: string; cu
   return {
     imputacion: `I-${sufijo} · Imputación de prueba ${sufijo} (24-01-004)`,
     cuenta: `C-${sufijo} · Cuenta de prueba ${sufijo}`,
+  };
+}
+
+/**
+ * Un proveedor activo con un RUT válido y una orden de compra suya, propios de la prueba, para
+ * registrar tarjetas. Devuelve cómo se ofrecen en el formulario.
+ */
+export function crearAdquisicionDePrueba(sufijo: string): { proveedor: string; origen: string } {
+  const cuerpo = 50_000_000 + Math.floor(Math.random() * 40_000_000);
+  const rut = `${cuerpo}-${digitoVerificador(cuerpo)}`;
+  preparar(['adquisicion', sufijo, rut]);
+  return {
+    proveedor: `Proveedor de prueba ${sufijo} · ${formatearRut(rut)}`,
+    origen: `Orden de compra OC${sufijo}`,
   };
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -17,19 +17,8 @@ import {
   PROVEEDOR_VACIO,
   type DatosDeProveedor,
 } from '@/components/catalogos/formulario-de-proveedor';
+import { DialogoConFormulario } from '@/components/comunes/dialogo-con-formulario';
 import { aplicarErroresDeCampos } from '@/components/comunes/errores-de-campos';
-import { BotonEnviar, PrefijoDeCampos } from '@/components/comunes/formulario';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import {
   esquemaDeOrigenNuevo,
   esquemaDeProveedorNuevo,
@@ -44,67 +33,6 @@ import {
 } from '@/server/acciones/tarjetas';
 
 type Opcion = { valor: string; etiqueta: string };
-
-/**
- * Diálogo con un formulario propio, que se abre desde el formulario de registro de tarjetas. El envío
- * no sigue al formulario de afuera: React propaga los eventos a través del portal del diálogo.
- */
-function DialogoConFormulario({
-  boton,
-  titulo,
-  descripcion,
-  abierto,
-  cambiarApertura,
-  enviar,
-  enviando,
-  textoEnviar,
-  children,
-}: {
-  boton: string;
-  titulo: string;
-  descripcion: string;
-  abierto: boolean;
-  cambiarApertura: (abierto: boolean) => void;
-  enviar: (evento: FormEvent<HTMLFormElement>) => Promise<void>;
-  enviando: boolean;
-  textoEnviar: string;
-  children: ReactNode;
-}) {
-  const prefijo = useId();
-  return (
-    <Dialog open={abierto} onOpenChange={cambiarApertura}>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="min-h-11 sm:min-h-9">
-          {boton}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{titulo}</DialogTitle>
-          <DialogDescription>{descripcion}</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(evento) => {
-            evento.stopPropagation();
-            void enviar(evento);
-          }}
-          noValidate
-          className="space-y-4"
-        >
-          <PrefijoDeCampos prefijo={`${prefijo}-`}>{children}</PrefijoDeCampos>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" disabled={enviando}>
-                Cancelar
-              </Button>
-            </DialogClose>
-            <BotonEnviar enviando={enviando}>{textoEnviar}</BotonEnviar>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 /** «Crear proveedor» (C.4): lo deja en el catálogo y elegido en el formulario de registro. */
 export function DialogoDeProveedor({ alCrear }: { alCrear: (opcion: Opcion) => void }) {

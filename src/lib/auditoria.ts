@@ -37,6 +37,8 @@ export const ACCIONES_DE_LA_BITACORA = {
   CERRAR_SESION_PROPIA: 'Cerrar una sesión propia',
   EXPORTAR: 'Exportar',
   REGISTRAR: 'Registrar',
+  ANULAR: 'Anular',
+  CAMBIAR_SUBESTADO: 'Cambiar subestado',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -73,8 +75,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
     nombre: 'Cuenta contable',
     ficha: '/administracion/catalogos/cuentas-contables',
   },
-  // La ficha de la tarjeta llega con T2.4.
-  Tarjeta: { nombre: 'Tarjeta' },
+  Tarjeta: { nombre: 'Tarjeta', ficha: '/tarjetas' },
 };
 
 export const EVENTOS_DE_ACCESO = {

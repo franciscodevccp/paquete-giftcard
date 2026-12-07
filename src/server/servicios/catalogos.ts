@@ -1,7 +1,11 @@
 import { Prisma } from '@/generated/prisma/client';
 import type { EdicionDeValor, EstadoDeValor, ValorNuevo } from '@/lib/configuracion';
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
-import { definicionDeCatalogo, type DefinicionDeCatalogo } from '@/server/configuracion/catalogos';
+import {
+  definicionDeCatalogo,
+  type ClaveDeCatalogo,
+  type DefinicionDeCatalogo,
+} from '@/server/configuracion/catalogos';
 import {
   ESTADOS_DE_TARJETA,
   etiquetaInicial,
@@ -232,4 +236,33 @@ export async function cambiarEstadoDeValor(
     datosDespues: { activo: entrada.activo },
   });
   return { id: valor.id };
+}
+
+/** Valor de catálogo elegido en un registro. */
+export type ValorElegido = { id: string; codigo: string; nombre: string; datos: Prisma.JsonValue };
+
+/**
+ * Exige que el valor elegido en un registro sea de ese catálogo y esté activo (docs/04, sección 10):
+ * uno desactivado deja de ofrecerse, y el servidor tampoco lo acepta. El valor que el registro ya
+ * tenía (`conservar`) se acepta aunque esté desactivado. Si no cumple, el error va al campo
+ * `campo` del formulario.
+ */
+export async function exigirValorDeCatalogo(
+  tx: Cliente,
+  {
+    clave,
+    id,
+    campo,
+    conservar,
+  }: { clave: ClaveDeCatalogo; id: string; campo: string; conservar?: string | null },
+): Promise<ValorElegido> {
+  const valor = await tx.itemCatalogo.findFirst({
+    where: { id, catalogo: { clave } },
+    select: { id: true, codigo: true, nombre: true, activo: true, datos: true },
+  });
+  if (!valor) throw new ErrorDeValidacion({ [campo]: ['Elija un valor de la lista.'] });
+  if (!valor.activo && valor.id !== conservar) {
+    throw new ErrorDeValidacion({ [campo]: [`«${valor.nombre}» está desactivado. Elija otro.`] });
+  }
+  return { id: valor.id, codigo: valor.codigo, nombre: valor.nombre, datos: valor.datos };
 }

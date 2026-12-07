@@ -1,0 +1,479 @@
+import type { EstadoTarjeta, Prisma, TipoMovimientoTarjeta } from '@/generated/prisma/client';
+import {
+  buscarTransicion,
+  CODIGO_DEL_MOTIVO_OTRO,
+  type Anulacion,
+  type Bloqueo,
+  type CambioDeSubestado,
+  type Desbloqueo,
+  type RechazoDeTransicion,
+} from '@/lib/estados-de-tarjeta';
+import { diaEnChile } from '@/lib/fechas';
+import { formatearFechaCalendario } from '@/lib/formato';
+import { validarMotivo } from '@/lib/validaciones';
+import type {
+  ClienteDeTransaccion,
+  ContextoDeServicio,
+  EventoDeBitacora,
+} from '@/server/acciones/cliente';
+import { registrarEnBitacora } from '@/server/auditoria/bitacora';
+import type { ClaveDeCatalogo } from '@/server/configuracion/catalogos';
+import { ESTADOS_DE_TARJETA, etiquetaInicial } from '@/server/configuracion/estados';
+import {
+  ErrorDeConflicto,
+  ErrorDeNegocio,
+  ErrorDeValidacion,
+  ErrorNoEncontrado,
+} from '@/server/errores';
+import type { ClaveDePermiso } from '@/server/permisos/catalogo';
+import { exigirAlcance } from '@/server/permisos/verificar';
+
+import { exigirValorDeCatalogo, type ValorElegido } from './catalogos';
+
+/**
+ * Máquina de estados de la tarjeta (C.8, C.9, L.4; docs/05-reglas-de-negocio.md, secciones 1.1 y
+ * 1.2). Todo cambio de estado pasa por aquí: aplica la tabla `TransicionConfig` (que la transición
+ * exista y esté habilitada), el permiso con alcance sobre la unidad que custodia la tarjeta, el
+ * motivo, el subestado del estado nuevo y el control de versión. Cada cambio deja un
+ * `MovimientoTarjeta` y un evento en la bitácora, en la misma transacción.
+ *
+ * Las personas hacen las transiciones manuales: bloquear, desbloquear y anular (T2.2); asignar,
+ * reemitir, reintegrar y cerrar llegan con sus tareas y usan la misma máquina. La plataforma hace
+ * las automáticas, como el vencimiento diario (RN-07).
+ */
+
+const PERMISO: ClaveDePermiso = 'tarjetas.cambiar_estado';
+
+/** Movimientos por inserción, uno tras otro, como los eventos de la bitácora (docs/07, trampas). */
+const MOVIMIENTOS_POR_LOTE = 1000;
+
+/** Tarjeta como la lee la máquina. Una sola relación: en una transacción, de a una (docs/07). */
+const SELECCION_DE_TARJETA = {
+  id: true,
+  identificador: true,
+  estado: true,
+  estadoPrevio: true,
+  subestadoId: true,
+  version: true,
+  unidadCustodia: { select: { ruta: true } },
+} satisfies Prisma.TarjetaSelect;
+
+type TarjetaLeida = Prisma.TarjetaGetPayload<{ select: typeof SELECCION_DE_TARJETA }>;
+
+export type ResultadoDelCambio = { id: string; estado: EstadoTarjeta; version: number };
+
+function esEstadoDeTarjeta(codigo: string): codigo is EstadoTarjeta {
+  return (ESTADOS_DE_TARJETA as readonly string[]).includes(codigo);
+}
+
+/**
+ * Lee la tarjeta y exige el permiso sobre la unidad que la custodia. Fuera del alcance responde «no
+ * encontrado», como si no existiera (docs/08-seguridad.md, sección 3).
+ */
+async function tarjetaEnAlcance(ctx: ContextoDeServicio, id: string): Promise<TarjetaLeida> {
+  const tarjeta = await ctx.tx.tarjeta.findUnique({ where: { id }, select: SELECCION_DE_TARJETA });
+  if (!tarjeta) throw new ErrorNoEncontrado(`Tarjeta ${id} inexistente`);
+  exigirAlcance(ctx.usuario, PERMISO, tarjeta.unidadCustodia.ruta);
+  return tarjeta;
+}
+
+function exigirVersion(tarjeta: TarjetaLeida, version: number): void {
+  if (tarjeta.version !== version) {
+    throw new ErrorDeConflicto(`Tarjeta ${tarjeta.id}, versión ${version}`);
+  }
+}
+
+/** Etiquetas vigentes de los estados de la tarjeta: el administrador las cambia (L.4). */
+async function etiquetasDeEstados(tx: ClienteDeTransaccion): Promise<Map<string, string>> {
+  const etiquetas = new Map<string, string>(
+    ESTADOS_DE_TARJETA.map((codigo) => [codigo, etiquetaInicial('TARJETA', codigo)]),
+  );
+  const guardadas = await tx.estadoConfig.findMany({
+    where: { entidad: 'TARJETA' },
+    select: { codigo: true, etiqueta: true },
+  });
+  for (const { codigo, etiqueta } of guardadas) etiquetas.set(codigo, etiqueta);
+  return etiquetas;
+}
+
+/** El mensaje de un cambio que la tabla de transiciones no permite. */
+function mensajeDeRechazo(
+  rechazo: RechazoDeTransicion,
+  datos: { desde: string; hacia: string; verbo: string; accion: string | null },
+): string {
+  switch (rechazo) {
+    case 'ESTADO_FINAL':
+      return `La tarjeta está «${datos.desde}», un estado final: ya no cambia de estado.`;
+    case 'MISMO_ESTADO':
+      return `La tarjeta ya está «${datos.hacia}».`;
+    case 'DESHABILITADA':
+      return `La administración deshabilitó «${datos.accion ?? datos.verbo}» para las tarjetas «${datos.desde}».`;
+    case 'SIN_TRANSICION':
+    case 'OTRO_ORIGEN':
+      return `Una tarjeta «${datos.desde}» no se puede ${datos.verbo}.`;
+  }
+}
+
+/** Estado al que pertenece un subestado: `datos.estado` del valor de catálogo. */
+function estadoDelSubestado(datos: Prisma.JsonValue): string | null {
+  if (datos === null || typeof datos !== 'object' || Array.isArray(datos)) return null;
+  return typeof datos.estado === 'string' ? datos.estado : null;
+}
+
+/**
+ * Exige que el subestado elegido sea un valor activo de «Subestados de tarjeta» del estado con que
+ * queda la tarjeta. Vacío: la tarjeta queda sin subestado.
+ */
+async function subestadoDelEstado(
+  tx: ClienteDeTransaccion,
+  id: string,
+  estado: string,
+  etiquetas: Map<string, string>,
+): Promise<ValorElegido | null> {
+  if (id === '') return null;
+  const valor = await exigirValorDeCatalogo(tx, {
+    clave: 'SUBESTADO_TARJETA',
+    id,
+    campo: 'subestadoId',
+  });
+  if (estadoDelSubestado(valor.datos) !== estado) {
+    throw new ErrorDeValidacion({
+      subestadoId: [
+        `«${valor.nombre}» no es un subestado de «${etiquetas.get(estado) ?? estado}». Elija otro.`,
+      ],
+    });
+  }
+  return valor;
+}
+
+/**
+ * El motivo elegido de un catálogo de motivos. Con «Otro», el detalle escrito es obligatorio: de 10 a
+ * 500 caracteres (supuesto de T2.2).
+ */
+async function motivoDelCatalogo(
+  tx: ClienteDeTransaccion,
+  clave: ClaveDeCatalogo,
+  id: string,
+  detalle: string,
+): Promise<ValorElegido> {
+  const motivo = await exigirValorDeCatalogo(tx, { clave, id, campo: 'motivoId' });
+  if (motivo.codigo !== CODIGO_DEL_MOTIVO_OTRO) return motivo;
+  if (detalle === '') {
+    throw new ErrorDeValidacion({ detalle: ['Con el motivo «Otro», escriba el detalle.'] });
+  }
+  const problema = validarMotivo(detalle);
+  if (problema) throw new ErrorDeValidacion({ detalle: [problema] });
+  return motivo;
+}
+
+async function nombreDelSubestado(
+  tx: ClienteDeTransaccion,
+  id: string | null,
+): Promise<string | null> {
+  if (!id) return null;
+  const valor = await tx.itemCatalogo.findUnique({ where: { id }, select: { nombre: true } });
+  return valor?.nombre ?? null;
+}
+
+type CambioPedido = {
+  tarjetaId: string;
+  version: number;
+  /** Estado al que pasa la tarjeta, o null si desde su estado no hay adónde ir con esta acción. */
+  destino: (tarjeta: TarjetaLeida) => EstadoTarjeta | null;
+  /** La acción en infinitivo y minúscula, para los mensajes: «bloquear». */
+  verbo: string;
+  /** La acción en pasado, para la bitácora: «Bloqueó». */
+  hecho: string;
+  /** Catálogo del motivo, o null si el motivo es solo escrito. */
+  catalogoDelMotivo: ClaveDeCatalogo | null;
+  motivoId: string | null;
+  detalle: string;
+  subestadoId: string;
+};
+
+/** Cambio de estado manual (docs/05, sección 1.2): lo pide una persona con una acción. */
+async function cambiarEstado(
+  ctx: ContextoDeServicio,
+  pedido: CambioPedido,
+  ahora: Date,
+): Promise<ResultadoDelCambio> {
+  const tarjeta = await tarjetaEnAlcance(ctx, pedido.tarjetaId);
+  exigirVersion(tarjeta, pedido.version);
+  const etiquetas = await etiquetasDeEstados(ctx.tx);
+  const desde = tarjeta.estado;
+  const etiquetaDesde = etiquetas.get(desde) ?? desde;
+
+  const hacia = pedido.destino(tarjeta);
+  if (!hacia) {
+    throw new ErrorDeNegocio(`Una tarjeta «${etiquetaDesde}» no se puede ${pedido.verbo}.`);
+  }
+  const reglas = await ctx.tx.transicionConfig.findMany({
+    where: { entidad: 'TARJETA' },
+    select: {
+      regla: true,
+      desde: true,
+      hacia: true,
+      accion: true,
+      permisoClave: true,
+      automatica: true,
+      activa: true,
+    },
+  });
+  const resultado = buscarTransicion(reglas, desde, hacia, 'PERSONA');
+  if (!resultado.permitida) {
+    const accion = reglas.find((regla) => regla.desde === desde && regla.hacia === hacia)?.accion;
+    throw new ErrorDeNegocio(
+      mensajeDeRechazo(resultado.rechazo, {
+        desde: etiquetaDesde,
+        hacia: etiquetas.get(hacia) ?? hacia,
+        verbo: pedido.verbo,
+        accion: accion ?? null,
+      }),
+    );
+  }
+  // Cada transición manual exige su permiso sobre la unidad que custodia la tarjeta.
+  const permisoDeLaTransicion = resultado.transicion.permisoClave as ClaveDePermiso;
+  exigirAlcance(ctx.usuario, permisoDeLaTransicion, tarjeta.unidadCustodia.ruta);
+
+  const motivo =
+    pedido.catalogoDelMotivo && pedido.motivoId
+      ? await motivoDelCatalogo(ctx.tx, pedido.catalogoDelMotivo, pedido.motivoId, pedido.detalle)
+      : null;
+  const subestado = await subestadoDelEstado(ctx.tx, pedido.subestadoId, hacia, etiquetas);
+
+  const { count } = await ctx.tx.tarjeta.updateMany({
+    where: { id: tarjeta.id, version: pedido.version },
+    data: {
+      estado: hacia,
+      // Solo una tarjeta Bloqueada guarda el estado al que vuelve al desbloquearla (RN-04).
+      estadoPrevio: hacia === 'BLOQUEADA' ? desde : null,
+      subestadoId: subestado?.id ?? null,
+      version: { increment: 1 },
+    },
+  });
+  if (count === 0) throw new ErrorDeConflicto(`Tarjeta ${tarjeta.id}, versión ${pedido.version}`);
+
+  await ctx.tx.movimientoTarjeta.create({
+    data: {
+      tarjetaId: tarjeta.id,
+      tipo: 'CAMBIO_ESTADO',
+      estadoAnterior: desde,
+      estadoNuevo: hacia,
+      subestadoId: subestado?.id ?? null,
+      motivoId: motivo?.id ?? null,
+      detalle: pedido.detalle === '' ? null : pedido.detalle,
+      usuarioId: ctx.usuario.id,
+      fecha: ahora,
+    },
+  });
+
+  const subestadoAnterior = await nombreDelSubestado(ctx.tx, tarjeta.subestadoId);
+  ctx.anotarEvento({
+    descripcion: `${pedido.hecho} la tarjeta ${tarjeta.identificador}`,
+    entidadTipo: 'Tarjeta',
+    entidadId: tarjeta.id,
+    entidadFolio: tarjeta.identificador,
+    datosAntes: { estado: etiquetaDesde, subestado: subestadoAnterior },
+    datosDespues: {
+      estado: etiquetas.get(hacia) ?? hacia,
+      subestado: subestado?.nombre ?? null,
+      ...(motivo ? { motivo: motivo.nombre } : {}),
+      ...(pedido.detalle ? { detalle: pedido.detalle } : {}),
+    },
+  });
+  return { id: tarjeta.id, estado: hacia, version: tarjeta.version + 1 };
+}
+
+/** Bloquear (RN-04): desde Disponible o Asignada. Guarda el estado al que volverá. */
+export function bloquearTarjeta(
+  entrada: Bloqueo,
+  ctx: ContextoDeServicio,
+  ahora: Date = new Date(),
+): Promise<ResultadoDelCambio> {
+  return cambiarEstado(
+    ctx,
+    {
+      ...entrada,
+      destino: () => 'BLOQUEADA',
+      verbo: 'bloquear',
+      hecho: 'Bloqueó',
+      catalogoDelMotivo: 'MOTIVO_BLOQUEO',
+    },
+    ahora,
+  );
+}
+
+/** Desbloquear (RN-05): vuelve al estado que guardó el bloqueo. */
+export function desbloquearTarjeta(
+  entrada: Desbloqueo,
+  ctx: ContextoDeServicio,
+  ahora: Date = new Date(),
+): Promise<ResultadoDelCambio> {
+  return cambiarEstado(
+    ctx,
+    {
+      ...entrada,
+      destino: (tarjeta) => (tarjeta.estado === 'BLOQUEADA' ? tarjeta.estadoPrevio : null),
+      verbo: 'desbloquear',
+      hecho: 'Desbloqueó',
+      catalogoDelMotivo: null,
+      motivoId: null,
+    },
+    ahora,
+  );
+}
+
+/**
+ * Anular (RN-03, RN-06): desde Disponible o Bloqueada. Anulada es un estado final. La condición de
+ * RN-06 («solo si no tiene gastos») se agrega con los gastos (T4.2).
+ */
+export function anularTarjeta(
+  entrada: Anulacion,
+  ctx: ContextoDeServicio,
+  ahora: Date = new Date(),
+): Promise<ResultadoDelCambio> {
+  return cambiarEstado(
+    ctx,
+    {
+      ...entrada,
+      destino: () => 'ANULADA',
+      verbo: 'anular',
+      hecho: 'Anuló',
+      catalogoDelMotivo: 'MOTIVO_ANULACION',
+    },
+    ahora,
+  );
+}
+
+/**
+ * «Cambiar subestado» (L.4): cambia o quita el subestado sin cambiar el estado. Los subestados
+ * clasifican; no cambian la lógica (docs/05, sección 1.1).
+ */
+export async function cambiarSubestadoDeTarjeta(
+  entrada: CambioDeSubestado,
+  ctx: ContextoDeServicio,
+  ahora: Date = new Date(),
+): Promise<ResultadoDelCambio> {
+  const tarjeta = await tarjetaEnAlcance(ctx, entrada.tarjetaId);
+  exigirVersion(tarjeta, entrada.version);
+  if ((tarjeta.subestadoId ?? '') === entrada.subestadoId) {
+    throw new ErrorDeValidacion({
+      subestadoId: [
+        entrada.subestadoId === ''
+          ? 'La tarjeta no tiene subestado.'
+          : 'La tarjeta ya tiene este subestado. Elija otro.',
+      ],
+    });
+  }
+  const etiquetas = await etiquetasDeEstados(ctx.tx);
+  const subestado = await subestadoDelEstado(
+    ctx.tx,
+    entrada.subestadoId,
+    tarjeta.estado,
+    etiquetas,
+  );
+
+  const { count } = await ctx.tx.tarjeta.updateMany({
+    where: { id: tarjeta.id, version: entrada.version },
+    data: { subestadoId: subestado?.id ?? null, version: { increment: 1 } },
+  });
+  if (count === 0) throw new ErrorDeConflicto(`Tarjeta ${tarjeta.id}, versión ${entrada.version}`);
+
+  await ctx.tx.movimientoTarjeta.create({
+    data: {
+      tarjetaId: tarjeta.id,
+      tipo: 'CAMBIO_SUBESTADO',
+      estadoAnterior: tarjeta.estado,
+      estadoNuevo: tarjeta.estado,
+      subestadoId: subestado?.id ?? null,
+      detalle: entrada.detalle,
+      usuarioId: ctx.usuario.id,
+      fecha: ahora,
+    },
+  });
+
+  const subestadoAnterior = await nombreDelSubestado(ctx.tx, tarjeta.subestadoId);
+  ctx.anotarEvento({
+    descripcion: `Cambió el subestado de la tarjeta ${tarjeta.identificador}`,
+    entidadTipo: 'Tarjeta',
+    entidadId: tarjeta.id,
+    entidadFolio: tarjeta.identificador,
+    datosAntes: { subestado: subestadoAnterior },
+    datosDespues: { subestado: subestado?.nombre ?? null, detalle: entrada.detalle },
+  });
+  return { id: tarjeta.id, estado: tarjeta.estado, version: tarjeta.version + 1 };
+}
+
+/** Hoy en Chile, como lo guarda una columna de fecha sin hora: medianoche UTC. */
+function hoyEnChile(ahora: Date): Date {
+  const { anio, mes, dia } = diaEnChile(ahora);
+  return new Date(Date.UTC(anio, mes - 1, dia));
+}
+
+/**
+ * Vencimiento (RN-07): la plataforma pasa a Vencida las tarjetas cuyo vencimiento es anterior a hoy
+ * en Chile, desde los estados de las transiciones automáticas hacia Vencida (Disponible, Asignada y
+ * Bloqueada). Una Bloqueada pierde su estado previo, y toda tarjeta que vence queda sin subestado.
+ * Cada una deja su movimiento y su evento de la plataforma en la bitácora. Ejecutarla dos veces no
+ * repite nada: la segunda no encuentra tarjetas por vencer.
+ */
+export async function vencerTarjetas(
+  tx: ClienteDeTransaccion,
+  ahora: Date,
+): Promise<{ vencidas: number }> {
+  const hoy = hoyEnChile(ahora);
+  const reglas = await tx.transicionConfig.findMany({
+    where: { entidad: 'TARJETA', hacia: 'VENCIDA', automatica: true },
+    select: { desde: true },
+    orderBy: { desde: 'asc' },
+  });
+  const etiquetas = await etiquetasDeEstados(tx);
+  const vencida = etiquetas.get('VENCIDA') ?? 'Vencida';
+
+  const movimientos: Prisma.MovimientoTarjetaCreateManyInput[] = [];
+  const eventos: EventoDeBitacora[] = [];
+  for (const { desde } of reglas) {
+    if (!esEstadoDeTarjeta(desde)) continue;
+    const vencidas = await tx.tarjeta.updateManyAndReturn({
+      where: { estado: desde, fechaVencimiento: { lt: hoy } },
+      data: { estado: 'VENCIDA', estadoPrevio: null, subestadoId: null, version: { increment: 1 } },
+      select: { id: true, identificador: true, fechaVencimiento: true },
+    });
+    for (const tarjeta of vencidas) {
+      const motivo = tarjeta.fechaVencimiento
+        ? `Pasó su fecha de vencimiento (${formatearFechaCalendario(tarjeta.fechaVencimiento)}).`
+        : 'Pasó su fecha de vencimiento.';
+      movimientos.push({
+        tarjetaId: tarjeta.id,
+        tipo: 'VENCIMIENTO' satisfies TipoMovimientoTarjeta,
+        estadoAnterior: desde,
+        estadoNuevo: 'VENCIDA',
+        detalle: motivo,
+        usuarioId: null,
+        fecha: ahora,
+      });
+      eventos.push({
+        fecha: ahora,
+        usuario: null,
+        modulo: 'tarjetas',
+        accion: 'CAMBIO_ESTADO',
+        resultado: 'OK',
+        ip: null,
+        agenteUsuario: null,
+        descripcion: `Venció la tarjeta ${tarjeta.identificador}`,
+        entidadTipo: 'Tarjeta',
+        entidadId: tarjeta.id,
+        entidadFolio: tarjeta.identificador,
+        datosAntes: { estado: etiquetas.get(desde) ?? desde },
+        datosDespues: { estado: vencida, motivo },
+      });
+    }
+  }
+  for (let inicio = 0; inicio < movimientos.length; inicio += MOVIMIENTOS_POR_LOTE) {
+    await tx.movimientoTarjeta.createMany({
+      data: movimientos.slice(inicio, inicio + MOVIMIENTOS_POR_LOTE),
+    });
+  }
+  await registrarEnBitacora(tx, eventos);
+  return { vencidas: movimientos.length };
+}

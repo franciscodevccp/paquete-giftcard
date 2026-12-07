@@ -11,7 +11,7 @@ export const PERMISOS = {
   'tarjetas.crear': 'Registro individual',
   'tarjetas.cargar_masivo': 'Carga masiva',
   'tarjetas.editar': 'Editar datos antes de la primera asignación',
-  'tarjetas.cambiar_estado': 'Bloquear, desbloquear y anular',
+  'tarjetas.cambiar_estado': 'Bloquear, desbloquear, anular y cambiar el subestado',
   'tarjetas.reemitir': 'Registrar reemisión',
   'tarjetas.cerrar': 'Cierre definitivo',
   'asignaciones.ver': 'Ver asignaciones y traspasos',

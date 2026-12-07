@@ -1,6 +1,7 @@
 import { latido } from './latido';
 import { cierreDeSesionesVencidas } from './sesiones';
 import type { TareaProgramada } from './tarea';
+import { vencimientoDeTarjetas } from './vencimiento';
 import { verificacionDeLaCadena } from './verificar-cadena';
 
 /**
@@ -11,4 +12,5 @@ export const TAREAS: readonly TareaProgramada[] = [
   latido,
   cierreDeSesionesVencidas,
   verificacionDeLaCadena,
+  vencimientoDeTarjetas,
 ];
