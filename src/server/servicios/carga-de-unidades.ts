@@ -3,6 +3,7 @@ import { normalizarTexto, regionDesdeTexto, type CodigoDeRegion } from '@/lib/re
 import { codigo as esquemaDeCodigo, type TipoDeUnidad } from '@/lib/unidades';
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
 import { ErrorDeNegocio } from '@/server/errores';
+import type { LectorDeParametros } from '@/server/parametros';
 import { estaEnAlcance } from '@/server/permisos/verificar';
 
 import { leerFilasDelArchivo, type ArchivoDeCarga, type FormatoDeCarga } from './archivos-de-carga';
@@ -84,8 +85,11 @@ export type RevisionDeCarga = {
 };
 
 /** Lee el archivo y devuelve sus filas. Un archivo que no se puede usar es un error del campo. */
-export async function leerArchivoDeUnidades(archivo: ArchivoDeCarga): Promise<FilaDeCarga[]> {
-  const filas = await leerFilasDelArchivo(archivo, FORMATO);
+export async function leerArchivoDeUnidades(
+  archivo: ArchivoDeCarga,
+  cliente: LectorDeParametros,
+): Promise<FilaDeCarga[]> {
+  const filas = await leerFilasDelArchivo(archivo, FORMATO, cliente);
   return filas.map(({ fila, valores }) => ({
     fila,
     codigo: valores.codigo,

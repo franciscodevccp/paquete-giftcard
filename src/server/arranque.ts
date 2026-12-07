@@ -36,16 +36,16 @@ export async function sincronizarPermisosAlIniciar(): Promise<void> {
 
 /**
  * Copia a la base los catálogos, estados, transiciones y parámetros del código al iniciar el
- * servidor, sin pisar lo que cambió el administrador (docs/04-modelo-de-datos.md, sección 10). Si
- * la base no responde, lo registra y el servidor sigue: mientras falte un parámetro, rige su valor
- * inicial.
+ * servidor, sin pisar lo que cambió el administrador (docs/04-modelo-de-datos.md, sección 10). Va en
+ * una transacción, con los eventos de la bitácora de lo que repone. Si la base no responde, lo
+ * registra y el servidor sigue: mientras falte un parámetro, rige su valor inicial.
  */
 export async function sincronizarConfiguracionAlIniciar(): Promise<void> {
   const { registro } = await import('./registro');
   try {
     const { db } = await import('./db');
     const { sincronizarConfiguracion } = await import('./configuracion/sincronizar');
-    const resultado = await sincronizarConfiguracion(db);
+    const resultado = await db.$transaction((tx) => sincronizarConfiguracion(tx));
     if (resultado.creados > 0 || resultado.actualizados > 0) {
       registro.info(resultado, 'Catálogos, estados y parámetros copiados a la base');
     }

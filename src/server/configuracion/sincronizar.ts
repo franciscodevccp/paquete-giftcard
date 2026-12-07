@@ -1,54 +1,82 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { ENTIDADES_CON_ESTADO } from '@/lib/estados';
+import type {
+  ClienteDeTransaccion,
+  DetalleDeEvento,
+  EventoDeBitacora,
+} from '@/server/acciones/cliente';
+import { registrarEnBitacora } from '@/server/auditoria/bitacora';
 
 import { CATALOGOS, PASO_DE_ORDEN } from './catalogos';
-import { ESTADOS_INICIALES, TRANSICIONES_DE_TARJETA } from './estados';
+import { ESTADOS_INICIALES, etiquetaInicial, TRANSICIONES_DE_TARJETA } from './estados';
 import { CLAVES_DE_PARAMETRO, PARAMETROS } from './parametros';
 
 /**
  * Copia a la base los catálogos, estados, transiciones y parámetros que define el código (L.1, L.4;
- * docs/04-modelo-de-datos.md, sección 10). La llaman el servidor al iniciar y la semilla. Agrega lo
- * que falta y nunca pisa lo que cambió el administrador: los valores de catálogo, las etiquetas y
- * colores de los estados, si una transición manual está habilitada o exige motivo, y el valor de
- * cada parámetro. Sí actualiza lo que es del código. Ninguna fila se borra. Correrla dos veces, o en
- * dos procesos a la vez, no repite nada: las inserciones omiten las filas que ya existen.
+ * docs/04-modelo-de-datos.md, sección 10). La llaman el servidor al iniciar y la semilla, dentro de
+ * una transacción. Agrega lo que falta y no pisa lo que cambió el administrador: los valores de
+ * catálogo, las etiquetas y colores de los estados, si una transición manual está habilitada y el
+ * valor de cada parámetro. Sí actualiza lo que es del código. Ninguna fila se borra.
+ *
+ * Solo repone un campo del administrador cuando una regla del código lo exige: un valor que la
+ * plataforma usa queda activo, una transición automática queda habilitada y una con motivo
+ * obligatorio lo exige. Cada reposición sube la versión de la fila y queda en la bitácora como evento
+ * de la plataforma, en la misma transacción (B.4).
+ *
+ * Correrla dos veces, o en dos procesos a la vez, no repite nada: las inserciones omiten las filas
+ * que ya existen, y una reposición se hace solo si la fila sigue como se leyó.
  */
-
-type Cliente = Pick<
-  Prisma.TransactionClient,
-  'catalogo' | 'itemCatalogo' | 'parametro' | 'estadoConfig' | 'transicionConfig'
->;
 
 export type ResultadoDeSincronizacion = { creados: number; actualizados: number };
 
 export async function sincronizarConfiguracion(
-  cliente: Cliente,
+  tx: ClienteDeTransaccion,
 ): Promise<ResultadoDeSincronizacion> {
+  const eventos: EventoDeBitacora[] = [];
   const resultados = [
-    await sincronizarCatalogos(cliente),
-    await sincronizarValores(cliente),
-    await sincronizarParametros(cliente),
-    await sincronizarEstados(cliente),
-    await sincronizarTransiciones(cliente),
+    await sincronizarCatalogos(tx),
+    await sincronizarValores(tx, eventos),
+    await sincronizarParametros(tx),
+    await sincronizarEstados(tx),
+    await sincronizarTransiciones(tx, eventos),
   ];
+  await registrarEnBitacora(tx, eventos);
   return {
     creados: resultados.reduce((suma, { creados }) => suma + creados, 0),
     actualizados: resultados.reduce((suma, { actualizados }) => suma + actualizados, 0),
   };
 }
 
+/** Evento de la bitácora que no hace una persona, sino la copia de la configuración. */
+function eventoDeLaPlataforma(
+  modulo: string,
+  accion: string,
+  detalle: DetalleDeEvento,
+): EventoDeBitacora {
+  return {
+    ...detalle,
+    fecha: new Date(),
+    usuario: null,
+    modulo,
+    accion,
+    resultado: 'OK',
+    ip: null,
+    agenteUsuario: null,
+  };
+}
+
 /** El nombre y la descripción de cada catálogo son del código. */
-async function sincronizarCatalogos(cliente: Cliente): Promise<ResultadoDeSincronizacion> {
+async function sincronizarCatalogos(tx: ClienteDeTransaccion): Promise<ResultadoDeSincronizacion> {
   const existentes = new Map(
-    (
-      await cliente.catalogo.findMany({ select: { clave: true, nombre: true, descripcion: true } })
-    ).map((catalogo) => [catalogo.clave, catalogo]),
+    (await tx.catalogo.findMany({ select: { clave: true, nombre: true, descripcion: true } })).map(
+      (catalogo) => [catalogo.clave, catalogo],
+    ),
   );
   let actualizados = 0;
   for (const { clave, nombre, descripcion } of CATALOGOS) {
     const existente = existentes.get(clave);
     if (existente && (existente.nombre !== nombre || existente.descripcion !== descripcion)) {
-      await cliente.catalogo.update({ where: { clave }, data: { nombre, descripcion } });
+      await tx.catalogo.update({ where: { clave }, data: { nombre, descripcion } });
       actualizados += 1;
     }
   }
@@ -57,7 +85,7 @@ async function sincronizarCatalogos(cliente: Cliente): Promise<ResultadoDeSincro
   );
   const { count } =
     nuevos.length > 0
-      ? await cliente.catalogo.createMany({ data: nuevos, skipDuplicates: true })
+      ? await tx.catalogo.createMany({ data: nuevos, skipDuplicates: true })
       : { count: 0 };
   return { creados: count, actualizados };
 }
@@ -65,20 +93,31 @@ async function sincronizarCatalogos(cliente: Cliente): Promise<ResultadoDeSincro
 /**
  * Agrega los valores iniciales que faltan. Un valor que el administrador renombró, ordenó o desactivó
  * no se toca. Lo único del código es si la plataforma usa el valor (`esSistema`): un valor que pasa a
- * usarse queda además activo.
+ * usarse queda además activo, y si el administrador lo había desactivado, se reactiva y queda en la
+ * bitácora.
  */
-async function sincronizarValores(cliente: Cliente): Promise<ResultadoDeSincronizacion> {
+async function sincronizarValores(
+  tx: ClienteDeTransaccion,
+  eventos: EventoDeBitacora[],
+): Promise<ResultadoDeSincronizacion> {
   const catalogos = new Map(
     (
-      await cliente.catalogo.findMany({
+      await tx.catalogo.findMany({
         where: { clave: { in: CATALOGOS.map(({ clave }) => clave) } },
         select: { id: true, clave: true },
       })
     ).map(({ clave, id }) => [clave, id]),
   );
-  const existentes = await cliente.itemCatalogo.findMany({
+  const existentes = await tx.itemCatalogo.findMany({
     where: { catalogoId: { in: [...catalogos.values()] } },
-    select: { id: true, catalogoId: true, codigo: true, esSistema: true },
+    select: {
+      id: true,
+      catalogoId: true,
+      codigo: true,
+      nombre: true,
+      esSistema: true,
+      activo: true,
+    },
   });
   const porClave = new Map(
     existentes.map((valor) => [`${valor.catalogoId}:${valor.codigo}`, valor]),
@@ -109,34 +148,50 @@ async function sincronizarValores(cliente: Cliente): Promise<ResultadoDeSincroni
           esSistema,
           ...(valor.estado ? { datos: { estado: valor.estado } } : {}),
         });
-      } else if (esSistema && !existente.esSistema) {
-        await cliente.itemCatalogo.update({
-          where: { id: existente.id },
-          data: { esSistema: true, activo: true },
-        });
-        actualizados += 1;
+        continue;
       }
+      if (!esSistema || existente.esSistema) continue;
+
+      await tx.itemCatalogo.update({ where: { id: existente.id }, data: { esSistema: true } });
+      actualizados += 1;
+      if (existente.activo) continue;
+      // Solo si sigue desactivado: otro proceso que copia a la vez no lo repite.
+      const { count } = await tx.itemCatalogo.updateMany({
+        where: { id: existente.id, activo: false },
+        data: { activo: true, version: { increment: 1 } },
+      });
+      if (count === 0) continue;
+      eventos.push(
+        eventoDeLaPlataforma('catalogos', 'CAMBIO_ESTADO', {
+          descripcion: `La plataforma reactivó el valor «${existente.nombre}» del catálogo «${catalogo.nombre}»: lo usa y no se desactiva`,
+          entidadTipo: 'ItemCatalogo',
+          entidadId: existente.id,
+          entidadFolio: `${catalogo.clave} · ${existente.codigo}`,
+          datosAntes: { activo: false },
+          datosDespues: { activo: true },
+        }),
+      );
     }
   }
   // Un valor que la plataforma dejó de usar vuelve a ser como cualquier otro.
   for (const valor of existentes) {
     if (valor.esSistema && !delSistema.has(`${valor.catalogoId}:${valor.codigo}`)) {
-      await cliente.itemCatalogo.update({ where: { id: valor.id }, data: { esSistema: false } });
+      await tx.itemCatalogo.update({ where: { id: valor.id }, data: { esSistema: false } });
       actualizados += 1;
     }
   }
   const { count } =
     nuevos.length > 0
-      ? await cliente.itemCatalogo.createMany({ data: nuevos, skipDuplicates: true })
+      ? await tx.itemCatalogo.createMany({ data: nuevos, skipDuplicates: true })
       : { count: 0 };
   return { creados: count, actualizados };
 }
 
 /** El tipo, el módulo, el nombre y la descripción son del código; el valor, del administrador. */
-async function sincronizarParametros(cliente: Cliente): Promise<ResultadoDeSincronizacion> {
+async function sincronizarParametros(tx: ClienteDeTransaccion): Promise<ResultadoDeSincronizacion> {
   const existentes = new Map(
     (
-      await cliente.parametro.findMany({
+      await tx.parametro.findMany({
         select: { clave: true, tipo: true, modulo: true, nombre: true, descripcion: true },
       })
     ).map((parametro) => [parametro.clave, parametro]),
@@ -154,7 +209,7 @@ async function sincronizarParametros(cliente: Cliente): Promise<ResultadoDeSincr
       existente.nombre !== nombre ||
       existente.descripcion !== descripcion
     ) {
-      await cliente.parametro.update({
+      await tx.parametro.update({
         where: { clave },
         data: { tipo, modulo, nombre, descripcion },
       });
@@ -163,15 +218,15 @@ async function sincronizarParametros(cliente: Cliente): Promise<ResultadoDeSincr
   }
   const { count } =
     nuevos.length > 0
-      ? await cliente.parametro.createMany({ data: nuevos, skipDuplicates: true })
+      ? await tx.parametro.createMany({ data: nuevos, skipDuplicates: true })
       : { count: 0 };
   return { creados: count, actualizados };
 }
 
 /** La etiqueta, el color y la descripción de un estado son del administrador: solo se agregan. */
-async function sincronizarEstados(cliente: Cliente): Promise<ResultadoDeSincronizacion> {
+async function sincronizarEstados(tx: ClienteDeTransaccion): Promise<ResultadoDeSincronizacion> {
   const existentes = new Set(
-    (await cliente.estadoConfig.findMany({ select: { entidad: true, codigo: true } })).map(
+    (await tx.estadoConfig.findMany({ select: { entidad: true, codigo: true } })).map(
       ({ entidad, codigo }) => `${entidad}:${codigo}`,
     ),
   );
@@ -188,22 +243,37 @@ async function sincronizarEstados(cliente: Cliente): Promise<ResultadoDeSincroni
   );
   const { count } =
     nuevos.length > 0
-      ? await cliente.estadoConfig.createMany({ data: nuevos, skipDuplicates: true })
+      ? await tx.estadoConfig.createMany({ data: nuevos, skipDuplicates: true })
       : { count: 0 };
   return { creados: count, actualizados: 0 };
 }
 
 /**
  * La regla, la acción, el permiso y si la transición es automática o exige motivo por regla son del
- * código. Si están habilitadas y si exigen motivo es del administrador, salvo en una automática, que
- * siempre está habilitada, y en una con motivo obligatorio, que siempre lo exige.
+ * código. Si una manual está habilitada es del administrador. Una automática está siempre
+ * habilitada, y una con motivo obligatorio lo exige siempre: si el código pasa una transición a
+ * cualquiera de las dos, la copia lo repone y lo deja en la bitácora.
  */
-async function sincronizarTransiciones(cliente: Cliente): Promise<ResultadoDeSincronizacion> {
+async function sincronizarTransiciones(
+  tx: ClienteDeTransaccion,
+  eventos: EventoDeBitacora[],
+): Promise<ResultadoDeSincronizacion> {
   const existentes = new Map(
-    (await cliente.transicionConfig.findMany({ where: { entidad: 'TARJETA' } })).map(
-      (transicion) => [`${transicion.desde}:${transicion.hacia}`, transicion],
-    ),
+    (await tx.transicionConfig.findMany({ where: { entidad: 'TARJETA' } })).map((transicion) => [
+      `${transicion.desde}:${transicion.hacia}`,
+      transicion,
+    ]),
   );
+  const etiquetas = new Map(
+    (
+      await tx.estadoConfig.findMany({
+        where: { entidad: 'TARJETA' },
+        select: { codigo: true, etiqueta: true },
+      })
+    ).map(({ codigo, etiqueta }) => [codigo, etiqueta]),
+  );
+  const etiqueta = (codigo: string) => etiquetas.get(codigo) ?? etiquetaInicial('TARJETA', codigo);
+
   const nuevas: Prisma.TransicionConfigCreateManyInput[] = [];
   let actualizados = 0;
   for (const transicion of TRANSICIONES_DE_TARJETA) {
@@ -223,7 +293,7 @@ async function sincronizarTransiciones(cliente: Cliente): Promise<ResultadoDeSin
         desde: transicion.desde,
         hacia: transicion.hacia,
         ...delCodigo,
-        requiereMotivo: motivoObligatorio || transicion.requiereMotivo === true,
+        requiereMotivo: motivoObligatorio,
         activa: true,
       });
       continue;
@@ -233,21 +303,50 @@ async function sincronizarTransiciones(cliente: Cliente): Promise<ResultadoDeSin
     );
     const debeHabilitarse = automatica && !existente.activa;
     const debeExigirMotivo = motivoObligatorio && !existente.requiereMotivo;
-    if (cambiaElCodigo || debeHabilitarse || debeExigirMotivo) {
-      await cliente.transicionConfig.update({
-        where: { id: existente.id },
-        data: {
-          ...delCodigo,
-          ...(debeHabilitarse ? { activa: true } : {}),
-          ...(debeExigirMotivo ? { requiereMotivo: true } : {}),
+    const repone = debeHabilitarse || debeExigirMotivo;
+    if (!cambiaElCodigo && !repone) continue;
+
+    // Lo del código y lo que se repone van en la misma sentencia, como piden los `CHECK` de la
+    // tabla. Al reponer, solo si la fila sigue como se leyó: otro proceso que copia a la vez no lo
+    // repite.
+    const { count } = await tx.transicionConfig.updateMany({
+      where: { id: existente.id, ...(repone ? { version: existente.version } : {}) },
+      data: {
+        ...delCodigo,
+        ...(debeHabilitarse ? { activa: true } : {}),
+        ...(debeExigirMotivo ? { requiereMotivo: true } : {}),
+        ...(repone
+          ? { version: { increment: 1 }, actualizadoPorId: null, actualizadoEn: new Date() }
+          : {}),
+      },
+    });
+    if (count === 0) continue;
+    actualizados += 1;
+    if (!repone) continue;
+
+    const nombre = `${transicion.regla}, de «${etiqueta(transicion.desde)}» a «${etiqueta(transicion.hacia)}»`;
+    eventos.push(
+      eventoDeLaPlataforma('estados', 'EDITAR', {
+        descripcion: debeHabilitarse
+          ? `La plataforma habilitó la transición de la tarjeta ${nombre}: es automática y siempre está habilitada`
+          : `La plataforma exige motivo en la transición de la tarjeta ${nombre}: su regla lo exige siempre`,
+        entidadTipo: 'TransicionConfig',
+        entidadId: existente.id,
+        entidadFolio: `${transicion.regla} · ${transicion.desde} → ${transicion.hacia}`,
+        datosAntes: {
+          ...(debeHabilitarse ? { habilitada: false } : {}),
+          ...(debeExigirMotivo ? { exigeMotivo: false } : {}),
         },
-      });
-      actualizados += 1;
-    }
+        datosDespues: {
+          ...(debeHabilitarse ? { habilitada: true } : {}),
+          ...(debeExigirMotivo ? { exigeMotivo: true } : {}),
+        },
+      }),
+    );
   }
   const { count } =
     nuevas.length > 0
-      ? await cliente.transicionConfig.createMany({ data: nuevas, skipDuplicates: true })
+      ? await tx.transicionConfig.createMany({ data: nuevas, skipDuplicates: true })
       : { count: 0 };
   return { creados: count, actualizados };
 }

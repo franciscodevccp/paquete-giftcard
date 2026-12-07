@@ -18,7 +18,7 @@ import {
 import { cambiarEstadoDeCentro, crearCentro, editarCentro } from '@/server/servicios/centros';
 import { cambiarEstadoDeUnidad, crearUnidad, editarUnidad } from '@/server/servicios/unidades';
 
-import type { DefinicionDeAccion } from '../cliente';
+import type { ClienteDeTransaccion, DefinicionDeAccion } from '../cliente';
 
 /**
  * Acciones de unidades organizacionales y centros de responsabilidad (J.9, D.1, L.5). Todas exigen
@@ -26,8 +26,9 @@ import type { DefinicionDeAccion } from '../cliente';
  * pruebas las ejecutan con un usuario de prueba.
  */
 
-async function filasDelArchivo(archivo: File) {
-  return leerArchivoDeUnidades(await contenidoDe(archivo));
+/** Filas del archivo. El máximo de filas se lee con la transacción de la acción. */
+async function filasDelArchivo(archivo: File, tx: ClienteDeTransaccion) {
+  return leerArchivoDeUnidades(await contenidoDe(archivo), tx);
 }
 
 function definicion<E, S>(def: DefinicionDeAccion<E, S>): DefinicionDeAccion<E, S> {
@@ -65,7 +66,7 @@ export const accionesDeUnidades = {
     descripcion: 'Revisó un archivo de carga masiva de unidades',
     permiso: 'admin.unidades',
     esquema: esquemaDeArchivoDeCarga,
-    servicio: async ({ archivo }, ctx) => revisarCarga(await filasDelArchivo(archivo), ctx),
+    servicio: async ({ archivo }, ctx) => revisarCarga(await filasDelArchivo(archivo, ctx.tx), ctx),
   }),
   cargarUnidades: definicion({
     modulo: 'unidades',
@@ -73,7 +74,8 @@ export const accionesDeUnidades = {
     descripcion: 'Cargó unidades organizacionales desde un archivo',
     permiso: 'admin.unidades',
     esquema: esquemaDeArchivoDeCarga,
-    servicio: async ({ archivo }, ctx) => cargarUnidades(await filasDelArchivo(archivo), ctx),
+    servicio: async ({ archivo }, ctx) =>
+      cargarUnidades(await filasDelArchivo(archivo, ctx.tx), ctx),
     tiempoMaximo: PLAZO_DE_LA_CARGA_MASIVA,
   }),
   crearCentro: definicion({

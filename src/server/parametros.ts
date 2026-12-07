@@ -16,7 +16,7 @@ import { registro } from './registro';
  * del código) o su valor no es válido, rige el valor inicial.
  */
 
-type LectorDeParametros = Pick<Prisma.TransactionClient, 'parametro'>;
+export type LectorDeParametros = Pick<Prisma.TransactionClient, 'parametro'>;
 
 export type ValoresDe<C extends readonly ClaveDeParametro[]> = {
   [K in C[number]]: ValorDeParametro<K>;

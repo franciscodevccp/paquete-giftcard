@@ -31,7 +31,7 @@ export async function cerrarSesionesVencidas(
   tx: Prisma.TransactionClient,
   ahora: Date,
 ): Promise<number> {
-  const { sesionInactividadMinutos } = await leerParametrosDeSeguridad();
+  const { sesionInactividadMinutos } = await leerParametrosDeSeguridad(tx);
   const vencida = condicionDeSesionVencida(ahora, sesionInactividadMinutos);
   const sesiones = await tx.session.findMany({
     where: vencida,

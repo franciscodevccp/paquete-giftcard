@@ -260,7 +260,7 @@ test.describe('L.4 estados y transiciones', () => {
     await expect(descripcionCambiada.getByRole('cell').nth(1)).toHaveText(nueva);
     await expect(descripcionCambiada.getByRole('cell').nth(2)).toHaveText(original);
 
-    // En las transiciones, las automáticas y las que exigen motivo por regla no se editan.
+    // En las transiciones, las automáticas no se editan y toda manual exige motivo, que no se edita.
     await page.goto('/administracion/estados');
     await principal.getByRole('link', { name: 'Transiciones de la tarjeta' }).click();
     await expect(
@@ -268,25 +268,33 @@ test.describe('L.4 estados y transiciones', () => {
     ).toBeVisible();
     const guardarTransiciones = page.getByRole('button', { name: 'Guardar transiciones' });
     await expect(guardarTransiciones).toBeEnabled();
+    const transiciones = page.getByRole('table', { name: 'Transiciones de la tarjeta' });
+    const filaDe = (nombre: string) =>
+      transiciones.getByRole('row').filter({ has: page.getByLabel(`Habilitada: ${nombre}`) });
     await expect(page.getByLabel('Habilitada: RN-07, de Disponible a Vencida')).toBeDisabled();
-    await expect(page.getByLabel('Exige motivo: RN-03, de Disponible a Anulada')).toBeChecked();
-    await expect(page.getByLabel('Exige motivo: RN-03, de Disponible a Anulada')).toBeDisabled();
+    await expect(filaDe('RN-07, de Disponible a Vencida')).toContainText(
+      'Lo registra la plataforma',
+    );
+    for (const manual of ['RN-02, de Disponible a Asignada', 'RN-03, de Disponible a Anulada']) {
+      await expect(filaDe(manual)).toContainText('Obligatorio');
+    }
+    await expect(transiciones.getByRole('checkbox', { name: /^Exige motivo/ })).toHaveCount(0);
 
-    // Cambia si la asignación exige motivo; el cambio sigue ahí al volver a la página.
-    const exigeMotivo = page.getByLabel('Exige motivo: RN-02, de Disponible a Asignada');
+    // Deshabilita la anulación de una tarjeta bloqueada; el cambio sigue ahí al volver a la página.
+    const habilitada = page.getByLabel('Habilitada: RN-06, de Bloqueada a Anulada');
     const guardada = page.getByText('Se guardó el cambio de 1 transición.');
-    const exigia = await exigeMotivo.isChecked();
-    await exigeMotivo.setChecked(!exigia);
+    const estaba = await habilitada.isChecked();
+    await habilitada.setChecked(!estaba);
     await guardarTransiciones.click();
     await expect(guardada).toBeVisible();
     try {
       await page.reload();
-      await expect(exigeMotivo).toBeChecked({ checked: !exigia });
+      await expect(habilitada).toBeChecked({ checked: !estaba });
     } finally {
       // La deja como estaba aunque algo falle. La página nueva no tiene el aviso anterior.
       await page.goto('/administracion/estados/transiciones');
       await expect(guardarTransiciones).toBeEnabled();
-      await exigeMotivo.setChecked(exigia);
+      await habilitada.setChecked(estaba);
       await guardarTransiciones.click();
       await expect(guardada).toBeVisible();
     }
@@ -298,7 +306,7 @@ test.describe('L.4 estados y transiciones', () => {
     });
     for (const fila of [1, 2]) {
       await expect(historialDeTransiciones.getByRole('row').nth(fila)).toContainText(
-        'Editó la transición de la tarjeta RN-02, de «Disponible» a «Asignada»',
+        'Editó la transición de la tarjeta RN-06, de «Bloqueada» a «Anulada»',
       );
     }
   });

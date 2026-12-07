@@ -34,22 +34,22 @@ Además, cada estado admite **subestados** que el administrador define en un cat
 | RN | Desde | Hacia | Acción | Condiciones |
 |---|---|---|---|---|
 | RN-01 | (nueva) | Disponible | Registro individual o carga masiva | Identificador único |
-| RN-02 | Disponible | Asignada | Crear asignación | Sin vencer; en custodia de una unidad del alcance del usuario |
+| RN-02 | Disponible | Asignada | Crear asignación | Sin vencer; en custodia de una unidad del alcance del usuario. Motivo obligatorio: la finalidad de la asignación (D.4) |
 | RN-03 | Disponible | Anulada | Anular | Motivo obligatorio |
 | RN-04 | Disponible, Asignada | Bloqueada | Bloquear | Motivo obligatorio. Guarda el estado previo |
 | RN-05 | Bloqueada | Estado previo | Desbloquear | Motivo obligatorio |
-| RN-06 | Bloqueada | Anulada | Anular | Solo si no tiene gastos |
+| RN-06 | Bloqueada | Anulada | Anular | Solo si no tiene gastos. Motivo obligatorio |
 | RN-07 | Disponible, Asignada, Bloqueada | Vencida | Tarea diaria | Fecha de vencimiento anterior a hoy |
 | RN-08 | Asignada | Disponible | Anular asignación | Sin gastos registrados. Motivo obligatorio |
 | RN-09 | Asignada, Vencida | Rendida | Resolución de la rendición final | Rendición final aceptada o rechazada |
-| RN-10 | Asignada, Bloqueada, Vencida | Reemitida | Registrar reemisión | Crea la tarjeta nueva con el saldo disponible |
-| RN-11 | Disponible, Asignada, Rendida, Vencida | Reintegrada | Registrar reintegro | Tras el reintegro, el saldo disponible queda en cero y la tarjeta no tiene rendiciones abiertas |
-| RN-12 | Rendida, Reintegrada, Reemitida | Cerrada | Cierre definitivo | Sin rendiciones abiertas y saldo por recuperar igual a cero |
+| RN-10 | Asignada, Bloqueada, Vencida | Reemitida | Registrar reemisión | Crea la tarjeta nueva con el saldo disponible. Motivo obligatorio (RN-86) |
+| RN-11 | Disponible, Asignada, Rendida, Vencida | Reintegrada | Registrar reintegro | Tras el reintegro, el saldo disponible queda en cero y la tarjeta no tiene rendiciones abiertas. Motivo obligatorio (RN-78) |
+| RN-12 | Rendida, Reintegrada, Reemitida | Cerrada | Cierre definitivo | Sin rendiciones abiertas y saldo por recuperar igual a cero. Motivo obligatorio |
 | RN-13 | Anulada, Cerrada | (ninguna) | | Estados finales |
 
 - Toda transición manual exige el permiso correspondiente y deja usuario, fecha, motivo y estado anterior.
 - Una transición que no está en la tabla se rechaza en el servicio, aunque la interfaz no la ofrezca.
-- La tabla vive en `TransicionConfig`, una fila por cada par de estados (RN-02 a RN-12; RN-05 son dos filas, de Bloqueada a Disponible y a Asignada). El administrador puede desactivar transiciones manuales o exigir motivo, pero no crear transiciones que rompan los cálculos de saldo. Las automáticas (RN-07 y RN-09) no se desactivan, y las que exigen motivo por regla (RN-03, RN-04, RN-05 y RN-08) lo exigen siempre (`/administracion/estados/transiciones`, T1.7).
+- La tabla vive en `TransicionConfig`, una fila por cada par de estados (RN-02 a RN-12; RN-05 son dos filas, de Bloqueada a Disponible y a Asignada). El administrador puede deshabilitar transiciones manuales, pero no crear transiciones que rompan los cálculos de saldo. Toda transición manual exige motivo y el administrador no lo quita (C.8): lo indica quien hace el cambio y, en RN-02, es la finalidad de la asignación (D.4). Las automáticas (RN-07 y RN-09) no se deshabilitan, y la plataforma registra su motivo (`/administracion/estados/transiciones`, T1.7).
 - El cambio de estado usa control de versión: si dos usuarios actúan a la vez sobre la misma tarjeta, el segundo recibe un aviso y debe recargar.
 
 ### 1.3 Registro

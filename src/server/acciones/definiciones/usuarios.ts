@@ -29,7 +29,11 @@ import {
   revisarCargaDeUsuarios,
 } from '@/server/servicios/carga-de-usuarios';
 
-import { SOBRE_SU_PROPIA_CUENTA, type DefinicionDeAccion } from '../cliente';
+import {
+  SOBRE_SU_PROPIA_CUENTA,
+  type ClienteDeTransaccion,
+  type DefinicionDeAccion,
+} from '../cliente';
 
 /**
  * Acciones de usuarios (B.1, B.3, B.7, B.8, J.9). Exigen `admin.usuarios`, y el servicio exige
@@ -42,8 +46,9 @@ function definicion<E, S>(def: DefinicionDeAccion<E, S>): DefinicionDeAccion<E, 
   return def;
 }
 
-async function filasDelArchivo(archivo: File) {
-  return leerArchivoDeUsuarios(await contenidoDe(archivo));
+/** Filas del archivo. El máximo de filas se lee con la transacción de la acción. */
+async function filasDelArchivo(archivo: File, tx: ClienteDeTransaccion) {
+  return leerArchivoDeUsuarios(await contenidoDe(archivo), tx);
 }
 
 export const accionesDeUsuarios = {
@@ -126,7 +131,7 @@ export const accionesDeUsuarios = {
     permiso: 'admin.usuarios',
     esquema: esquemaDeArchivoDeCarga,
     servicio: async ({ archivo }, ctx) =>
-      revisarCargaDeUsuarios(await filasDelArchivo(archivo), ctx),
+      revisarCargaDeUsuarios(await filasDelArchivo(archivo, ctx.tx), ctx),
   }),
   cargarUsuarios: definicion({
     modulo: 'usuarios',
@@ -134,7 +139,8 @@ export const accionesDeUsuarios = {
     descripcion: 'Cargó usuarios desde un archivo',
     permiso: 'admin.usuarios',
     esquema: esquemaDeArchivoDeCarga,
-    servicio: async ({ archivo }, ctx) => cargarUsuarios(await filasDelArchivo(archivo), ctx),
+    servicio: async ({ archivo }, ctx) =>
+      cargarUsuarios(await filasDelArchivo(archivo, ctx.tx), ctx),
     tiempoMaximo: PLAZO_DE_LA_CARGA_MASIVA,
   }),
   cerrarSesionPropia: definicion({

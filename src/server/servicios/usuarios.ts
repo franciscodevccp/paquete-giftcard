@@ -88,7 +88,7 @@ export async function crearUsuarioConClave(
 ): Promise<{ id: string }> {
   const nombre = datos.nombre.trim();
   const correo = datos.correo.trim().toLowerCase();
-  const { claveLargoMinimo } = await leerParametrosDeSeguridad();
+  const { claveLargoMinimo } = await leerParametrosDeSeguridad(tx);
   const problema = revisarClaveNueva(datos.clave, {
     largoMinimo: claveLargoMinimo,
     correo,

@@ -3,6 +3,7 @@ import { normalizarTexto } from '@/lib/regiones';
 import { cargoDeUsuario, correoDeUsuario, nombreDeUsuario } from '@/lib/usuarios';
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
 import { ErrorDeNegocio } from '@/server/errores';
+import type { LectorDeParametros } from '@/server/parametros';
 import { estaEnAlcance, tieneAlcanceNacional } from '@/server/permisos/verificar';
 
 import { leerFilasDelArchivo, type ArchivoDeCarga, type FormatoDeCarga } from './archivos-de-carga';
@@ -86,8 +87,9 @@ type FilaResuelta = {
 /** Lee el archivo y devuelve sus filas. Un archivo que no se puede usar es un error del campo. */
 export async function leerArchivoDeUsuarios(
   archivo: ArchivoDeCarga,
+  cliente: LectorDeParametros,
 ): Promise<FilaDeCargaDeUsuarios[]> {
-  const filas = await leerFilasDelArchivo(archivo, FORMATO);
+  const filas = await leerFilasDelArchivo(archivo, FORMATO, cliente);
   return filas.map(({ fila, valores }) => ({
     fila,
     nombre: valores.nombre,

@@ -46,7 +46,11 @@ import {
   leerParametrosDeSeguridad,
 } from '@/server/parametros';
 import { crearRegistro } from '@/server/registro';
+import { contenidoDe } from '@/server/servicios/archivos-de-carga';
+import { leerArchivoDeUnidades } from '@/server/servicios/carga-de-unidades';
+import { cerrarSesionesVencidas } from '@/server/servicios/sesiones';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
+import { crearUsuarioConClave } from '@/server/servicios/usuarios';
 
 import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
 import { crearUsuarioDePrueba } from './utilidades/usuarios';
@@ -352,7 +356,7 @@ describe('L.1 J.12 parámetros y reglas de negocio', () => {
     };
     expect(await leerParametrosDeSeguridad()).toEqual(iniciales);
 
-    await sincronizarConfiguracion(db);
+    await db.$transaction((tx) => sincronizarConfiguracion(tx));
     const dueno = clienteDueno();
     await dueno.parametro.update({
       where: { clave: 'seguridad.intentos_fallidos_max' },
@@ -363,6 +367,74 @@ describe('L.1 J.12 parámetros y reglas de negocio', () => {
       data: { valor: 0 },
     });
     expect(await leerParametrosDeSeguridad()).toEqual(iniciales);
+  });
+
+  test('L.1 dentro de una transacción, los servicios leen los parámetros con ella', async () => {
+    const ahora = new Date('2026-12-04T15:00:00.000Z');
+    const minutosAntes = (minutos: number) => new Date(ahora.getTime() - minutos * 60_000);
+    class Deshacer extends Error {}
+
+    const trabajo = db.$transaction(async (tx) => {
+      // Cambios que la transacción todavía no confirma: solo los ve quien lee con ella.
+      await tx.parametro.update({
+        where: { clave: 'seguridad.clave_largo_minimo' },
+        data: { valor: 20 },
+      });
+      await tx.parametro.update({
+        where: { clave: 'seguridad.sesion_inactividad_minutos' },
+        data: { valor: 5 },
+      });
+      await tx.parametro.update({ where: { clave: 'carga.max_filas' }, data: { valor: 1 } });
+
+      // Una contraseña de 16 caracteres ya no alcanza el largo mínimo.
+      const nacional = await tx.unidadOrganizacional.findFirstOrThrow({ where: { codigo: 'NAC' } });
+      await expect(
+        crearUsuarioConClave(tx, {
+          nombre: 'Persona nueva',
+          correo: 'persona.nueva@ejemplo.cl',
+          clave: 'clave-de-16-letr',
+          unidadPrincipalId: nacional.id,
+        }),
+      ).rejects.toMatchObject({
+        campos: { clave: ['La contraseña debe tener al menos 20 caracteres.'] },
+      });
+
+      // Una sesión sin actividad desde hace 10 minutos ya venció.
+      await tx.session.create({
+        data: {
+          userId: administracion.id,
+          token: 'sin-actividad-hace-10-minutos',
+          createdAt: minutosAntes(60),
+          updatedAt: minutosAntes(10),
+          expiresAt: new Date(ahora.getTime() + 10 * 3_600_000),
+          ipAddress: '203.0.113.7',
+          userAgent: 'Navegador de prueba',
+        },
+      });
+      expect(await cerrarSesionesVencidas(tx, ahora)).toBe(1);
+
+      // Un archivo de dos filas ya supera el máximo.
+      const archivo = await contenidoDe(
+        archivoCsv([
+          'Código;Nombre;Tipo;Código superior;Región',
+          'RF-100;Residencia Familiar Concepción;Residencia Familiar;R08;',
+          'FAE-200;Programa FAE Talcahuano;Programa FAE;R08;',
+        ]),
+      );
+      await expect(leerArchivoDeUnidades(archivo, tx)).rejects.toMatchObject({
+        campos: { archivo: ['El archivo tiene 2 filas: el máximo es 1.'] },
+      });
+
+      throw new Deshacer();
+    });
+
+    await expect(trabajo).rejects.toBeInstanceOf(Deshacer);
+    // Nada quedó confirmado.
+    expect(await leerParametrosDeSeguridad()).toMatchObject({
+      claveLargoMinimo: 12,
+      sesionInactividadMinutos: 30,
+    });
+    expect(await leerParametrosDeCarga()).toEqual({ maxFilas: 5000 });
   });
 
   test('L.1 la pantalla agrupa los parámetros por módulo, con su valor y si alguien lo cambió', async () => {
@@ -768,7 +840,7 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
     );
   });
 
-  test('L.4 habilita o deshabilita las transiciones manuales y decide si exigen motivo, todas en un solo guardado', async () => {
+  test('L.4 habilita o deshabilita las transiciones manuales, todas en un solo guardado', async () => {
     const acciones = accionesComo(administrador());
     const rn02 = await transicion('DISPONIBLE', 'ASIGNADA');
     const rn06 = await transicion('BLOQUEADA', 'ANULADA');
@@ -776,7 +848,7 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
       datos(
         await acciones.editarTransiciones({
           transiciones: [
-            { id: rn02.id, version: rn02.version, activa: true, requiereMotivo: true },
+            { id: rn02.id, version: rn02.version, activa: false, requiereMotivo: true },
             { id: rn06.id, version: rn06.version, activa: false, requiereMotivo: true },
           ],
         }),
@@ -784,7 +856,7 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
     ).toEqual({ cambios: 2 });
 
     expect(await transicion('DISPONIBLE', 'ASIGNADA')).toMatchObject({
-      activa: true,
+      activa: false,
       requiereMotivo: true,
       version: 1,
       actualizadoPorId: administracion.id,
@@ -809,8 +881,8 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
       [
         'RN-02 · DISPONIBLE → ASIGNADA',
         'Editó la transición de la tarjeta RN-02, de «Disponible» a «Asignada»',
-        { exigeMotivo: false },
-        { exigeMotivo: true },
+        { habilitada: true },
+        { habilitada: false },
       ],
       [
         'RN-06 · BLOQUEADA → ANULADA',
@@ -825,11 +897,55 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
     expect(
       datos(
         await acciones.editarTransiciones({
-          transiciones: [{ id: rn02.id, version: 1, activa: true, requiereMotivo: true }],
+          transiciones: [{ id: rn02.id, version: 1, activa: false, requiereMotivo: true }],
         }),
       ),
     ).toEqual({ cambios: 0 });
     expect(await transicion('DISPONIBLE', 'ASIGNADA')).toMatchObject({ version: 1 });
+  });
+
+  test('L.4 RN-02 RN-06 RN-10 RN-11 RN-12 toda transición manual exige motivo, y el administrador no lo quita', async () => {
+    const manuales = await db.transicionConfig.findMany({
+      where: { entidad: 'TARJETA', automatica: false },
+    });
+    expect(manuales).toHaveLength(TRANSICIONES_DE_TARJETA.filter((t) => !t.automatica).length);
+
+    const acciones = accionesComo(administrador());
+    for (const manual of manuales) {
+      expect(manual, manual.regla).toMatchObject({ motivoObligatorio: true, requiereMotivo: true });
+      expect(
+        rechazo(
+          await acciones.editarTransiciones({
+            transiciones: [
+              { id: manual.id, version: manual.version, activa: true, requiereMotivo: false },
+            ],
+          }),
+        ),
+        manual.regla,
+      ).toMatchObject({
+        tipo: 'REGLA_DE_NEGOCIO',
+        mensaje: expect.stringMatching(
+          /^La regla de la transición RN-\d\d, .* exige motivo siempre\.$/,
+        ),
+      });
+    }
+    expect(
+      rechazo(
+        await acciones.editarTransiciones({
+          transiciones: [
+            {
+              id: (await transicion('ASIGNADA', 'REEMITIDA')).id,
+              version: 0,
+              activa: true,
+              requiereMotivo: false,
+            },
+          ],
+        }),
+      ).mensaje,
+    ).toBe('La regla de la transición RN-10, de «Asignada» a «Reemitida» exige motivo siempre.');
+    expect(
+      await db.transicionConfig.count({ where: { requiereMotivo: false, automatica: false } }),
+    ).toBe(0);
   });
 
   test('L.4 una transición automática no se edita y una que exige motivo por regla lo exige siempre', async () => {
@@ -892,7 +1008,7 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
       rechazo(
         await acciones.editarTransiciones({
           transiciones: [
-            { id: rn02.id, version: rn02.version, activa: false, requiereMotivo: false },
+            { id: rn02.id, version: rn02.version, activa: false, requiereMotivo: true },
             { id: rn06.id, version: rn06.version, activa: true, requiereMotivo: true },
           ],
         }),
@@ -904,7 +1020,7 @@ describe('L.4 estados y transiciones de la tarjeta', () => {
       rechazo(
         await acciones.editarTransiciones({
           transiciones: [
-            { id: rn02.id, version: 0, activa: false, requiereMotivo: false },
+            { id: rn02.id, version: 0, activa: false, requiereMotivo: true },
             { id: rn02.id, version: 0, activa: true, requiereMotivo: true },
           ],
         }),
@@ -1064,7 +1180,10 @@ describe('L.1 L.4 copia de lo que define el código', () => {
     });
     await dueno.$executeRaw`DELETE FROM parametro WHERE clave = 'panel.refresco_segundos'`;
 
-    expect(await sincronizarConfiguracion(db)).toEqual({ creados: 1, actualizados: 2 });
+    expect(await db.$transaction((tx) => sincronizarConfiguracion(tx))).toEqual({
+      creados: 1,
+      actualizados: 2,
+    });
     expect(await parametro('rendicion.plazo_dias')).toMatchObject({
       nombre: 'Plazo para rendir',
       descripcion: 'Días corridos para rendir desde la entrega de la tarjeta.',
@@ -1088,7 +1207,111 @@ describe('L.1 L.4 copia de lo que define el código', () => {
       activo: false,
     });
 
-    // Una segunda copia no encuentra nada que hacer.
-    expect(await sincronizarConfiguracion(db)).toEqual({ creados: 0, actualizados: 0 });
+    // Una segunda copia no encuentra nada que hacer, y nada de esto dejó eventos de la plataforma.
+    expect(await db.$transaction((tx) => sincronizarConfiguracion(tx))).toEqual({
+      creados: 0,
+      actualizados: 0,
+    });
+    expect(await db.eventoAuditoria.count({ where: { usuarioId: null } })).toBe(0);
+  });
+
+  test('L.4 B.4 si una regla del código lo exige, la copia repone lo del administrador, sube la versión y lo deja en la bitácora', async () => {
+    // La base quedó como antes de un cambio del código: RN-06 sin motivo obligatorio y sin exigirlo,
+    // RN-07 manual y deshabilitada, y el tipo de documento «Acta» sin uso de la plataforma y
+    // desactivado.
+    const rn06 = await transicion('BLOQUEADA', 'ANULADA');
+    const rn07 = await transicion('DISPONIBLE', 'VENCIDA');
+    const acta = await valor('TIPO_DOCUMENTAL', 'ACTA');
+    const dueno = clienteDueno();
+    await dueno.transicionConfig.update({
+      where: { id: rn06.id },
+      data: { motivoObligatorio: false, requiereMotivo: false },
+    });
+    await dueno.transicionConfig.update({
+      where: { id: rn07.id },
+      data: { automatica: false, activa: false },
+    });
+    await dueno.itemCatalogo.update({
+      where: { id: acta.id },
+      data: { esSistema: false, activo: false },
+    });
+
+    expect(await db.$transaction((tx) => sincronizarConfiguracion(tx))).toEqual({
+      creados: 0,
+      actualizados: 3,
+    });
+    expect(await transicion('BLOQUEADA', 'ANULADA')).toMatchObject({
+      motivoObligatorio: true,
+      requiereMotivo: true,
+      version: rn06.version + 1,
+      actualizadoPorId: null,
+      actualizadoEn: expect.any(Date),
+    });
+    expect(await transicion('DISPONIBLE', 'VENCIDA')).toMatchObject({
+      automatica: true,
+      activa: true,
+      version: rn07.version + 1,
+    });
+    expect(await valor('TIPO_DOCUMENTAL', 'ACTA')).toMatchObject({
+      esSistema: true,
+      activo: true,
+      version: acta.version + 1,
+    });
+
+    // Cada reposición queda en la bitácora como evento de la plataforma, sin usuario.
+    const eventos = await db.eventoAuditoria.findMany({
+      where: { usuarioId: null },
+      orderBy: { id: 'asc' },
+    });
+    expect(
+      eventos.map((evento) => [
+        evento.modulo,
+        evento.accion,
+        evento.entidadId,
+        evento.descripcion,
+        evento.datosAntes,
+        evento.datosDespues,
+        evento.resultado,
+      ]),
+    ).toEqual([
+      [
+        'catalogos',
+        'CAMBIO_ESTADO',
+        acta.id,
+        'La plataforma reactivó el valor «Acta» del catálogo «Tipos de documento»: lo usa y no se desactiva',
+        { activo: false },
+        { activo: true },
+        'OK',
+      ],
+      [
+        'estados',
+        'EDITAR',
+        rn06.id,
+        'La plataforma exige motivo en la transición de la tarjeta RN-06, de «Bloqueada» a «Anulada»: su regla lo exige siempre',
+        { exigeMotivo: false },
+        { exigeMotivo: true },
+        'OK',
+      ],
+      [
+        'estados',
+        'EDITAR',
+        rn07.id,
+        'La plataforma habilitó la transición de la tarjeta RN-07, de «Disponible» a «Vencida»: es automática y siempre está habilitada',
+        { habilitada: false },
+        { habilitada: true },
+        'OK',
+      ],
+    ]);
+    expect((await historialDeTransiciones(administrador(), historial()))?.total).toBe(2);
+    expect((await historialDeValorDeCatalogo(administrador(), acta.id, historial()))?.total).toBe(
+      1,
+    );
+
+    // Una segunda copia no encuentra nada que reponer.
+    expect(await db.$transaction((tx) => sincronizarConfiguracion(tx))).toEqual({
+      creados: 0,
+      actualizados: 0,
+    });
+    expect(await db.eventoAuditoria.count({ where: { usuarioId: null } })).toBe(3);
   });
 });

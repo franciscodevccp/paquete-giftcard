@@ -53,9 +53,9 @@ function Casilla({
 
 /**
  * Transiciones de la tarjeta (L.4, C.8; docs/05-reglas-de-negocio.md, sección 1.2), en un solo
- * formulario: habilitar o deshabilitar cada transición manual y decidir si exige motivo. Se guardan
- * solo las que cambiaron, cada una con su versión. Las automáticas las hace la plataforma y no se
- * editan, y las que exigen motivo por regla lo exigen siempre.
+ * formulario: habilitar o deshabilitar cada transición manual. Se guardan solo las que cambiaron,
+ * cada una con su versión. Las automáticas las hace la plataforma y no se editan. El motivo se
+ * muestra, pero no se edita: toda transición manual lo exige (C.8).
  */
 export function FormularioDeTransiciones({
   transiciones,
@@ -77,13 +77,9 @@ export function FormularioDeTransiciones({
   const enviando = formulario.formState.isSubmitting;
 
   const enviar = formulario.handleSubmit(async (datos) => {
-    const cambiadas = datos.transiciones.filter((pedida, indice) => {
-      const original = transiciones[indice];
-      return (
-        original !== undefined &&
-        (pedida.activa !== original.activa || pedida.requiereMotivo !== original.requiereMotivo)
-      );
-    });
+    const cambiadas = datos.transiciones.filter(
+      (pedida, indice) => pedida.activa !== transiciones[indice]?.activa,
+    );
     if (cambiadas.length === 0) {
       toast.info('No hay cambios para guardar.');
       return;
@@ -120,7 +116,7 @@ export function FormularioDeTransiciones({
               <TableHead>Acción</TableHead>
               <TableHead>Permiso que exige</TableHead>
               <TableHead className="text-center">Habilitada</TableHead>
-              <TableHead className="text-center">Exige motivo</TableHead>
+              <TableHead>Motivo</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -156,24 +152,13 @@ export function FormularioDeTransiciones({
                       )}
                     />
                   </TableCell>
-                  <TableCell className="text-center whitespace-nowrap">
-                    <Controller
-                      control={formulario.control}
-                      name={`transiciones.${indice}.requiereMotivo`}
-                      render={({ field }) => (
-                        <Casilla
-                          etiqueta={`Exige motivo: ${nombre}`}
-                          marcada={field.value}
-                          deshabilitada={
-                            transicion.automatica || transicion.motivoObligatorio || enviando
-                          }
-                          alCambiar={field.onChange}
-                          referencia={field.ref}
-                        />
-                      )}
-                    />
-                    {transicion.motivoObligatorio && (
-                      <span className="text-xs text-muted-foreground">Por regla</span>
+                  <TableCell>
+                    {transicion.automatica ? (
+                      <span className="text-muted-foreground">Lo registra la plataforma</span>
+                    ) : transicion.requiereMotivo ? (
+                      'Obligatorio'
+                    ) : (
+                      'No se pide'
                     )}
                   </TableCell>
                 </TableRow>
@@ -188,10 +173,13 @@ export function FormularioDeTransiciones({
           «Habilitada»: la plataforma ofrece la acción para ese cambio de estado. Si se deshabilita,
           nadie puede hacer ese cambio hasta que se habilite de nuevo.
         </li>
-        <li>«Exige motivo»: al confirmar el cambio se pide un motivo.</li>
         <li>
-          Las transiciones automáticas, como el vencimiento, las hace la plataforma y no se editan.
-          Las que exigen motivo «Por regla» lo exigen siempre.
+          «Motivo»: todo cambio de estado deja su motivo. En las transiciones manuales lo indica
+          quien hace el cambio, y al crear una asignación es su finalidad. El motivo no se edita.
+        </li>
+        <li>
+          Las transiciones automáticas, como el vencimiento, las hace la plataforma, que también
+          registra su motivo. No se editan.
         </li>
       </ul>
 

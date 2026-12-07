@@ -16,8 +16,8 @@ const RUTA = '/administracion/estados/transiciones';
 
 /**
  * Transiciones de la tarjeta (L.4, C.8; docs/05-reglas-de-negocio.md, sección 1.2): cada cambio de
- * estado con su regla, su acción y su permiso. Las manuales se habilitan o deshabilitan, y se decide
- * si exigen motivo, en un solo formulario.
+ * estado con su regla, su acción, su permiso y quién indica el motivo. Las manuales se habilitan o
+ * deshabilitan en un solo formulario. El motivo no se edita: toda transición manual lo exige.
  */
 export default async function TransicionesDeLaTarjeta() {
   const usuario = await exigirPermisoNacionalEnPagina('admin.catalogos');
@@ -30,7 +30,7 @@ export default async function TransicionesDeLaTarjeta() {
         <h1 className="text-2xl font-semibold">Transiciones de la tarjeta</h1>
         <p className="max-w-3xl text-muted-foreground">
           Los cambios de estado de la tarjeta que permiten las reglas de negocio, con la acción que
-          los hace y el permiso que exige.
+          los hace, el permiso que exige y quién indica el motivo.
         </p>
       </div>
 

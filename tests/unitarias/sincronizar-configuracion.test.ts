@@ -2,11 +2,17 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { sincronizarConfiguracionAlIniciar } from '@/server/arranque';
 
-const { baseDePrueba, registro, sincronizarConfiguracion } = vi.hoisted(() => ({
-  baseDePrueba: { nombre: 'base de prueba' },
-  registro: { info: vi.fn(), error: vi.fn() },
-  sincronizarConfiguracion: vi.fn(),
-}));
+const { baseDePrueba, transaccionDePrueba, registro, sincronizarConfiguracion } = vi.hoisted(() => {
+  const transaccionDePrueba = { nombre: 'transacción de prueba' };
+  return {
+    transaccionDePrueba,
+    baseDePrueba: {
+      $transaction: vi.fn((trabajo: (tx: unknown) => unknown) => trabajo(transaccionDePrueba)),
+    },
+    registro: { info: vi.fn(), error: vi.fn() },
+    sincronizarConfiguracion: vi.fn(),
+  };
+});
 
 vi.mock('@/server/db', () => ({ db: baseDePrueba }));
 vi.mock('@/server/registro', () => ({ registro }));
@@ -17,12 +23,13 @@ describe('L.4 catálogos, estados y parámetros al iniciar el servidor', () => {
     vi.clearAllMocks();
   });
 
-  test('L.4 al iniciar, el servidor copia los catálogos, estados y parámetros a la base y registra lo que cambió', async () => {
+  test('L.4 al iniciar, el servidor copia los catálogos, estados y parámetros a la base en una transacción y registra lo que cambió', async () => {
     sincronizarConfiguracion.mockResolvedValue({ creados: 120, actualizados: 3 });
 
     await sincronizarConfiguracionAlIniciar();
 
-    expect(sincronizarConfiguracion).toHaveBeenCalledWith(baseDePrueba);
+    expect(baseDePrueba.$transaction).toHaveBeenCalledTimes(1);
+    expect(sincronizarConfiguracion).toHaveBeenCalledWith(transaccionDePrueba);
     expect(registro.info).toHaveBeenCalledWith(
       { creados: 120, actualizados: 3 },
       'Catálogos, estados y parámetros copiados a la base',

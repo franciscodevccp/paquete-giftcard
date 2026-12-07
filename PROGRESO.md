@@ -209,17 +209,25 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - El código define qué catálogos, estados, transiciones y parámetros existen (`src/server/configuracion/`). El servidor los copia a la base al iniciar, y la semilla también, sin pisar lo que cambió el administrador. El administrador no crea catálogos: agrega valores, los edita, los desactiva y los reactiva. Ninguna fila se borra.
   - Supuestos de formato: código de un valor de 2 a 40 caracteres, en mayúsculas y fijo; nombre de 2 a 100, único en su catálogo; orden de 1 a 999; etiqueta de un estado de 2 a 40, única en su entidad; descripción de hasta 300. Los nombres y los rangos de los 23 parámetros están en `docs/05`, sección 11.
   - Un valor que usa la plataforma (`esSistema`, como el tipo documental «Acta») se renombra, pero no se desactiva. Un catálogo conserva siempre un valor activo, salvo el de subestados.
-  - Transiciones: las automáticas (RN-07 y RN-09) no se editan y las que exigen motivo por regla (RN-03, RN-04, RN-05 y RN-08) lo exigen siempre. Dos restricciones `CHECK` de la base lo sostienen también.
+  - Transiciones: las automáticas (RN-07 y RN-09) no se editan, y toda transición manual exige motivo siempre (corregido en la revisión del 07/12). Dos restricciones `CHECK` de la base lo sostienen también.
   - Los parámetros se leen de la base en cada uso, sin guardarlos en memoria: un cambio rige desde la operación siguiente. Si la fila falta o su valor no es válido, rige el valor inicial. Con esto `seguridad.*` y `carga.max_filas` salen de la tabla de parámetros (se cierran los avisos de T1.1 y T1.3). `beneficiario.modo` se muestra y no se edita (S-02).
   - Las listas cerradas (catálogos, estados, transiciones y parámetros) se muestran completas con `TablaCompleta` (`src/components/comunes/tabla-completa.tsx`, con ancho por columna). Los valores de un catálogo sí son un listado paginado (`docs/06`, regla 3).
   - El historial de las fichas (T1.6) ahora parte la descripción: con un nombre de 100 caracteres se montaba sobre la columna «Resultado».
 - 02/12 · Avisos para tareas siguientes, derivados de T1.7:
   - T2.1: sumar a `/administracion/catalogos` proveedores, orígenes de adquisición, imputaciones y cuentas contables (`docs/06`). Los formularios ofrecen los valores activos con `opcionesDeCatalogo` y muestran los estados con `etiquetasDeEstados`.
-  - T2.2: la máquina de estados aplica `TransicionConfig` (`activa` y `requiereMotivo`) y los subestados de cada estado (`subestadosDeTarjeta`). Entonces L.4 pasa a «Construido». J.12 espera los flujos de T5.1.
+  - T2.2: la máquina de estados aplica `TransicionConfig` (`activa` y `requiereMotivo`) y los subestados de cada estado (`subestadosDeTarjeta`). Toda transición manual pide motivo (en RN-02, la finalidad de la asignación), y las automáticas registran el suyo. Entonces L.4 pasa a «Construido». J.12 espera los flujos de T5.1.
   - T13.1: agregar `seguridad.mfa_obligatorio_roles`, con su pantalla en `/administracion/autenticacion` (`docs/05`, sección 11).
   - T14.2: el reinicio diario de la DEMO también restaura los parámetros, los estados, las transiciones y los valores de los catálogos. En la DEMO, la cuenta de administración puede cambiar los parámetros de seguridad dentro de sus rangos.
   - Despliegue del cierre de la fase 1: aplica la migración `20261203021247_catalogos_estados_y_parametros`. El servidor copia la configuración al iniciar, y la semilla también.
   - Las pruebas de extremo a extremo de configuración dejan en la base local un valor desactivado en «Categorías de gasto» por corrida. El parámetro, el estado y la transición que cambian vuelven a su valor al terminar, aunque la prueba falle. Con `E2E_URL` se omiten, salvo el recorrido sin cambios.
+- 07/12 · Revisión de T1.7 con contexto limpio: sin bloqueantes, un hallazgo importante y cuatro menores. Correcciones, ya pasadas a `docs/04`, `docs/05` y `docs/06`:
+  - Toda transición manual exige motivo y el administrador no lo quita (C.8): RN-02, RN-06, RN-10, RN-11 y RN-12 pasan a «Motivo obligatorio». En RN-02, el motivo es la finalidad de la asignación (D.4). La pantalla de transiciones muestra el motivo como texto y solo edita «Habilitada».
+  - La copia de la configuración corre en una transacción, al iniciar y en la semilla. Si una regla del código obliga a reponer un campo del administrador (reactivar un valor de sistema, habilitar una automática o exigir motivo), sube la versión y deja un evento de la plataforma en la bitácora, que se ve con el usuario «Sistema».
+  - Los servicios que corren en una transacción leen los parámetros con ella: crear un usuario con contraseña, cerrar las sesiones vencidas y leer un archivo de carga.
+- 07/12 · Avisos para tareas siguientes, derivados de la revisión de T1.7:
+  - T2.1: un valor de catálogo desactivado solo deja de ofrecerse en la lista. El servidor debe rechazar un valor desactivado, salvo el que el registro ya tenía (por ejemplo, `exigirValorDeCatalogo(tx, clave, id, conservar?)`).
+  - T2.1: `opcionesDeCatalogo`, `etiquetasDeEstados` y `estadosDeTarjetaParaElegir` no reciben el contexto del usuario. El supuesto de `docs/03` (fila de catálogos y estados) choca con la regla «Toda consulta de lectura recibe el contexto del usuario». Decidir con la persona: escribir la excepción en `docs/03` y en `.claude/rules/servidor.md`, o pasarles `ctx`.
+  - T15.4: las reglas entre parámetros (aviso menor que el plazo, inicio del horario antes del fin) y «un catálogo conserva siempre un valor activo» se revisan sin bloquear las filas. Dos administradores que guardan a la vez pueden romperlas. Bloquear las filas en juego antes de revisar, o usar aislamiento serializable con reintento.
 
 ## Bitácora de sesiones
 
@@ -234,6 +242,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-07 · Revisión de T1.7
+- Hecho: revisión de T1.7 con contexto limpio (sin bloqueantes, un hallazgo importante y cuatro menores). Se corrigieron tres: toda transición manual exige motivo y la pantalla ya no permite quitarlo (C.8); la copia de la configuración corre en una transacción y deja en la bitácora lo que repone del administrador; y los servicios que corren en una transacción leen los parámetros con ella. Los otros dos quedaron como avisos para T2.1 y T15.4.
+- Verificación: `pnpm verificar` con 280 pruebas (3 nuevas). Pruebas de extremo a extremo de configuración y administración: 13 en tres perfiles, más 6 omitidas que corren solo en escritorio.
+- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.7 no están en GitHub. La fase 1 está cerrada en el equipo y falta desplegarla en la DEMO.
+- Siguiente paso: desplegar la fase 1 en la DEMO (`/desplegar-demo`) y seguir con T2.1.
 
 ### 2026-12-02 · T1.7
 - Hecho: catálogos, estados y parámetros en `/administracion`: los 13 catálogos con sus valores (agregar, editar, desactivar y reactivar), los estados de tarjeta, asignación, rendición, gasto y ticket con etiqueta, color y descripción editables, las transiciones de la tarjeta (habilitarlas y exigir motivo) y los 23 parámetros por módulo, con su rango. Cada ficha tiene historial. El servidor copia la configuración del código al iniciar, y la plataforma lee los parámetros de la base en cada uso.
@@ -258,9 +272,3 @@ Formato:
 - Verificación: `pnpm verificar` con 163 pruebas (29 nuevas de T1.3 y 33 de T1.4). Pruebas de extremo a extremo: 55 en tres perfiles, más 9 omitidas que corren solo contra la DEMO o en otro perfil.
 - Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.4 no están en GitHub.
 - Siguiente paso: T1.5.
-
-### 2026-12-01 · T0.1 a T1.1
-- Hecho: repositorio y herramientas, base de datos con Docker, estructura visual, piezas transversales, DEMO publicada en https://demo-giftcard.aeroconce.cl, proceso de trabajos con pg-boss, cuya tarea de ejemplo corre cada 15 minutos en la DEMO, inicio de sesión con Better Auth y contraseñas con recuperación de acceso (estas dos, todavía no desplegadas).
-- Verificación: `pnpm verificar` con 101 pruebas. Pruebas de extremo a extremo en tres perfiles: 46 en local; contra la DEMO, 27 al desplegar T0.6. Ensayo de despliegue fallido con vuelta atrás automática en 20 s. En la DEMO, `sistema.latido` dejó su fila de las 23:00 (hora de Chile).
-- Pendiente: T0.5 a medias, falta el monitor externo (persona). Crear el `.env` local desde `.env.example` (persona). Los commits de T0.6, T1.1 y T1.2 no están en GitHub.
-- Siguiente paso: T1.3.

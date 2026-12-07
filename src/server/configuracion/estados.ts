@@ -6,7 +6,7 @@ import type { ClaveDePermiso } from '@/server/permisos/catalogo';
  * docs/04-modelo-de-datos.md, sección 10, y docs/05-reglas-de-negocio.md, sección 1). Los códigos
  * son los de los `enum` de docs/04. El servidor copia esta definición a la base al iniciar
  * (src/server/configuracion/sincronizar.ts); después, la etiqueta, el color y la descripción de cada
- * estado, y si una transición manual está habilitada o exige motivo, los cambia el administrador.
+ * estado, y si una transición manual está habilitada, los cambia el administrador.
  */
 
 export type EstadoInicial = {
@@ -224,17 +224,16 @@ export type TransicionInicial = {
   accion: string;
   /** Permiso que exige. Vacío en las automáticas. */
   permisoClave: ClaveDePermiso | null;
-  /** La hace la plataforma: siempre está habilitada. */
+  /** La hace la plataforma: siempre está habilitada, y la plataforma registra su motivo. */
   automatica?: true;
-  /** La regla exige motivo: siempre lo pide. */
+  /** La regla exige motivo: siempre lo pide. Lo llevan todas las manuales (C.8). */
   motivoObligatorio?: true;
-  /** En las demás, si exige motivo al iniciar. El administrador lo cambia. */
-  requiereMotivo?: boolean;
 };
 
 /**
- * Transiciones de la tarjeta (docs/05, sección 1.2), una por cada par de estados. Las manuales piden
- * motivo al iniciar, salvo la asignación, cuyo motivo es la finalidad (D.4).
+ * Transiciones de la tarjeta (docs/05, sección 1.2), una por cada par de estados. Toda transición
+ * manual exige motivo (C.8): lo indica quien hace el cambio y, en la asignación, es su finalidad
+ * (D.4). En las automáticas, lo registra la plataforma.
  */
 export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
   {
@@ -243,7 +242,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'ASIGNADA',
     accion: 'Crear asignación',
     permisoClave: 'asignaciones.crear',
-    requiereMotivo: false,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-03',
@@ -291,7 +290,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'ANULADA',
     accion: 'Anular',
     permisoClave: 'tarjetas.cambiar_estado',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-07',
@@ -347,7 +346,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'REEMITIDA',
     accion: 'Registrar reemisión',
     permisoClave: 'tarjetas.reemitir',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-10',
@@ -355,7 +354,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'REEMITIDA',
     accion: 'Registrar reemisión',
     permisoClave: 'tarjetas.reemitir',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-10',
@@ -363,7 +362,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'REEMITIDA',
     accion: 'Registrar reemisión',
     permisoClave: 'tarjetas.reemitir',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-11',
@@ -371,7 +370,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'REINTEGRADA',
     accion: 'Registrar reintegro',
     permisoClave: 'saldos.registrar_reintegro',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-11',
@@ -379,7 +378,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'REINTEGRADA',
     accion: 'Registrar reintegro',
     permisoClave: 'saldos.registrar_reintegro',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-11',
@@ -387,7 +386,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'REINTEGRADA',
     accion: 'Registrar reintegro',
     permisoClave: 'saldos.registrar_reintegro',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-11',
@@ -395,7 +394,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'REINTEGRADA',
     accion: 'Registrar reintegro',
     permisoClave: 'saldos.registrar_reintegro',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-12',
@@ -403,7 +402,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'CERRADA',
     accion: 'Cierre definitivo',
     permisoClave: 'tarjetas.cerrar',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-12',
@@ -411,7 +410,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'CERRADA',
     accion: 'Cierre definitivo',
     permisoClave: 'tarjetas.cerrar',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
   {
     regla: 'RN-12',
@@ -419,7 +418,7 @@ export const TRANSICIONES_DE_TARJETA: readonly TransicionInicial[] = [
     hacia: 'CERRADA',
     accion: 'Cierre definitivo',
     permisoClave: 'tarjetas.cerrar',
-    requiereMotivo: true,
+    motivoObligatorio: true,
   },
 ];
 

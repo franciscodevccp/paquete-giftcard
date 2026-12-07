@@ -318,7 +318,7 @@ describe('L.4 estados y transiciones', () => {
     }
   });
 
-  test('L.4 RN-07 RN-09 RN-13 las automáticas no exigen permiso, las manuales exigen uno del catálogo y los estados finales no tienen salida', () => {
+  test('L.4 RN-07 RN-09 RN-13 las automáticas no exigen permiso, las manuales exigen uno del catálogo y motivo, y los estados finales no tienen salida', () => {
     for (const transicion of TRANSICIONES_DE_TARJETA) {
       const nombre = `${transicion.regla} ${transicion.desde}>${transicion.hacia}`;
       if (transicion.automatica) {
@@ -326,11 +326,8 @@ describe('L.4 estados y transiciones', () => {
         expect(transicion.motivoObligatorio, nombre).toBeUndefined();
       } else {
         expect(esClaveDePermiso(transicion.permisoClave ?? ''), nombre).toBe(true);
-        // Una manual o exige motivo por regla o deja que el administrador lo decida.
-        expect(
-          transicion.motivoObligatorio === true || typeof transicion.requiereMotivo === 'boolean',
-          nombre,
-        ).toBe(true);
+        // Todo cambio de estado deja su motivo: en una manual, lo exige siempre su regla.
+        expect(transicion.motivoObligatorio, nombre).toBe(true);
       }
     }
     expect(

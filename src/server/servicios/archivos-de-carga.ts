@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { normalizarTexto } from '@/lib/regiones';
 import { ErrorDeValidacion } from '@/server/errores';
-import { leerParametrosDeCarga } from '@/server/parametros';
+import { leerParametrosDeCarga, type LectorDeParametros } from '@/server/parametros';
 
 /**
  * Lectura de los archivos de carga masiva, Excel o CSV (L.5). La usan la carga de unidades y la de
@@ -91,11 +91,12 @@ async function leerCeldas(archivo: ArchivoDeCarga): Promise<unknown[][]> {
 /**
  * Lee el archivo y devuelve sus filas con el texto de cada columna. Las columnas se reconocen por su
  * encabezado, con o sin tildes y en cualquier orden. Un archivo que no se puede usar es un error del
- * campo «archivo».
+ * campo «archivo». El máximo de filas se lee con `cliente`: dentro de una acción, su transacción.
  */
 export async function leerFilasDelArchivo<C extends string>(
   archivo: ArchivoDeCarga,
   formato: FormatoDeCarga<C>,
+  cliente: LectorDeParametros,
 ): Promise<FilaDelArchivo<C>[]> {
   const [encabezado = [], ...datos] = await leerCeldas(archivo);
 
@@ -125,7 +126,7 @@ export async function leerFilasDelArchivo<C extends string>(
     .filter((fila) => formato.obligatorias.some((columna) => fila.valores[columna] !== ''));
 
   if (filas.length === 0) throw errorDeArchivo('El archivo no tiene filas para cargar.');
-  const { maxFilas } = await leerParametrosDeCarga();
+  const { maxFilas } = await leerParametrosDeCarga(cliente);
   if (filas.length > maxFilas) {
     throw errorDeArchivo(`El archivo tiene ${filas.length} filas: el máximo es ${maxFilas}.`);
   }
