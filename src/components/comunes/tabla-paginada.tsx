@@ -23,12 +23,79 @@ import { formatearEntero } from '@/lib/formato';
 import {
   calcularPaginacion,
   enlaceDeListado,
+  type Paginacion,
   type ParametrosDeBusqueda,
   type ParametrosDeListado,
 } from '@/lib/listados';
 import { cn } from '@/lib/utils';
 
 import { EstadoVacio } from './estado-vacio';
+
+/** Enlace a una página del listado, con los demás parámetros de la URL. */
+export function enlaceDePaginaDe(ruta: string, busqueda: ParametrosDeBusqueda) {
+  return (pagina: number) =>
+    enlaceDeListado(ruta, busqueda, { pagina: pagina === 1 ? null : pagina });
+}
+
+/** «12 resultados · del 1 al 10». */
+export function ContadorDeResultados({ paginacion }: { paginacion: Paginacion }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {paginacion.total === 1 ? '1 resultado' : `${formatearEntero(paginacion.total)} resultados`}
+      {paginacion.totalDePaginas > 1 &&
+        ` · del ${formatearEntero(paginacion.desde)} al ${formatearEntero(paginacion.hasta)}`}
+    </p>
+  );
+}
+
+/**
+ * Paginación de un listado, en la URL. La usan la tabla paginada y los listados que no son una
+ * tabla, como la línea de tiempo de la trazabilidad.
+ */
+export function PaginadorDeListado({
+  paginacion,
+  enlaceDePagina,
+}: {
+  paginacion: Paginacion;
+  enlaceDePagina: (pagina: number) => string;
+}) {
+  if (paginacion.totalDePaginas <= 1) return null;
+  return (
+    <Pagination>
+      <PaginationContent>
+        {paginacion.anterior !== null && (
+          <PaginationItem>
+            <PaginationPrevious href={enlaceDePagina(paginacion.anterior)} />
+          </PaginationItem>
+        )}
+        {/* En pantallas angostas, solo «Página N de M»; en las anchas, los números. */}
+        <PaginationItem className="px-2 text-sm sm:hidden">
+          Página {paginacion.pagina} de {paginacion.totalDePaginas}
+        </PaginationItem>
+        {paginacion.paginas.map((pagina, indice) => (
+          <PaginationItem key={pagina ?? `salto-${indice}`} className="hidden sm:list-item">
+            {pagina === null ? (
+              <PaginationEllipsis />
+            ) : (
+              <PaginationLink
+                href={enlaceDePagina(pagina)}
+                isActive={pagina === paginacion.pagina}
+                aria-label={`Página ${pagina}`}
+              >
+                {pagina}
+              </PaginationLink>
+            )}
+          </PaginationItem>
+        ))}
+        {paginacion.siguiente !== null && (
+          <PaginationItem>
+            <PaginationNext href={enlaceDePagina(paginacion.siguiente)} />
+          </PaginationItem>
+        )}
+      </PaginationContent>
+    </Pagination>
+  );
+}
 
 export type ColumnaDeTabla<T, O extends string> = {
   clave: string;
@@ -75,15 +142,11 @@ export function TablaPaginada<T, O extends string>({
   const paginacion = calcularPaginacion(total, parametros.pagina, parametros.tamano);
   const enlace = (cambios: Record<string, string | number | null>) =>
     enlaceDeListado(ruta, busqueda, cambios);
-  const enlaceDePagina = (pagina: number) => enlace({ pagina: pagina === 1 ? null : pagina });
+  const enlaceDePagina = enlaceDePaginaDe(ruta, busqueda);
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        {total === 1 ? '1 resultado' : `${formatearEntero(total)} resultados`}
-        {paginacion.totalDePaginas > 1 &&
-          ` · del ${formatearEntero(paginacion.desde)} al ${formatearEntero(paginacion.hasta)}`}
-      </p>
+      <ContadorDeResultados paginacion={paginacion} />
 
       <div className="rounded-lg border">
         <Table aria-label={titulo}>
@@ -153,41 +216,7 @@ export function TablaPaginada<T, O extends string>({
         </Table>
       </div>
 
-      {paginacion.totalDePaginas > 1 && (
-        <Pagination>
-          <PaginationContent>
-            {paginacion.anterior !== null && (
-              <PaginationItem>
-                <PaginationPrevious href={enlaceDePagina(paginacion.anterior)} />
-              </PaginationItem>
-            )}
-            {/* En pantallas angostas, solo «Página N de M»; en las anchas, los números. */}
-            <PaginationItem className="px-2 text-sm sm:hidden">
-              Página {paginacion.pagina} de {paginacion.totalDePaginas}
-            </PaginationItem>
-            {paginacion.paginas.map((pagina, indice) => (
-              <PaginationItem key={pagina ?? `salto-${indice}`} className="hidden sm:list-item">
-                {pagina === null ? (
-                  <PaginationEllipsis />
-                ) : (
-                  <PaginationLink
-                    href={enlaceDePagina(pagina)}
-                    isActive={pagina === paginacion.pagina}
-                    aria-label={`Página ${pagina}`}
-                  >
-                    {pagina}
-                  </PaginationLink>
-                )}
-              </PaginationItem>
-            ))}
-            {paginacion.siguiente !== null && (
-              <PaginationItem>
-                <PaginationNext href={enlaceDePagina(paginacion.siguiente)} />
-              </PaginationItem>
-            )}
-          </PaginationContent>
-        </Pagination>
-      )}
+      <PaginadorDeListado paginacion={paginacion} enlaceDePagina={enlaceDePagina} />
     </div>
   );
 }

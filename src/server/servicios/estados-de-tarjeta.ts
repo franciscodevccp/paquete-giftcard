@@ -84,7 +84,7 @@ function exigirVersion(tarjeta: TarjetaLeida, version: number): void {
 }
 
 /** Etiquetas vigentes de los estados de la tarjeta: el administrador las cambia (L.4). */
-async function etiquetasDeEstados(tx: ClienteDeTransaccion): Promise<Map<string, string>> {
+export async function etiquetasDeEstados(tx: ClienteDeTransaccion): Promise<Map<string, string>> {
   const etiquetas = new Map<string, string>(
     ESTADOS_DE_TARJETA.map((codigo) => [codigo, etiquetaInicial('TARJETA', codigo)]),
   );

@@ -18,8 +18,10 @@ import {
   type EventoDeBitacora,
 } from '@/server/acciones/cliente';
 import { accionesDeAuditoria } from '@/server/acciones/definiciones/auditoria';
+import { accionesDeCatalogosDeAdquisicion } from '@/server/acciones/definiciones/catalogos-de-adquisicion';
 import { accionesDeConfiguracion } from '@/server/acciones/definiciones/configuracion';
 import { accionesDeRoles } from '@/server/acciones/definiciones/roles';
+import { accionesDeTarjetas } from '@/server/acciones/definiciones/tarjetas';
 import { accionesDeUnidades } from '@/server/acciones/definiciones/unidades';
 import { accionesDeUsuarios } from '@/server/acciones/definiciones/usuarios';
 import { bitacoraDeLaAplicacion, registrarEnBitacora } from '@/server/auditoria/bitacora';
@@ -767,6 +769,8 @@ describe('B.3 B.4 nombres visibles', () => {
       ...Object.values(accionesDeUsuarios),
       ...Object.values(accionesDeAuditoria),
       ...Object.values(accionesDeConfiguracion),
+      ...Object.values(accionesDeCatalogosDeAdquisicion),
+      ...Object.values(accionesDeTarjetas),
     ];
     for (const { modulo, accion } of definiciones) {
       expect(MODULOS_DE_LA_BITACORA, modulo).toHaveProperty(modulo);

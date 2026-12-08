@@ -3,16 +3,19 @@
 import type { ResultadoDeAccion } from '@/server/errores';
 import type { RevisionDeCargaDeTarjetas } from '@/server/servicios/carga-de-tarjetas';
 import type { ResultadoDelCambio } from '@/server/servicios/estados-de-tarjeta';
+import type { TarjetaCambiada } from '@/server/servicios/tarjetas';
 
 import { definirAccion } from './cliente';
 import { accionesDeTarjetas as definiciones } from './definiciones/tarjetas';
 
 /**
- * Acciones de las tarjetas: registro (C.1, C.3 a C.7), cambios de estado (C.8, L.4) y carga masiva
- * (C.2, L.5).
+ * Acciones de las tarjetas: registro (C.1, C.3 a C.7), edición y ajuste del monto (C.5), cambios de
+ * estado (C.8, L.4) y carga masiva (C.2, L.5).
  */
 
 const registrar = definirAccion(definiciones.registrarTarjeta);
+const editar = definirAccion(definiciones.editarTarjeta);
+const ajustarMonto = definirAccion(definiciones.ajustarMontoDeTarjeta);
 const crearUnProveedor = definirAccion(definiciones.crearProveedor);
 const crearUnOrigen = definirAccion(definiciones.crearOrigen);
 const bloquear = definirAccion(definiciones.bloquearTarjeta);
@@ -29,6 +32,18 @@ export async function registrarTarjeta(
   entrada: unknown,
 ): Promise<ResultadoDeAccion<{ id: string; identificador: string }>> {
   return registrar(entrada);
+}
+
+/** «Editar» de la ficha (C.5): los datos del registro de una tarjeta que nunca fue asignada. */
+export async function editarTarjeta(entrada: unknown): Promise<ResultadoDeAccion<TarjetaCambiada>> {
+  return editar(entrada);
+}
+
+/** «Ajustar monto» de la ficha (C.5, RN-16): después de la primera asignación, con motivo. */
+export async function ajustarMontoDeTarjeta(
+  entrada: unknown,
+): Promise<ResultadoDeAccion<TarjetaCambiada>> {
+  return ajustarMonto(entrada);
 }
 
 /** «Crear proveedor» del formulario de registro. */

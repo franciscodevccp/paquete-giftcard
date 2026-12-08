@@ -22,7 +22,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 |---|---|---|---|---|
 | A. Requisitos generales | 3 | 1 | 2 | 0 |
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
-| C. Administración de tarjetas Gift Card | 9 | 3 | 6 | 0 |
+| C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
 | D. Asignación y entrega | 6 | 6 | 0 | 0 |
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
@@ -32,7 +32,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **108** | **22** | **0** |
+| **Obligatorios** | **130** | **105** | **25** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -64,11 +64,11 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | C.2 | Registro masivo mediante carga de archivos Excel y CSV | Funcional | T2.3 | 3 | Construido | `/tarjetas/carga-masiva`, con la plantilla descargable, la vista previa de errores por fila y los lotes de carga con su archivo (llega a la DEMO al cerrar la fase 2) | |
 | C.3 | Asociación de tarjetas a órdenes de compra, convenios o proyectos | Funcional | T2.1 | 3 | Construido | «Origen de la adquisición» en `/tarjetas/nueva` y `/administracion/catalogos/origenes` (llegan a la DEMO al cerrar la fase 2) | |
 | C.4 | Registro de proveedor | Funcional | T2.1 | 3 | Construido | «Proveedor» en `/tarjetas/nueva` y `/administracion/catalogos/proveedores` (llegan a la DEMO al cerrar la fase 2) | |
-| C.5 | Registro del monto asignado | Funcional | T2.1, T2.4 | 3 | Pendiente | | |
+| C.5 | Registro del monto asignado | Funcional | T2.1, T2.4 | 3 | Construido | «Monto asignado» en `/tarjetas/nueva`; «Editar» antes de la primera asignación y «Ajustar monto» después, con motivo, en la ficha de cada tarjeta (llegan a la DEMO al cerrar la fase 2) | |
 | C.6 | Registro de imputación presupuestaria y contable | Funcional | T2.1 | 3 | Construido | «Imputación presupuestaria» y «Cuenta contable» en `/tarjetas/nueva`, `/administracion/catalogos/imputaciones` y `/administracion/catalogos/cuentas-contables` (llegan a la DEMO al cerrar la fase 2) | |
 | C.7 | Registro de número único o identificador de tarjeta | Funcional | T2.1 | 3 | Construido | «Identificador de la tarjeta» en `/tarjetas/nueva`, que rechaza el repetido (llega a la DEMO al cerrar la fase 2) | |
-| C.8 | Control de estados: disponible, asignada, rendida, anulada, bloqueada, reintegrada, vencida u otros | Funcional | T2.2, T2.4 | 3 | Pendiente | | |
-| C.9 | Mantención del historial de movimientos | Funcional | T2.2, T2.4 | 3 | Pendiente | | |
+| C.8 | Control de estados: disponible, asignada, rendida, anulada, bloqueada, reintegrada, vencida u otros | Funcional | T2.2, T2.4 | 3 | Construido | `/tarjetas`, con el filtro por estado, y «Bloquear», «Desbloquear», «Anular» y «Cambiar subestado» en la ficha de cada tarjeta (llegan a la DEMO al cerrar la fase 2) | |
+| C.9 | Mantención del historial de movimientos | Funcional | T2.2, T2.4 | 3 | Construido | Pestaña «Historial de movimientos» de la ficha de cada tarjeta en `/tarjetas` (llega a la DEMO al cerrar la fase 2) | |
 
 ## D. Asignación y entrega
 

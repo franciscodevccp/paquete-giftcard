@@ -469,8 +469,10 @@ model MovimientoTarjeta {
   responsableOrigen    User?                 @relation("ResponsableDeOrigenDelMovimiento", fields: [responsableOrigenId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   responsableDestinoId String?               @map("responsable_destino_id") @db.Uuid
   responsableDestino   User?                 @relation("ResponsableDeDestinoDelMovimiento", fields: [responsableDestinoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  /// Monto del movimiento, en pesos, cuando aplica.
+  /// Monto del movimiento, en pesos, cuando aplica. En un ajuste, el monto asignado nuevo.
   monto                Int?
+  /// En un ajuste de monto, el monto asignado antes del ajuste (T2.4). `CHECK`: solo en ese movimiento.
+  montoAnterior        Int?                  @map("monto_anterior")
   /// Motivo del catálogo de la acción (`MOTIVO_BLOQUEO`, `MOTIVO_ANULACION`).
   motivoId             String?               @map("motivo_id") @db.Uuid
   motivo               ItemCatalogo?         @relation("MotivoDelMovimiento", fields: [motivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)

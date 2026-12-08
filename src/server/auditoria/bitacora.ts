@@ -1,5 +1,10 @@
 import { Prisma } from '@/generated/prisma/client';
-import type { Bitacora, ClienteDeTransaccion, EventoDeBitacora } from '@/server/acciones/cliente';
+import type {
+  Bitacora,
+  ClienteDeTransaccion,
+  DetalleDeEvento,
+  EventoDeBitacora,
+} from '@/server/acciones/cliente';
 import { db } from '@/server/db';
 
 import { aJson, calcularHuella, type ContenidoDeEvento, type ValorJson } from './huella';
@@ -12,6 +17,27 @@ import { aJson, calcularHuella, type ContenidoDeEvento, type ValorJson } from '.
  * mismo anterior, quien escribe toma primero la punta de la cadena (`cadena_auditoria`), que queda
  * bloqueada hasta que su transacción termina: las escrituras de la bitácora se hacen en fila.
  */
+
+/**
+ * Evento que no hace una persona sino la plataforma, como la copia de la configuración o del
+ * catálogo de permisos al iniciar. Se muestra con el usuario «Sistema».
+ */
+export function eventoDeLaPlataforma(
+  modulo: string,
+  accion: string,
+  detalle: DetalleDeEvento,
+): EventoDeBitacora {
+  return {
+    ...detalle,
+    fecha: new Date(),
+    usuario: null,
+    modulo,
+    accion,
+    resultado: 'OK',
+    ip: null,
+    agenteUsuario: null,
+  };
+}
 
 /** La punta de la cadena es una sola fila. */
 const PUNTA = 1;

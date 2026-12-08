@@ -4,8 +4,8 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 
 ## Estado
 
-- **Fase en curso:** 2. Tarjetas. La fase 1 está desplegada en la DEMO. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T2.4
+- **Fase en curso:** 3. Asignación y entrega. La fase 2 está cerrada en el equipo y falta desplegarla; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
+- **Próxima tarea:** T3.1
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -34,7 +34,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T2.1 Registro individual · C.1, C.3, C.4, C.5, C.6, C.7
 - [x] T2.2 Estados e historial de movimientos · C.8, C.9, L.4
 - [x] T2.3 Carga masiva · C.2, L.5
-- [ ] T2.4 Listado y ficha · A.2, C.5, C.8, C.9, J.10
+- [x] T2.4 Listado y ficha · A.2, C.5, C.8, C.9, J.10
 ### Fase 3. Asignación y entrega (dom 6/12)
 - [ ] T3.1 Traspaso de custodia · D.6, A.2
 - [ ] T3.2 Asignación · D.1, D.2, D.4
@@ -278,6 +278,24 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Una celda numérica de Excel con tres decimales exactos (1,234) se lee como miles. Es improbable en un monto en pesos.
   - Pruebas de extremo a extremo en el teléfono: un aviso de éxito tapa el botón del menú, y si Playwright pasa el puntero sobre el aviso, el aviso no se cierra. `menuPrincipal` (`tests/e2e/utilidades/plataforma.ts`) falló así una vez en iPhone, con el equipo cargado, y pasó al repetirla. Para T15.3: esperar a que el aviso se cierre antes de abrir el menú, o mostrar los avisos al pie en el teléfono.
   - Las pruebas de extremo a extremo de la carga crean en la base local un usuario y un lote anulado con dos tarjetas por corrida y perfil, y con `E2E_URL` se omiten.
+- 08/12 · Listado y ficha (T2.4). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05` y `docs/06`:
+  - Decisión de la persona: «Ajustar monto» tiene su propio permiso, `tarjetas.ajustar_monto`, separado de `tarjetas.editar`. Un permiso que se separa de otro (`PERMISOS_DE_ORIGEN`, `src/server/permisos/catalogo.ts`) se da una sola vez, cuando se crea en la base, a los roles que tienen el de origen, con un evento de la plataforma por rol. Si el administrador lo quita, no vuelve. En la DEMO pasará al desplegar la fase 2.
+  - «Editar» cambia los datos del registro solo antes de la primera asignación: una tarjeta «fue asignada» si tiene un movimiento «Asignación». No cambia la unidad que custodia, que cambia con el traspaso (T3.1). Después rige «Ajustar monto», con motivo, salvo en una tarjeta Anulada, Cerrada, Reemitida o Reintegrada. Todo cambio del monto deja un movimiento «Ajuste de monto» con el monto anterior (`montoAnterior`, con `CHECK`) y el nuevo. `impedimentoParaEditar` (`src/lib/tarjetas.ts`) da el mismo mensaje en la pantalla y en el servidor.
+  - Supuesto: hasta la fase 4, el saldo disponible es igual al monto asignado (RN-69 con lo transferido, lo gastado y lo reintegrado en cero).
+  - Después de registrar una tarjeta, la pantalla lleva a su ficha.
+  - Los filtros por proveedor, unidad y lote usan el tipo `identificador` (UUID, `src/lib/listados.ts`): la consulta los busca dentro del alcance, y uno ajeno no devuelve nada. Supuesto: la exportación trae solo las tarjetas que el usuario ve, y su encabezado no nombra una unidad ni un lote fuera de su alcance.
+  - La exportación del listado lee cada relación aparte, una tras otra, por la trampa de Prisma 7 con las relaciones dentro de una transacción (`docs/07`).
+  - Se agregaron las etiquetas de la bitácora que faltaban desde T2.3: «Anular lote» y «Descargar plantilla».
+  - Piezas comunes: `PaginadorDeListado` y `ContadorDeResultados` (`src/components/comunes/tabla-paginada.tsx`) sirven a los listados que no son tabla, como la trazabilidad. `filtrosDeListado` (`src/server/acciones/definiciones/filtros-de-listado.ts`) lee los filtros de una exportación igual que la pantalla. `eventoDeLaPlataforma` pasó a `src/server/auditoria/bitacora.ts`.
+  - Se cierran los avisos de T2.1, T2.2 y T2.3 para T2.4.
+- 08/12 · Avisos para tareas siguientes, derivados de T2.4:
+  - T3.1: una unidad que custodió antes una tarjeta también la ve (`docs/03`, alcance de «Tarjeta»). Hoy el listado, la ficha, la exportación y las acciones la buscan solo por la unidad que la custodia (`tarjetaVisible` en `src/server/consultas/tarjetas.ts` y `condicionDeTarjetas` en `src/server/consultas/listado-de-tarjetas.ts`).
+  - T3.2: la asignación deja el movimiento «Asignación». Con él, «Editar» deja de ofrecerse y el monto cambia solo con «Ajustar monto» (`fueAsignada`, en `src/server/servicios/tarjetas.ts` y en `src/server/consultas/tarjetas.ts`). La asignación suma también la columna «Responsable» al listado y la asignación vigente al «Resumen» (`docs/06`). La prueba de extremo a extremo del listado y la ficha simula la asignación (`simularAsignacionDePrueba`): cambiarla por el flujo real.
+  - T4.2 y T6.1: el saldo disponible es hoy el monto asignado (`saldoDisponible: tarjeta.montoInicial`), en `src/server/consultas/listado-de-tarjetas.ts`, dos veces en `src/server/consultas/tarjetas.ts` (encabezado y resumen) y en `src/server/servicios/exportaciones.ts`. Pasarlo a RN-69 con los totales, y que «Ajustar monto» rechace un monto que deje el saldo bajo cero (`docs/05`, sección 1.3).
+  - T14.3: la prueba J.10 lee el listado, con sus filtros y sus opciones, sobre 32.500 tarjetas en la base de pruebas, bajo 1,5 s cada consulta. Medirlo en la DEMO con el volumen de la prueba, en la pantalla, y también la exportación de 30.000 filas.
+  - Las pruebas de extremo a extremo del listado y la ficha crean en la base local un usuario, catálogos, un proveedor, un origen y una tarjeta asignada por corrida y perfil, y con `E2E_URL` se omiten.
+  - Pruebas de extremo a extremo: la primera vez que se abre una pantalla, el servidor de desarrollo la compila y puede tardar más que los 5 s de una comprobación. Al abrir una pestaña o un enlace, esperar su dirección (`waitForURL`) antes de comprobar el contenido. Así falló una vez la pestaña «Trazabilidad» en escritorio.
+  - Para T15.3: en iPhone (WebKit), con la suite completa, «Registrar tarjeta» falló una vez con «Load failed» en el navegador y «The destination stream errored while writing data» en el servidor de desarrollo, sin guardar nada en la base: la petición de la acción no llegó a ejecutarse. La prueba esperó la ficha hasta su plazo y falló; pasó 3 veces seguidas al repetirla. Posible causa, sin confirmar: WebKit reusa una conexión que el servidor ya cerró. Si se repite contra la DEMO, revisarlo.
 
 ## Bitácora de sesiones
 
@@ -292,6 +310,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-08 · T2.4
+- Hecho: listado de tarjetas en `/tarjetas` con búsqueda por identificador, filtros por estado, proveedor, número de origen, región, unidad, fechas y lote, orden y paginación en el servidor, y «Exportar a Excel» hasta 30.000 filas. Ficha con «Resumen», «Trazabilidad» (cada paso con su usuario, fecha y motivo), «Historial de movimientos» e «Historial». «Editar» antes de la primera asignación y «Ajustar monto» después, con motivo y su propio permiso. Al registrar se abre la ficha, y «Ver tarjetas» de un lote lleva al listado filtrado.
+- Verificación: `pnpm verificar` con 418 pruebas (19 nuevas): el listado, sus filtros y sus opciones responden bajo 1,5 s con 32.500 tarjetas (J.10). Se actualizaron dos pruebas anteriores que comparaban completos el catálogo de permisos (T1.4) y las acciones y los movimientos de la ficha (T2.2). Pruebas de extremo a extremo de tarjetas: 18 en tres perfiles (3 nuevas). La nueva falló una vez en escritorio, porque el servidor de desarrollo compilaba la pestaña «Trazabilidad», y pasa en los tres perfiles desde que espera la dirección de cada pestaña. La suite completa dio 96 aprobadas y 1 fallida en iPhone, más 15 omitidas: la de estados de T2.2, intermitente (ver los avisos de T2.4), que pasó 3 veces seguidas al repetirla.
+- Pendiente: A.2 sigue «Pendiente» hasta que la trazabilidad sume las etapas de las fases 3 a 6, y J.10 hasta la prueba de volumen (T14.3). Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub. La fase 2 está cerrada en el equipo y falta desplegarla en la DEMO.
+- Siguiente paso: revisar T2.4 con contexto limpio (`/revisar-tarea`), desplegar la fase 2 en la DEMO (`/desplegar-demo`) y seguir con T3.1.
 
 ### 2026-12-07 · T2.3
 - Hecho: carga masiva de tarjetas en `/tarjetas/carga-masiva`, desde Excel o CSV: plantilla descargable, vista previa con los errores de cada fila y columna, y confirmación en una sola transacción que registra el lote con su archivo original en el almacén. Los lotes se listan a su alcance y se anulan completos, con motivo, si ninguna tarjeta fue asignada. Se rechaza el archivo con una columna para la clave, el PIN o el código de canje. Archivos C-01 y C-02 en `tests/datos/cargas/`.
@@ -316,9 +340,3 @@ Formato:
 - Verificación: `pnpm verificar` con 280 pruebas (3 nuevas). Pruebas de extremo a extremo de configuración y administración: 13 en tres perfiles, más 6 omitidas que corren solo en escritorio. Imagen de la aplicación y de la semilla probadas en el equipo. En la DEMO: 7 migraciones con respaldo previo, `/api/salud` sana, `app` y `worker` sanos, y 15 pruebas públicas en tres perfiles.
 - Pendiente: pruebas con sesión contra la DEMO (persona), y lo de siempre: monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
 - Siguiente paso: T2.1.
-
-### 2026-12-02 · T1.7
-- Hecho: catálogos, estados y parámetros en `/administracion`: los 13 catálogos con sus valores (agregar, editar, desactivar y reactivar), los estados de tarjeta, asignación, rendición, gasto y ticket con etiqueta, color y descripción editables, las transiciones de la tarjeta (habilitarlas y exigir motivo) y los 23 parámetros por módulo, con su rango. Cada ficha tiene historial. El servidor copia la configuración del código al iniciar, y la plataforma lee los parámetros de la base en cada uso.
-- Verificación: `pnpm verificar` con 277 pruebas (38 nuevas). Pruebas de extremo a extremo: 79 en tres perfiles (6 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.
-- Pendiente: lo de la persona no cambia: monitor externo y `.env` local. Los commits de T0.6 a T1.7 no están en GitHub. La fase 1 está cerrada en el equipo y falta desplegarla en la DEMO.
-- Siguiente paso: desplegar la fase 1 en la DEMO (`/desplegar-demo`) y seguir con T2.1.

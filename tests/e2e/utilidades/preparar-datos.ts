@@ -7,6 +7,7 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts rol <correo> <nombre del rol>
  *   tsx tests/e2e/utilidades/preparar-datos.ts catalogos <sufijo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts adquisicion <sufijo> <rut>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts asignacion <identificador> <correo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts carga-demo
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
@@ -14,9 +15,11 @@
  * correo, que en el equipo solo se escribe en la consola. `rol` le asigna a la cuenta un rol de
  * sistema con alcance nacional. `catalogos` crea una imputación presupuestaria y una cuenta contable
  * activas, propias de la prueba, para registrar tarjetas. `adquisicion` crea un proveedor con ese RUT
- * y una orden de compra suya, para registrar tarjetas sin crearlos en el formulario. `carga-demo`
- * deja activos los valores de los archivos de carga masiva C-01 y C-02 y la tarjeta GC-DEMO-0001
- * (docs/09-datos-demo.md), si no existen: los comparten todas las corridas.
+ * y una orden de compra suya, para registrar tarjetas sin crearlos en el formulario. `asignacion`
+ * simula la primera asignación de una tarjeta Disponible, que llega con T3.2: la deja Asignada con
+ * su movimiento «Asignación», a nombre de la cuenta. `carga-demo` deja activos los valores de los
+ * archivos de carga masiva C-01 y C-02 y la tarjeta GC-DEMO-0001 (docs/09-datos-demo.md), si no
+ * existen: los comparten todas las corridas.
  */
 import { db } from '../../../src/server/db';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
@@ -111,6 +114,34 @@ async function principal([comando, correo, ...resto]: string[]) {
     });
     await db.cuentaContable.create({
       data: { codigo: `C-${sufijo}`, nombre: `Cuenta de prueba ${sufijo}` },
+    });
+    return;
+  }
+
+  if (comando === 'asignacion') {
+    const identificador = correo;
+    const [cuenta] = resto;
+    if (!cuenta) throw new Error('Falta el correo');
+    const usuario = await db.user.findUniqueOrThrow({
+      where: { email: cuenta },
+      select: { id: true },
+    });
+    await db.$transaction(async (tx) => {
+      const tarjeta = await tx.tarjeta.update({
+        where: { identificador, estado: 'DISPONIBLE' },
+        data: { estado: 'ASIGNADA', version: { increment: 1 } },
+        select: { id: true },
+      });
+      await tx.movimientoTarjeta.create({
+        data: {
+          tarjetaId: tarjeta.id,
+          tipo: 'ASIGNACION',
+          estadoAnterior: 'DISPONIBLE',
+          estadoNuevo: 'ASIGNADA',
+          usuarioId: usuario.id,
+          fecha: new Date(),
+        },
+      });
     });
     return;
   }

@@ -17,7 +17,8 @@ export function validarEntornoAlIniciar(): void {
 
 /**
  * Copia el catálogo de permisos del código a la base al iniciar el servidor, para que cada despliegue
- * traiga sus claves nuevas (docs/04-modelo-de-datos.md, «Permiso»). Si la base no responde, lo
+ * traiga sus claves nuevas (docs/04-modelo-de-datos.md, «Permiso»). Va en una transacción, con los
+ * eventos de la bitácora de los permisos nuevos que da a los roles. Si la base no responde, lo
  * registra y el servidor sigue: el servicio de roles vuelve a copiarlo cuando le falta una clave.
  */
 export async function sincronizarPermisosAlIniciar(): Promise<void> {
@@ -25,7 +26,7 @@ export async function sincronizarPermisosAlIniciar(): Promise<void> {
   try {
     const { db } = await import('./db');
     const { sincronizarPermisos } = await import('./servicios/roles');
-    const resultado = await sincronizarPermisos(db);
+    const resultado = await db.$transaction((tx) => sincronizarPermisos(tx));
     if (resultado.creados > 0 || resultado.actualizados > 0) {
       registro.info(resultado, 'Catálogo de permisos copiado a la base');
     }

@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EstadoVacio } from '@/components/comunes/estado-vacio';
 import { FormularioDeTarjeta } from '@/components/tarjetas/formulario-de-tarjeta';
 import { Button } from '@/components/ui/button';
 import { opcionesParaRegistrarTarjeta } from '@/server/consultas/catalogos-de-adquisicion';
 import { etiquetasDeEstados } from '@/server/consultas/estados';
-import { tieneAlcanceNacional } from '@/server/permisos/verificar';
+import { tieneAlcanceNacional, tienePermiso } from '@/server/permisos/verificar';
 import { exigirPermisoEnPagina } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Registro individual de tarjetas' };
@@ -48,11 +49,14 @@ export default async function RegistroIndividualDeTarjetas() {
 
   return (
     <div className="space-y-6">
+      {tienePermiso(usuario, 'tarjetas.ver') && (
+        <EnlaceDeRegreso href="/tarjetas">Volver a Tarjetas</EnlaceDeRegreso>
+      )}
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Registro individual de tarjetas</h1>
         <p className="max-w-3xl text-muted-foreground">
           La tarjeta queda en estado «{disponible}», en custodia de la unidad que elija. Nunca se
-          registra su clave ni su código de canje.
+          registra su clave ni su código de canje. Al registrarla, se abre su ficha.
         </p>
       </div>
       {faltante ? (

@@ -60,6 +60,7 @@ Las claves son fijas. La pantalla de roles las muestra agrupadas por módulo, co
 | | `tarjetas.crear` | Registro individual |
 | | `tarjetas.cargar_masivo` | Carga masiva |
 | | `tarjetas.editar` | Editar datos antes de la primera asignación |
+| | `tarjetas.ajustar_monto` | Ajustar el monto después de la primera asignación |
 | | `tarjetas.cambiar_estado` | Bloquear, desbloquear, anular y cambiar el subestado |
 | | `tarjetas.reemitir` | Registrar reemisión |
 | | `tarjetas.cerrar` | Cierre definitivo |
@@ -117,7 +118,7 @@ Leyenda: ● tiene el permiso. Los permisos de administración solo los tiene el
 | Panel (ver y personalizar) | ● | ● | ● | ● | ● | ● | ● | ● |
 | Panel: definir el panel por defecto de un rol (O.9) | ● | | | | | | | |
 | Tarjetas: ver | ● | ● | ● | ● | ● | ● | ● | |
-| Tarjetas: crear, carga masiva, editar | | ● | ● | | | | | |
+| Tarjetas: crear, carga masiva, editar, ajustar monto | | ● | ● | | | | | |
 | Tarjetas: cambiar estado, reemitir | | ● | ● | | | | | |
 | Tarjetas: cerrar | | ● | ● | | | | | |
 | Asignaciones: ver | ● | ● | ● | ● | ● | ● | ● | |
@@ -145,11 +146,13 @@ Leyenda: ● tiene el permiso. Los permisos de administración solo los tiene el
 
 La semilla carga esta matriz. Después es un dato editable, no código.
 
+Un permiso nuevo que se separa de otro se agrega una sola vez, cuando aparece en el catálogo, a los roles que tienen el permiso del que se separa, con un evento de la plataforma en la bitácora por cada rol. Después es un dato editable como los demás: si el administrador lo quita, no vuelve. Desde T2.4, `tarjetas.ajustar_monto` se separa de `tarjetas.editar` (decisión de la persona, 07/12).
+
 ## Reglas de alcance
 
 | Dato | Cómo se determina su unidad |
 |---|---|
-| Tarjeta | Unidad que la custodia en ese momento. Además la ve toda unidad que la custodió antes (para no perder la trazabilidad). Registrarla exige `tarjetas.crear` sobre la unidad que la custodiará (RN-18) |
+| Tarjeta | Unidad que la custodia en ese momento. Además la ve toda unidad que la custodió antes (para no perder la trazabilidad). Registrarla exige `tarjetas.crear` sobre la unidad que la custodiará (RN-18). Editarla exige `tarjetas.editar`, y ajustar su monto `tarjetas.ajustar_monto`, sobre la unidad que la custodia (T2.4). Exportar el listado exige `reportes.exportar` y `tarjetas.ver`, y el archivo trae solo las tarjetas que el usuario ve: su encabezado no nombra una unidad ni un lote de carga fuera de su alcance (supuesto de T2.4) |
 | Lote de carga masiva | La unidad común más baja de las unidades que custodian sus tarjetas al cargarlo (supuesto de T2.3). Cargar exige `tarjetas.cargar_masivo` sobre la unidad de cada fila: una fila de una unidad fuera de alcance tiene el mismo error que una unidad que no existe. Ver los lotes y anular uno exigen `tarjetas.cargar_masivo` sobre la unidad del lote, y la máquina de estados exige además `tarjetas.cambiar_estado` sobre la unidad que custodia cada tarjeta |
 | Asignación | Unidad de origen y unidad de destino |
 | Rendición, gasto | Unidad del responsable que rinde |
@@ -203,7 +206,7 @@ Las cuentas de demostración (`esCuentaDemo`, `docs/09-datos-demo.md`) no se edi
 
 ## Cómo se implementa
 
-- `src/server/permisos/catalogo.ts`: lista de permisos con su clave, módulo y descripción. Al iniciar, el servidor la copia a la tabla `permiso`, y también la semilla: agrega las claves nuevas y actualiza el módulo y la descripción de las que existen.
+- `src/server/permisos/catalogo.ts`: lista de permisos con su clave, módulo y descripción. Al iniciar, el servidor la copia a la tabla `permiso`, y también la semilla: agrega las claves nuevas y actualiza el módulo y la descripción de las que existen. Una clave nueva que se separa de otra (`PERMISOS_DE_ORIGEN`) se da a los roles que tienen la de origen (ver «Matriz inicial de roles y permisos»).
 - `src/server/sesion.ts`: devuelve el contexto del usuario (identidad, permisos efectivos y unidades de alcance por permiso). Se calcula una vez por petición, con los roles vigentes y activos del usuario: sus permisos se suman, y el alcance de cada permiso son las unidades de las asignaciones cuyo rol lo da. El alcance de cada permiso es la lista de rutas materializadas de sus unidades raíz (`/nac/r08/`): el rol guarda la unidad, y su ruta se lee al armar el contexto, porque cambia si cambia un código. El contexto lleva también los nombres de esos roles, para la bitácora.
 - `src/server/permisos/verificar.ts`: funciones `exigirPermiso(ctx, clave)` y `exigirAlcance(ctx, clave, ruta)`, que exige que la ruta de la unidad del registro empiece con alguna ruta del alcance. Lanzan un error tipificado que el cliente de acciones convierte en respuesta y en evento de bitácora con resultado «Denegado». `unidadesEnAlcance(ctx, clave)` entrega el mismo filtro para aplicarlo dentro de las consultas. `exigirPermisoNacional(ctx, clave)` exige el permiso con alcance en la Dirección Nacional, para lo que vale en toda la institución, como los roles.
 - Una pantalla que exige un permiso que el usuario no tiene responde 403 con `forbidden()` de Next.js y muestra «No tiene permiso para esta acción».

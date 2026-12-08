@@ -8,7 +8,12 @@ import {
   esquemaDeCambioDeSubestado,
   esquemaDeDesbloqueo,
 } from '@/lib/estados-de-tarjeta';
-import { esquemaDeTarjetaNueva } from '@/lib/tarjetas';
+import {
+  esquemaDeAjusteDeMonto,
+  esquemaDeEdicionDeTarjeta,
+  esquemaDeTarjetaNueva,
+} from '@/lib/tarjetas';
+import { LISTADO_DE_TARJETAS } from '@/server/consultas/listado-de-tarjetas';
 import {
   crearOrigenAlRegistrarTarjeta,
   crearProveedorAlRegistrarTarjeta,
@@ -19,6 +24,7 @@ import {
   cambiarSubestadoDeTarjeta,
   desbloquearTarjeta,
 } from '@/server/servicios/estados-de-tarjeta';
+import { exportarTarjetas } from '@/server/servicios/exportaciones';
 import {
   contenidoDe,
   esquemaDeArchivoDeCarga,
@@ -30,12 +36,20 @@ import {
   leerArchivoDeTarjetas,
   revisarCargaDeTarjetas,
 } from '@/server/servicios/carga-de-tarjetas';
-import { registrarTarjeta } from '@/server/servicios/tarjetas';
+import {
+  ajustarMontoDeTarjeta,
+  editarTarjeta,
+  registrarTarjeta,
+} from '@/server/servicios/tarjetas';
 
 import type { DefinicionDeAccion } from '../cliente';
 
+import { filtrosDeListado } from './filtros-de-listado';
+
 /**
- * Acciones de las tarjetas. El registro (C.1, C.3 a C.7) exige `tarjetas.crear`; bloquear,
+ * Acciones de las tarjetas. El registro (C.1, C.3 a C.7) exige `tarjetas.crear`; «Editar» (C.5),
+ * `tarjetas.editar`, y «Ajustar monto» (C.5, RN-16), `tarjetas.ajustar_monto`, y sus servicios los
+ * comprueban sobre la unidad que custodia la tarjeta. Bloquear,
  * desbloquear, anular y cambiar el subestado (C.8, L.4) exigen `tarjetas.cambiar_estado`, y el
  * servicio lo comprueba sobre la unidad que custodia la tarjeta. La carga masiva (C.2, L.5) exige
  * `tarjetas.cargar_masivo`, y el servicio lo comprueba sobre la unidad de cada fila y del lote. Las
@@ -55,6 +69,22 @@ export const accionesDeTarjetas = {
     permiso: 'tarjetas.crear',
     esquema: esquemaDeTarjetaNueva,
     servicio: (entrada, ctx) => registrarTarjeta(entrada, ctx),
+  }),
+  editarTarjeta: definicion({
+    modulo: 'tarjetas',
+    accion: 'EDITAR',
+    descripcion: 'Editó una tarjeta',
+    permiso: 'tarjetas.editar',
+    esquema: esquemaDeEdicionDeTarjeta,
+    servicio: (entrada, ctx) => editarTarjeta(entrada, ctx),
+  }),
+  ajustarMontoDeTarjeta: definicion({
+    modulo: 'tarjetas',
+    accion: 'AJUSTAR_MONTO',
+    descripcion: 'Ajustó el monto de una tarjeta',
+    permiso: 'tarjetas.ajustar_monto',
+    esquema: esquemaDeAjusteDeMonto,
+    servicio: (entrada, ctx) => ajustarMontoDeTarjeta(entrada, ctx),
   }),
   crearProveedor: definicion({
     modulo: 'catalogos',
@@ -135,6 +165,20 @@ export const accionesDeTarjetas = {
     esquema: esquemaDeAnulacionDeLote,
     servicio: (entrada, ctx) => anularLoteDeCarga(entrada, ctx),
     tiempoMaximo: PLAZO_DE_LA_CARGA_MASIVA,
+  }),
+  /**
+   * «Exportar a Excel» del listado (C.8): exige `reportes.exportar`, y el servicio exige además
+   * `tarjetas.ver` y trae solo las tarjetas de su alcance. Tiene el límite de uso de las
+   * exportaciones (docs/08-seguridad.md, sección 9).
+   */
+  exportarTarjetas: definicion({
+    modulo: 'tarjetas',
+    accion: 'EXPORTAR',
+    descripcion: 'Exportó el listado de tarjetas',
+    permiso: 'reportes.exportar',
+    esquema: filtrosDeListado(LISTADO_DE_TARJETAS),
+    servicio: exportarTarjetas,
+    limite: 'exportacion',
   }),
   descargarPlantillaDeTarjetas: definicion({
     modulo: 'tarjetas',

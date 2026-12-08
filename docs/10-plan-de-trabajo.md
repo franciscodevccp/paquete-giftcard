@@ -398,7 +398,7 @@ Qué se construye:
 
 - Listado con filtros, orden, paginación en el servidor y exportación.
 - Ficha con encabezado, acciones según el estado y pestañas «Resumen», «Trazabilidad», «Historial de movimientos» e «Historial».
-- Acciones «Editar», antes de la primera asignación (`tarjetas.editar`), y «Ajustar monto», después de ella, con motivo y evento en la bitácora (C.5, RN-16). Las sumó la persona el 07/12: ninguna tarea las construía.
+- Acciones «Editar», antes de la primera asignación (`tarjetas.editar`), y «Ajustar monto», después de ella (`tarjetas.ajustar_monto`, permiso propio por decisión de la persona del 07/12), con motivo y evento en la bitácora (C.5, RN-16). Las sumó la persona el 07/12: ninguna tarea las construía.
 
 Está terminada cuando:
 

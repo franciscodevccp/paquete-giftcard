@@ -107,7 +107,7 @@ export const detalleDelMotivo = z
   );
 
 /** Motivo escrito, obligatorio: de 10 a 500 caracteres (supuesto de T2.2). */
-const motivoEscrito = z
+export const motivoEscrito = z
   .string()
   .trim()
   .superRefine((texto, contexto) => {

@@ -41,7 +41,7 @@ import {
 import { crearEstructuraBase } from '@/server/servicios/unidades';
 import { CUENTA_DEMO_PROTEGIDA, marcarComoCuentaDemo } from '@/server/servicios/usuarios';
 
-import { desconectarDueno, limpiarBase } from './utilidades/base';
+import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
 import { crearUsuarioDePrueba } from './utilidades/usuarios';
 
 /**
@@ -90,6 +90,11 @@ function unidad(codigo: string) {
 
 function rolPorNombre(nombre: string) {
   return db.rol.findUniqueOrThrow({ where: { nombre } });
+}
+
+/** Copia el catálogo de permisos como al iniciar el servidor: en una transacción. */
+function sincronizar() {
+  return db.$transaction((tx) => sincronizarPermisos(tx));
 }
 
 /** Claves de la matriz de un rol, en orden alfabético. */
@@ -888,23 +893,69 @@ describe('B.1 B.2 L.2 permisos y alcance de las acciones de roles', () => {
 describe('B.2 catálogo de permisos y roles de sistema', () => {
   test('B.2 el catálogo de permisos se copia a la base sin duplicarse y se actualiza si cambia', async () => {
     expect(await db.permiso.count()).toBe(CLAVES_DE_PERMISO.length);
-    expect(await sincronizarPermisos(db)).toEqual({ creados: 0, actualizados: 0 });
+    expect(await sincronizar()).toEqual({ creados: 0, actualizados: 0 });
 
     await db.permiso.update({
       where: { clave: 'tarjetas.ver' },
       data: { modulo: 'Otro módulo', descripcion: 'Descripción antigua' },
     });
-    expect(await sincronizarPermisos(db)).toEqual({ creados: 0, actualizados: 1 });
+    expect(await sincronizar()).toEqual({ creados: 0, actualizados: 1 });
     expect(await db.permiso.findUniqueOrThrow({ where: { clave: 'tarjetas.ver' } })).toMatchObject({
       modulo: 'Tarjetas',
       descripcion: PERMISOS['tarjetas.ver'],
     });
 
     await limpiarBase();
-    expect(await sincronizarPermisos(db)).toEqual({
+    expect(await sincronizar()).toEqual({
       creados: CLAVES_DE_PERMISO.length,
       actualizados: 0,
     });
+  });
+
+  test('B.2 un permiso que se separa de otro se da una sola vez a los roles que tienen el de origen, con su evento en la bitácora', async () => {
+    // La base de antes de T2.4: sin «tarjetas.ajustar_monto», que se separó de «tarjetas.editar».
+    const clave = 'tarjetas.ajustar_monto';
+    const dueno = clienteDueno();
+    await dueno.rolPermiso.deleteMany({ where: { permiso: { clave } } });
+    await dueno.permiso.delete({ where: { clave } });
+    const conEditar = await db.rol.findMany({
+      where: { permisos: { some: { permiso: { clave: 'tarjetas.editar' } } } },
+      select: { id: true, nombre: true, version: true },
+      orderBy: { nombre: 'asc' },
+    });
+    expect(conEditar.map((rol) => rol.nombre)).toEqual(['Encargado regional', 'Gestión nacional']);
+
+    expect(await sincronizar()).toEqual({ creados: 1, actualizados: 0 });
+    for (const rol of conEditar) {
+      expect(await clavesDe(rol.id)).toContain(clave);
+      expect((await db.rol.findUniqueOrThrow({ where: { id: rol.id } })).version).toBe(
+        rol.version + 1,
+      );
+    }
+    const eventos = await db.eventoAuditoria.findMany({
+      where: { modulo: 'roles', accion: 'EDITAR', usuarioId: null },
+      orderBy: { id: 'asc' },
+    });
+    expect(eventos.map((evento) => evento.entidadFolio).sort()).toEqual([
+      'Encargado regional',
+      'Gestión nacional',
+    ]);
+    expect(eventos[0]).toMatchObject({
+      entidadTipo: 'Rol',
+      resultado: 'OK',
+      usuarioNombre: null,
+      descripcion: `Agregó al rol «${eventos[0]?.entidadFolio}» el permiso nuevo «${PERMISOS[clave]}», porque tiene «${PERMISOS['tarjetas.editar']}»`,
+    });
+    expect((eventos[0]?.datosDespues as { permisos: string[] }).permisos).toContain(clave);
+    expect((eventos[0]?.datosAntes as { permisos: string[] }).permisos).not.toContain(clave);
+
+    // Si después el administrador se lo quita a un rol, no vuelve.
+    const [primero] = conEditar;
+    if (!primero) throw new Error('Faltan roles con «tarjetas.editar»');
+    await db.rolPermiso.deleteMany({ where: { rolId: primero.id, permiso: { clave } } });
+    expect(await sincronizar()).toEqual({ creados: 0, actualizados: 0 });
+    expect(await clavesDe(primero.id)).not.toContain(clave);
+    expect(await db.eventoAuditoria.count({ where: { usuarioId: null, modulo: 'roles' } })).toBe(2);
   });
 
   test('B.1 L.2 los ocho roles de sistema traen la matriz inicial, y crearlos de nuevo no los duplica ni toca su matriz', async () => {

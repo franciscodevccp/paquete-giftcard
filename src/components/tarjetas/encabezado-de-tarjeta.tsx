@@ -1,3 +1,4 @@
+import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { NavegacionDeSecciones, type Seccion } from '@/components/comunes/navegacion-de-secciones';
 import { formatearFechaCalendario, formatearMonto } from '@/lib/formato';
@@ -5,17 +6,20 @@ import type { FichaDeTarjeta } from '@/server/consultas/tarjetas';
 
 import { AccionesDeTarjeta } from './acciones-de-tarjeta';
 
-/** Pestañas de la ficha de la tarjeta. T2.4 agrega «Resumen», en /tarjetas/[id]. */
+/** Pestañas de la ficha de la tarjeta (docs/06-modulos-y-pantallas.md, `/tarjetas/[id]`). */
 function seccionesDeLaTarjeta(id: string): Seccion[] {
   return [
+    { titulo: 'Resumen', href: `/tarjetas/${id}` },
+    { titulo: 'Trazabilidad', href: `/tarjetas/${id}/trazabilidad` },
     { titulo: 'Historial de movimientos', href: `/tarjetas/${id}/movimientos` },
     { titulo: 'Historial', href: `/tarjetas/${id}/historial` },
   ];
 }
 
 /**
- * Encabezado de la ficha de una tarjeta (C.8, C.9): identificador, estado y subestado, monto, unidad
- * que la custodia y vencimiento, con las acciones que cambian su estado y las pestañas de la ficha.
+ * Encabezado de la ficha de una tarjeta (A.2, C.5, C.8, C.9): identificador, estado y subestado,
+ * monto asignado, saldo disponible, unidad que la custodia y vencimiento, con las acciones que
+ * cambian la tarjeta y las pestañas de la ficha.
  */
 export function EncabezadoDeTarjeta({
   ficha,
@@ -27,6 +31,7 @@ export function EncabezadoDeTarjeta({
 }) {
   return (
     <div className="space-y-6">
+      <EnlaceDeRegreso href="/tarjetas">Volver a Tarjetas</EnlaceDeRegreso>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold break-all">{ficha.identificador}</h1>
@@ -51,6 +56,8 @@ export function EncabezadoDeTarjeta({
       <dl className="grid max-w-xl gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-muted-foreground">Monto asignado</dt>
         <dd>{formatearMonto(ficha.montoInicial)}</dd>
+        <dt className="text-muted-foreground">Saldo disponible</dt>
+        <dd>{formatearMonto(ficha.saldoDisponible)}</dd>
         <dt className="text-muted-foreground">Unidad que custodia</dt>
         <dd className="break-words">
           {ficha.unidad.codigo} · {ficha.unidad.nombre}

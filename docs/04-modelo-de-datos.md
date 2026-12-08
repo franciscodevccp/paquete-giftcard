@@ -179,7 +179,7 @@ Requisitos C.2 y L.5.
 | `proveedorId` | FK | C.4 |
 | `origenId` | FK | C.3 |
 | `imputacionId`, `cuentaContableId` | FK | C.6 |
-| `montoInicial` | entero | Monto asignado a la tarjeta. C.5 |
+| `montoInicial` | entero | Monto asignado a la tarjeta. C.5. Después de la primera asignación solo cambia con «Ajustar monto» (RN-16) |
 | `fechaAdquisicion` | fecha | |
 | `fechaVencimiento` | fecha | Opcional |
 | `estado` | enum | Ver abajo. C.8 |
@@ -220,6 +220,7 @@ Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
 | `unidadOrigenId`, `unidadDestinoId` | FK | Para custodia |
 | `responsableOrigenId`, `responsableDestinoId` | FK | Para custodia |
 | `monto` | entero | Cuando aplica |
+| `montoAnterior` | entero | En un ajuste de monto, el monto asignado antes del ajuste (T2.4) |
 | `motivoId`, `detalle` | | Motivo de catálogo y texto libre |
 | `referenciaTipo`, `referenciaId` | | Registro que originó el movimiento |
 | `documentoId` | FK | Comprobante asociado |
@@ -228,7 +229,8 @@ Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
 - Solo de inserción, como la bitácora: la aplicación no puede modificar ni borrar filas, y un disparador lo rechaza.
 - `motivoId` es un valor del catálogo de la acción (`MOTIVO_BLOQUEO`, `MOTIVO_ANULACION`). `detalle`, hasta 500 caracteres.
 - El movimiento `REGISTRO` lleva la unidad que recibe la tarjeta en custodia (`unidadDestinoId`) y el monto asignado (`monto`).
-- T2.2 crea la tabla con todos sus campos, salvo `documentoId`, que llega con el almacén de documentos (T4.1). Su migración crea el movimiento `REGISTRO` de las tarjetas registradas antes.
+- El movimiento `AJUSTE_MONTO` lleva el monto asignado nuevo (`monto`) y el anterior (`montoAnterior`), mayores que cero y distintos. Lo dejan «Ajustar monto», con su motivo en `detalle`, y «Editar» cuando cambia el monto (T2.4). `CHECK`: `montoAnterior` existe solo en ese movimiento, y ese movimiento siempre lo tiene.
+- T2.2 crea la tabla con todos sus campos, salvo `documentoId`, que llega con el almacén de documentos (T4.1), y `montoAnterior`, que agrega T2.4. Su migración crea el movimiento `REGISTRO` de las tarjetas registradas antes.
 
 ---
 

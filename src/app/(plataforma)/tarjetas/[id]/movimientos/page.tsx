@@ -58,6 +58,18 @@ function CustodiaDelMovimiento({ fila }: { fila: FilaDeMovimiento }) {
   );
 }
 
+/** Monto del movimiento. En un ajuste, el monto anterior y el nuevo (C.5, C.9). */
+function MontoDelMovimiento({ fila }: { fila: FilaDeMovimiento }) {
+  if (fila.monto === null) return SIN_DATO;
+  if (fila.montoAnterior === null) return formatearMonto(fila.monto);
+  return (
+    <span className="whitespace-nowrap">
+      {formatearMonto(fila.montoAnterior)} <span aria-hidden>→</span>
+      <span className="sr-only">pasa a</span> {formatearMonto(fila.monto)}
+    </span>
+  );
+}
+
 /** Motivo del catálogo y su detalle, o el motivo escrito. */
 function MotivoDelMovimiento({ fila }: { fila: FilaDeMovimiento }) {
   if (!fila.motivo && !fila.detalle) return SIN_DATO;
@@ -88,7 +100,7 @@ const COLUMNAS: ColumnaDeTabla<FilaDeMovimiento, 'fecha'>[] = [
     clave: 'monto',
     titulo: 'Monto',
     alineacion: 'derecha',
-    celda: (fila) => (fila.monto === null ? SIN_DATO : formatearMonto(fila.monto)),
+    celda: (fila) => <MontoDelMovimiento fila={fila} />,
   },
   { clave: 'motivo', titulo: 'Motivo', celda: (fila) => <MotivoDelMovimiento fila={fila} /> },
   {
@@ -99,9 +111,9 @@ const COLUMNAS: ColumnaDeTabla<FilaDeMovimiento, 'fecha'>[] = [
 ];
 
 /**
- * Historial de movimientos de la tarjeta (C.9): registro, cambios de estado y de subestado, y desde
- * las fases siguientes custodia, asignación, gastos y reintegros, en orden cronológico, con usuario,
- * fecha y motivo. Lo ve quien tiene `tarjetas.ver` sobre la unidad que custodia la tarjeta.
+ * Historial de movimientos de la tarjeta (C.9): registro, cambios de estado y de subestado, ajustes
+ * de monto, y desde las fases siguientes custodia, asignación, gastos y reintegros, en orden
+ * cronológico, con usuario, fecha y motivo. Lo ve quien tiene `tarjetas.ver` sobre la unidad que custodia la tarjeta.
  */
 export default async function MovimientosDeLaTarjeta({
   params,

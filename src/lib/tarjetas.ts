@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { motivoEscrito } from './estados-de-tarjeta';
 import { leerDia } from './fechas';
 
 /**
@@ -107,25 +108,102 @@ export function aTextoDeDia(fecha: Date): string {
   return fecha.toISOString().slice(0, 10);
 }
 
+/**
+ * Datos del registro de una tarjeta (C.1, C.3 a C.7). Los comparten el registro individual y
+ * «Editar» (C.5), que no cambia la unidad que la custodia: esa cambia con el traspaso (T3.1).
+ */
+const datosDelRegistro = {
+  identificador: identificadorDeTarjeta,
+  proveedorId: z.uuid('Elija el proveedor.'),
+  origenId: z.uuid('Elija el origen de la adquisición.'),
+  montoInicial: montoEnPesos('Ingrese el monto asignado.'),
+  imputacionId: z.uuid('Elija la imputación presupuestaria.'),
+  cuentaContableId: z.uuid('Elija la cuenta contable.'),
+  fechaAdquisicion: dia('Ingrese la fecha de adquisición.'),
+  fechaVencimiento: diaOpcional,
+};
+
+/** La fecha de vencimiento, si la hay, no es anterior a la de adquisición. */
+function fechasEnOrden(datos: { fechaAdquisicion: string; fechaVencimiento: string }): boolean {
+  return datos.fechaVencimiento === '' || datos.fechaVencimiento >= datos.fechaAdquisicion;
+}
+
+const FECHAS_FUERA_DE_ORDEN = {
+  path: ['fechaVencimiento'],
+  message: 'La fecha de vencimiento no puede ser anterior a la de adquisición.',
+};
+
+const tarjetaId = z.uuid('Falta la tarjeta.');
+
+const version = z.number().int().min(0);
+
 /** Registro individual de una tarjeta (C.1). */
 export const esquemaDeTarjetaNueva = z
   .object({
-    identificador: identificadorDeTarjeta,
-    proveedorId: z.uuid('Elija el proveedor.'),
-    origenId: z.uuid('Elija el origen de la adquisición.'),
-    montoInicial: montoEnPesos('Ingrese el monto asignado.'),
-    imputacionId: z.uuid('Elija la imputación presupuestaria.'),
-    cuentaContableId: z.uuid('Elija la cuenta contable.'),
-    fechaAdquisicion: dia('Ingrese la fecha de adquisición.'),
-    fechaVencimiento: diaOpcional,
+    ...datosDelRegistro,
     unidadCustodiaId: z.uuid('Elija la unidad que custodia la tarjeta.'),
   })
-  .refine(
-    (datos) => datos.fechaVencimiento === '' || datos.fechaVencimiento >= datos.fechaAdquisicion,
-    {
-      path: ['fechaVencimiento'],
-      message: 'La fecha de vencimiento no puede ser anterior a la de adquisición.',
-    },
-  );
+  .refine(fechasEnOrden, FECHAS_FUERA_DE_ORDEN);
 
 export type TarjetaNueva = z.output<typeof esquemaDeTarjetaNueva>;
+
+/**
+ * Estados en que se editan los datos del registro (C.5, supuesto de T2.4): los de una tarjeta que
+ * todavía no se usa. Además, nunca debe haber sido asignada.
+ */
+export const ESTADOS_QUE_SE_EDITAN: readonly string[] = ['DISPONIBLE', 'BLOQUEADA'];
+
+/**
+ * Estados en que el monto ya no se ajusta (supuesto de T2.4): los finales, y los de una tarjeta
+ * reemplazada por otra o con su saldo devuelto.
+ */
+export const ESTADOS_SIN_AJUSTE_DE_MONTO: readonly string[] = [
+  'ANULADA',
+  'CERRADA',
+  'REEMITIDA',
+  'REINTEGRADA',
+];
+
+/** Por qué no se editan los datos de una tarjeta que ya fue asignada (C.5, RN-16). */
+export const TARJETA_YA_ASIGNADA =
+  'La tarjeta ya fue asignada: sus datos no se editan. Su monto cambia con «Ajustar monto».';
+
+/**
+ * Por qué no se editan los datos del registro de una tarjeta (C.5), o null si se editan. Si fue
+ * asignada y su monto todavía se ajusta, indica «Ajustar monto».
+ */
+export function impedimentoParaEditar(tarjeta: {
+  estado: string;
+  etiquetaDelEstado: string;
+  fueAsignada: boolean;
+}): string | null {
+  if (tarjeta.fueAsignada && !ESTADOS_SIN_AJUSTE_DE_MONTO.includes(tarjeta.estado)) {
+    return TARJETA_YA_ASIGNADA;
+  }
+  if (!ESTADOS_QUE_SE_EDITAN.includes(tarjeta.estado)) {
+    return `Una tarjeta «${tarjeta.etiquetaDelEstado}» no se edita.`;
+  }
+  return null;
+}
+
+/** Los datos que muestra el formulario de «Editar»: los del registro, sin la unidad. */
+export const esquemaDeDatosDeTarjeta = z
+  .object(datosDelRegistro)
+  .refine(fechasEnOrden, FECHAS_FUERA_DE_ORDEN);
+
+/** «Editar» (C.5): los datos del registro de una tarjeta que nunca fue asignada. */
+export const esquemaDeEdicionDeTarjeta = z
+  .object({ tarjetaId, version, ...datosDelRegistro })
+  .refine(fechasEnOrden, FECHAS_FUERA_DE_ORDEN);
+
+export type EdicionDeTarjeta = z.output<typeof esquemaDeEdicionDeTarjeta>;
+
+/** «Ajustar monto» (C.5, RN-16): después de la primera asignación, con motivo escrito. */
+export const esquemaDeAjusteDeMonto = z.object({
+  tarjetaId,
+  version,
+  montoNuevo: montoEnPesos('Ingrese el monto nuevo.'),
+  detalle: motivoEscrito,
+});
+
+export type AjusteDeMonto = z.output<typeof esquemaDeAjusteDeMonto>;

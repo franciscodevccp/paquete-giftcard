@@ -14,16 +14,26 @@ export type ColumnaDeExcel<F> = {
   titulo: string;
   /** Ancho, en caracteres. */
   ancho: number;
-  valor: (fila: F) => string | Date | null;
+  valor: (fila: F) => string | number | Date | null;
+  /**
+   * Cómo se lee el valor. Por defecto, una fecha es un instante, que se muestra con su hora en Chile.
+   * `dia`: una fecha sin hora (`@db.Date`), como la de adquisición. `monto`: pesos, sin decimales.
+   */
+  formato?: 'dia' | 'monto';
 };
 
 /** Caracteres de control que no caben en el XML de una planilla. */
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
 
-function celda(valor: string | Date | null): Cell {
+function celda(valor: string | number | Date | null, formato?: 'dia' | 'monto'): Cell {
   if (valor === null) return null;
   if (valor instanceof Date) {
+    // Una fecha sin hora llega a medianoche UTC: pasarla a hora de Chile la correría al día anterior.
+    if (formato === 'dia') return { value: valor, type: Date, format: 'dd-mm-yyyy' };
     return { value: horaDeChileComoUtc(valor), type: Date, format: 'dd-mm-yyyy hh:mm:ss' };
+  }
+  if (typeof valor === 'number') {
+    return { value: valor, type: Number, format: formato === 'monto' ? '"$"#,##0' : '#,##0' };
   }
   return { value: valor.replace(CONTROL, ''), type: String };
 }
@@ -49,7 +59,9 @@ export async function armarExcel<F>(
     [{ value: `${formatearEntero(filas.length)} filas`, type: String }],
     [null],
     columnas.map((columna): Cell => ({ value: columna.titulo, type: String, ...NEGRITA })),
-    ...filas.map((fila): Row => columnas.map((columna) => celda(columna.valor(fila)))),
+    ...filas.map((fila): Row =>
+      columnas.map((columna) => celda(columna.valor(fila), columna.formato)),
+    ),
   ];
   const archivo = await writeXlsxFile(datos, {
     sheet: titulo.slice(0, 31),

@@ -1,10 +1,104 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
+
+import { EncabezadoDeTarjeta } from '@/components/tarjetas/encabezado-de-tarjeta';
+import { formatearFechaCalendario, formatearFechaHora, formatearMonto } from '@/lib/formato';
+import { obtenerFichaDeTarjeta, obtenerResumenDeTarjeta } from '@/server/consultas/tarjetas';
+import { exigirPermisoEnPagina } from '@/server/sesion';
+
+export const metadata: Metadata = { title: 'Ficha de la tarjeta' };
+
+/** Un grupo de datos de la ficha, con su título. */
+function Grupo({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <h2 id={id} className="text-lg font-semibold">
+        {titulo}
+      </h2>
+      <dl className="grid max-w-3xl gap-x-6 gap-y-2 text-sm sm:grid-cols-[14rem_1fr]">
+        {children}
+      </dl>
+    </section>
+  );
+}
+
+function Dato({ termino, children }: { termino: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{termino}</dt>
+      <dd className="break-words">{children}</dd>
+    </>
+  );
+}
 
 /**
- * Ficha de la tarjeta (C.8, C.9). Hasta que T2.4 agregue la pestaña «Resumen», abre en el historial
- * de movimientos, que comprueba el permiso y el alcance.
+ * «Resumen» de la ficha de la tarjeta (C.1, C.3 a C.6, C.8): los datos de la adquisición, el monto y
+ * el saldo, la custodia y el registro. Lo ve quien tiene `tarjetas.ver` sobre la unidad que la
+ * custodia; fuera del alcance, la tarjeta no existe.
  */
-export default async function FichaDeTarjeta({ params }: { params: Promise<{ id: string }> }) {
+export default async function ResumenDeLaTarjeta({ params }: { params: Promise<{ id: string }> }) {
+  const usuario = await exigirPermisoEnPagina('tarjetas.ver');
   const { id } = await params;
-  redirect(`/tarjetas/${encodeURIComponent(id)}/movimientos`);
+  const [ficha, resumen] = await Promise.all([
+    obtenerFichaDeTarjeta(usuario, id),
+    obtenerResumenDeTarjeta(usuario, id),
+  ]);
+  if (!ficha || !resumen) notFound();
+
+  return (
+    <div className="space-y-8">
+      <EncabezadoDeTarjeta ficha={ficha} actual={`/tarjetas/${ficha.id}`} />
+
+      <Grupo id="adquisicion" titulo="Adquisición">
+        <Dato termino="Proveedor">{resumen.proveedor}</Dato>
+        <Dato termino="Origen de la adquisición">{resumen.origen}</Dato>
+        <Dato termino="Fecha de adquisición">
+          {formatearFechaCalendario(resumen.fechaAdquisicion)}
+        </Dato>
+        <Dato termino="Fecha de vencimiento">
+          {resumen.fechaVencimiento ? formatearFechaCalendario(resumen.fechaVencimiento) : '—'}
+        </Dato>
+        <Dato termino="Imputación presupuestaria">{resumen.imputacion}</Dato>
+        <Dato termino="Cuenta contable">{resumen.cuentaContable}</Dato>
+      </Grupo>
+
+      <Grupo id="monto-y-saldo" titulo="Monto y saldo">
+        <Dato termino="Monto asignado">{formatearMonto(resumen.montoInicial)}</Dato>
+        <Dato termino="Saldo disponible">
+          {formatearMonto(resumen.saldoDisponible)}
+          <span className="block text-xs text-muted-foreground">
+            El monto asignado menos lo transferido, lo gastado y lo reintegrado.
+          </span>
+        </Dato>
+      </Grupo>
+
+      <Grupo id="custodia" titulo="Custodia">
+        <Dato termino="Unidad que custodia">{resumen.unidad}</Dato>
+        <Dato termino="Región">{resumen.region ?? '—'}</Dato>
+      </Grupo>
+
+      <Grupo id="registro" titulo="Registro">
+        <Dato termino="Registrada el">{formatearFechaHora(resumen.registradaEn)}</Dato>
+        <Dato termino="Registrada por">{resumen.registradaPor ?? 'Sistema'}</Dato>
+        <Dato termino="Forma de registro">
+          {resumen.lote ? (
+            <>
+              Carga masiva, archivo «{resumen.lote.archivo}» del{' '}
+              {formatearFechaHora(resumen.lote.fecha)}.{' '}
+              <Link
+                href={`/tarjetas?lote=${resumen.lote.id}`}
+                className="inline-flex min-h-11 items-center font-medium underline md:min-h-0"
+              >
+                Ver las tarjetas del lote
+              </Link>
+            </>
+          ) : (
+            'Registro individual'
+          )}
+        </Dato>
+      </Grupo>
+    </div>
+  );
 }

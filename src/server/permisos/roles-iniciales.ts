@@ -33,6 +33,7 @@ const OPERACION_DE_TARJETAS = [
   'tarjetas.crear',
   'tarjetas.cargar_masivo',
   'tarjetas.editar',
+  'tarjetas.ajustar_monto',
   'tarjetas.cambiar_estado',
   'tarjetas.reemitir',
   'tarjetas.cerrar',

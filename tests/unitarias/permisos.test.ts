@@ -61,10 +61,11 @@ const CLAVES_DE_CADA_FILA: Record<string, readonly ClaveDePermiso[]> = {
   'Panel (ver y personalizar)': ['panel.ver', 'panel.personalizar'],
   'Panel: definir el panel por defecto de un rol (O.9)': ['panel.definir_por_defecto'],
   'Tarjetas: ver': ['tarjetas.ver'],
-  'Tarjetas: crear, carga masiva, editar': [
+  'Tarjetas: crear, carga masiva, editar, ajustar monto': [
     'tarjetas.crear',
     'tarjetas.cargar_masivo',
     'tarjetas.editar',
+    'tarjetas.ajustar_monto',
   ],
   'Tarjetas: cambiar estado, reemitir': ['tarjetas.cambiar_estado', 'tarjetas.reemitir'],
   'Tarjetas: cerrar': ['tarjetas.cerrar'],
@@ -145,7 +146,8 @@ describe('B.2 catálogo de permisos', () => {
       permite: PERMISOS[clave],
     }));
 
-    expect(catalogoDeLasBases()).toHaveLength(52);
+    // 52 claves hasta T2.3; T2.4 separa `tarjetas.ajustar_monto` de `tarjetas.editar` (docs/03).
+    expect(catalogoDeLasBases()).toHaveLength(53);
     expect(catalogo).toEqual(catalogoDeLasBases());
   });
 

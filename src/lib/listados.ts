@@ -21,9 +21,11 @@ export type ParametrosDeBusqueda = Record<string, string | string[] | undefined>
 
 /**
  * Un filtro de la URL: una lista cerrada de valores permitidos, texto libre (recortado como la
- * búsqueda) o un día escrito «aaaa-mm-dd», que la consulta lee en hora de Chile.
+ * búsqueda), un día escrito «aaaa-mm-dd», que la consulta lee en hora de Chile, o el identificador
+ * (UUID) de un registro, como un proveedor o una unidad: la consulta lo busca dentro del alcance del
+ * usuario, y uno ajeno no devuelve nada.
  */
-export type TipoDeFiltro = readonly string[] | 'texto' | 'dia';
+export type TipoDeFiltro = readonly string[] | 'texto' | 'dia' | 'identificador';
 
 export type ConfiguracionDeListado<O extends string, F extends string> = {
   /** Columnas por las que se puede ordenar. */
@@ -58,6 +60,7 @@ const textoLibre = z.string().transform((texto) => texto.trim().slice(0, LARGO_M
 function esquemaDeFiltro(tipo: TipoDeFiltro): z.ZodType<string> {
   if (tipo === 'texto') return textoLibre;
   if (tipo === 'dia') return z.string().refine((texto) => leerDia(texto) !== null);
+  if (tipo === 'identificador') return z.uuid();
   return z.string().refine((texto) => tipo.includes(texto));
 }
 

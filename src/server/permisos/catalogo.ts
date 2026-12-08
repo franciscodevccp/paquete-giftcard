@@ -11,6 +11,7 @@ export const PERMISOS = {
   'tarjetas.crear': 'Registro individual',
   'tarjetas.cargar_masivo': 'Carga masiva',
   'tarjetas.editar': 'Editar datos antes de la primera asignación',
+  'tarjetas.ajustar_monto': 'Ajustar el monto después de la primera asignación',
   'tarjetas.cambiar_estado': 'Bloquear, desbloquear, anular y cambiar el subestado',
   'tarjetas.reemitir': 'Registrar reemisión',
   'tarjetas.cerrar': 'Cierre definitivo',
@@ -59,6 +60,16 @@ export const PERMISOS = {
 } as const;
 
 export type ClaveDePermiso = keyof typeof PERMISOS;
+
+/**
+ * Permisos que se separaron de otro (docs/03-roles-y-permisos.md, «Matriz inicial de roles y
+ * permisos»): la primera vez que aparecen en la base, se dan a los roles que tienen el de origen.
+ * Después son un dato editable más: si el administrador los quita, no vuelven.
+ */
+export const PERMISOS_DE_ORIGEN: Readonly<Partial<Record<ClaveDePermiso, ClaveDePermiso>>> = {
+  // T2.4: ajustar el monto después de la primera asignación (C.5, RN-16).
+  'tarjetas.ajustar_monto': 'tarjetas.editar',
+};
 
 /** Módulos del catálogo, en el orden de la matriz de permisos, con su nombre en pantalla. */
 export const MODULOS_DE_PERMISO = {

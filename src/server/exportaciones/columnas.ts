@@ -15,10 +15,14 @@ import {
   type COLUMNAS_DEL_ACCESO,
 } from '@/server/consultas/auditoria';
 import type { Prisma } from '@/generated/prisma/client';
+import type { TarjetaExportada } from '@/server/servicios/exportaciones';
 
 import type { ColumnaDeExcel } from './excel';
 
-/** Columnas de los archivos exportados de la auditoría: las mismas palabras que la pantalla. */
+/**
+ * Columnas de los archivos exportados de la auditoría y del listado de tarjetas: las mismas palabras
+ * que la pantalla.
+ */
 
 type EventoExportado = Prisma.EventoAuditoriaGetPayload<{
   select: typeof COLUMNAS_DE_LA_FILA & {
@@ -88,4 +92,40 @@ export const COLUMNAS_DE_ACCESOS: readonly ColumnaDeExcel<AccesoExportado>[] = [
   { titulo: 'Detalle', ancho: 40, valor: (acceso) => aFilaDeAcceso(acceso).detalle || null },
   { titulo: 'IP', ancho: 16, valor: (acceso) => acceso.ip },
   { titulo: 'Navegador', ancho: 28, valor: (acceso) => aFilaDeAcceso(acceso).navegador },
+];
+
+export const COLUMNAS_DE_TARJETAS: readonly ColumnaDeExcel<TarjetaExportada>[] = [
+  { titulo: 'Identificador', ancho: 22, valor: (tarjeta) => tarjeta.identificador },
+  { titulo: 'Proveedor', ancho: 36, valor: (tarjeta) => tarjeta.proveedor },
+  { titulo: 'Origen de la adquisición', ancho: 30, valor: (tarjeta) => tarjeta.origen },
+  {
+    titulo: 'Monto asignado',
+    ancho: 16,
+    valor: (tarjeta) => tarjeta.montoInicial,
+    formato: 'monto',
+  },
+  {
+    titulo: 'Saldo disponible',
+    ancho: 16,
+    valor: (tarjeta) => tarjeta.saldoDisponible,
+    formato: 'monto',
+  },
+  { titulo: 'Estado', ancho: 14, valor: (tarjeta) => tarjeta.estado },
+  { titulo: 'Subestado', ancho: 20, valor: (tarjeta) => tarjeta.subestado },
+  { titulo: 'Unidad que custodia', ancho: 40, valor: (tarjeta) => tarjeta.unidad },
+  { titulo: 'Región', ancho: 24, valor: (tarjeta) => tarjeta.region },
+  { titulo: 'Imputación presupuestaria', ancho: 16, valor: (tarjeta) => tarjeta.imputacion },
+  { titulo: 'Cuenta contable', ancho: 16, valor: (tarjeta) => tarjeta.cuentaContable },
+  {
+    titulo: 'Fecha de adquisición',
+    ancho: 14,
+    valor: (tarjeta) => tarjeta.fechaAdquisicion,
+    formato: 'dia',
+  },
+  {
+    titulo: 'Fecha de vencimiento',
+    ancho: 14,
+    valor: (tarjeta) => tarjeta.fechaVencimiento,
+    formato: 'dia',
+  },
 ];

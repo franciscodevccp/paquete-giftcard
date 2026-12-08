@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import { BotonExportar } from '@/components/comunes/boton-exportar';
+import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { FiltrosDeListado } from '@/components/comunes/filtros-de-listado';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
@@ -25,6 +27,7 @@ import {
 } from '@/server/consultas/lotes-de-carga';
 import { motivosParaElegir } from '@/server/consultas/tarjetas';
 import { leerParametrosDeCarga } from '@/server/parametros';
+import { tienePermiso } from '@/server/permisos/verificar';
 import { exigirPermisoEnPagina } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Carga masiva de tarjetas' };
@@ -51,6 +54,7 @@ export default async function CargaMasivaDeTarjetas({
   const motivos = filas.some((fila) => fila.puedeAnular)
     ? await motivosParaElegir(usuario, PERMISO, 'MOTIVO_ANULACION')
     : [];
+  const veTarjetas = tienePermiso(usuario, 'tarjetas.ver');
 
   const columnas: ColumnaDeTabla<FilaDeLote, OrdenDeLotes>[] = [
     {
@@ -92,23 +96,35 @@ export default async function CargaMasivaDeTarjetas({
     {
       clave: 'acciones',
       titulo: 'Acciones',
-      celda: (fila) =>
-        fila.puedeAnular ? (
-          <AnularLote
-            lote={{
-              id: fila.id,
-              version: fila.version,
-              archivo: fila.archivo,
-              tarjetas: fila.tarjetas,
-            }}
-            motivos={motivos}
-          />
-        ) : null,
+      celda: (fila) => (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {veTarjetas && (
+            <Link
+              href={`/tarjetas?lote=${fila.id}`}
+              className="inline-flex min-h-11 items-center font-medium whitespace-nowrap underline md:min-h-0"
+            >
+              Ver tarjetas
+            </Link>
+          )}
+          {fila.puedeAnular && (
+            <AnularLote
+              lote={{
+                id: fila.id,
+                version: fila.version,
+                archivo: fila.archivo,
+                tarjetas: fila.tarjetas,
+              }}
+              motivos={motivos}
+            />
+          )}
+        </div>
+      ),
     },
   ];
 
   return (
     <div className="space-y-8">
+      {veTarjetas && <EnlaceDeRegreso href="/tarjetas">Volver a Tarjetas</EnlaceDeRegreso>}
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Carga masiva de tarjetas</h1>
         <p className="max-w-2xl text-muted-foreground">

@@ -80,3 +80,11 @@ export function crearAdquisicionDePrueba(sufijo: string): { proveedor: string; o
     origen: `Orden de compra OC${sufijo}`,
   };
 }
+
+/**
+ * Simula la primera asignación de una tarjeta Disponible, a nombre de la cuenta `correo`: la deja
+ * Asignada con su movimiento «Asignación». La asignación llega con T3.2.
+ */
+export function simularAsignacionDePrueba(identificador: string, correo: string): void {
+  preparar(['asignacion', identificador, correo]);
+}

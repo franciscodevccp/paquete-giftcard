@@ -48,7 +48,16 @@ const CONFLICTO = {
   mensaje:
     'Otra persona modificó este registro mientras usted trabajaba. Recargue la página e intente de nuevo.',
 };
-const NINGUNA_ACCION = { bloquear: null, desbloquear: null, anular: null, cambiarSubestado: null };
+// Desde T2.4 la ficha ofrece también «Editar» y «Ajustar monto» (C.5). Las personas de estas pruebas
+// no tienen sus permisos, así que nunca se ofrecen aquí: las prueban listado-y-ficha-de-tarjetas.
+const NINGUNA_ACCION = {
+  bloquear: null,
+  desbloquear: null,
+  anular: null,
+  cambiarSubestado: null,
+  editar: false,
+  ajustarMonto: null,
+};
 const RECUPERADA = 'Se recuperó la tarjeta en la oficina regional.';
 
 type Persona = { id: string; nombre: string };
@@ -1107,6 +1116,7 @@ describe('C.9 historial de movimientos', () => {
         unidadOrigen: null,
         unidadDestino: `R08 · ${biobio.nombre}`,
         monto: 50000,
+        montoAnterior: null,
         motivo: null,
         detalle: null,
         usuario: gestion.nombre,
@@ -1121,6 +1131,7 @@ describe('C.9 historial de movimientos', () => {
         unidadOrigen: null,
         unidadDestino: null,
         monto: null,
+        montoAnterior: null,
         motivo: 'Extravío',
         detalle: 'Se perdió en el traslado.',
         usuario: gestion.nombre,
@@ -1135,6 +1146,7 @@ describe('C.9 historial de movimientos', () => {
         unidadOrigen: null,
         unidadDestino: null,
         monto: null,
+        montoAnterior: null,
         motivo: null,
         detalle: RECUPERADA,
         usuario: encargado.nombre,
@@ -1149,6 +1161,7 @@ describe('C.9 historial de movimientos', () => {
         unidadOrigen: null,
         unidadDestino: null,
         monto: null,
+        montoAnterior: null,
         motivo: 'Tarjeta defectuosa',
         detalle: null,
         usuario: gestion.nombre,

@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import type { Prisma } from '@/generated/prisma/client';
+import type { Prisma, TipoMovimientoTarjeta } from '@/generated/prisma/client';
+import {
+  etiquetaDeCuenta,
+  etiquetaDeImputacion,
+  etiquetaDeOrigen,
+  etiquetaDeProveedor,
+} from '@/lib/catalogos-de-adquisicion';
 import {
   buscarTransicion,
   CODIGO_DEL_MOTIVO_OTRO,
@@ -8,24 +14,39 @@ import {
   type ReglaDeTransicion,
 } from '@/lib/estados-de-tarjeta';
 import type { TonoDeEstado } from '@/lib/estados';
+import { formatearFechaCalendario, formatearMonto } from '@/lib/formato';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
+import { REGIONES } from '@/lib/regiones';
+import {
+  aTextoDeDia,
+  ESTADOS_QUE_SE_EDITAN,
+  ESTADOS_SIN_AJUSTE_DE_MONTO,
+  impedimentoParaEditar,
+} from '@/lib/tarjetas';
 import { db } from '@/server/db';
 import type { ClaveDeCatalogo } from '@/server/configuracion/catalogos';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import { estaEnAlcance, exigirPermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
 
+import {
+  opcionesDeProveedores,
+  type OpcionDeCatalogoDeAdquisicion,
+} from './catalogos-de-adquisicion';
 import { etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
 
 /**
- * Lecturas de la ficha de una tarjeta (C.8, C.9): su encabezado, las acciones que el usuario puede
- * hacer en su estado y su historial de movimientos. Ver la ficha exige `tarjetas.ver` sobre la unidad
- * que custodia la tarjeta (docs/03-roles-y-permisos.md, «Reglas de alcance»); fuera del alcance, la
- * tarjeta no existe para el usuario. T2.4 completa la ficha y agrega el listado.
+ * Lecturas de la ficha de una tarjeta (A.2, C.5, C.8, C.9): su encabezado, las acciones que el
+ * usuario puede hacer en su estado, su resumen, su trazabilidad y su historial de movimientos. Ver la
+ * ficha exige `tarjetas.ver` sobre la unidad que custodia la tarjeta (docs/03-roles-y-permisos.md,
+ * «Reglas de alcance»); fuera del alcance, la tarjeta no existe para el usuario. El listado está en
+ * ./listado-de-tarjetas.ts.
  */
 
 const PERMISO_PARA_VER = 'tarjetas.ver';
 const PERMISO_PARA_CAMBIAR = 'tarjetas.cambiar_estado';
+const PERMISO_PARA_EDITAR: ClaveDePermiso = 'tarjetas.editar';
+const PERMISO_PARA_AJUSTAR: ClaveDePermiso = 'tarjetas.ajustar_monto';
 
 /** El identificador llega desde la URL: si no es un UUID, la tarjeta no existe. */
 function esIdentificador(id: string): boolean {
@@ -52,12 +73,26 @@ export async function buscarTarjetaVisible(
 export type OpcionDeMotivo = { valor: string; etiqueta: string; exigeDetalle: boolean };
 export type OpcionDeSubestado = { valor: string; etiqueta: string };
 
-/** Lo que necesita cada diálogo de la ficha. Null si la acción no se ofrece. */
-export type AccionesDeTarjeta = {
+/** Lo que necesita cada diálogo de la ficha que cambia el estado. Null si no se ofrece. */
+type AccionesDeEstado = {
   bloquear: { motivos: OpcionDeMotivo[]; subestados: OpcionDeSubestado[] } | null;
   desbloquear: { estadoAlQueVuelve: string; subestados: OpcionDeSubestado[] } | null;
   anular: { motivos: OpcionDeMotivo[]; subestados: OpcionDeSubestado[] } | null;
   cambiarSubestado: { subestados: OpcionDeSubestado[] } | null;
+};
+
+/** Las acciones de la ficha. El servidor vuelve a comprobar cada una al ejecutarla. */
+export type AccionesDeTarjeta = AccionesDeEstado & {
+  /**
+   * «Editar» (C.5): la tarjeta está Disponible o Bloqueada, nunca fue asignada y el usuario tiene
+   * `tarjetas.editar` sobre la unidad que la custodia.
+   */
+  editar: boolean;
+  /**
+   * «Ajustar monto» (C.5, RN-16): la tarjeta ya fue asignada, su estado admite el ajuste y el
+   * usuario tiene `tarjetas.ajustar_monto` sobre la unidad que la custodia.
+   */
+  ajustarMonto: { montoActual: number } | null;
 };
 
 export type FichaDeTarjeta = {
@@ -65,6 +100,11 @@ export type FichaDeTarjeta = {
   identificador: string;
   version: number;
   montoInicial: number;
+  /**
+   * Saldo disponible (RN-69): el monto asignado menos lo transferido, lo gastado y lo reintegrado.
+   * Mientras no existan gastos ni reintegros (fases 4 y 6), es igual al monto asignado.
+   */
+  saldoDisponible: number;
   fechaVencimiento: Date | null;
   estado: { codigo: string } & EtiquetaDeEstado;
   subestado: { id: string; nombre: string } | null;
@@ -130,7 +170,7 @@ async function accionesPosibles(
     ruta: string;
   },
   etiquetas: Map<string, EtiquetaDeEstado>,
-): Promise<AccionesDeTarjeta> {
+): Promise<AccionesDeEstado> {
   const ninguna = { bloquear: null, desbloquear: null, anular: null, cambiarSubestado: null };
   if (!estaEnAlcance(usuario, PERMISO_PARA_CAMBIAR, tarjeta.ruta)) return ninguna;
 
@@ -185,6 +225,37 @@ async function accionesPosibles(
   };
 }
 
+/** La tarjeta fue asignada si tiene un movimiento «Asignación» (supuesto de T2.4). */
+async function fueAsignada(id: string): Promise<boolean> {
+  const asignacion = await db.movimientoTarjeta.findFirst({
+    where: { tarjetaId: id, tipo: 'ASIGNACION' },
+    select: { id: true },
+  });
+  return asignacion !== null;
+}
+
+/**
+ * «Editar» antes de la primera asignación y «Ajustar monto» después (C.5, RN-16; supuestos de
+ * T2.4), cada una con su permiso sobre la unidad que custodia la tarjeta.
+ */
+async function accionesDelMonto(
+  usuario: ContextoDeUsuario,
+  tarjeta: { id: string; estado: string; montoInicial: number; ruta: string },
+): Promise<Pick<AccionesDeTarjeta, 'editar' | 'ajustarMonto'>> {
+  const editaria =
+    ESTADOS_QUE_SE_EDITAN.includes(tarjeta.estado) &&
+    estaEnAlcance(usuario, PERMISO_PARA_EDITAR, tarjeta.ruta);
+  const ajustaria =
+    !ESTADOS_SIN_AJUSTE_DE_MONTO.includes(tarjeta.estado) &&
+    estaEnAlcance(usuario, PERMISO_PARA_AJUSTAR, tarjeta.ruta);
+  if (!editaria && !ajustaria) return { editar: false, ajustarMonto: null };
+  const asignada = await fueAsignada(tarjeta.id);
+  return {
+    editar: editaria && !asignada,
+    ajustarMonto: ajustaria && asignada ? { montoActual: tarjeta.montoInicial } : null,
+  };
+}
+
 /** Ficha de una tarjeta que el usuario ve, o null si no existe o está fuera de su alcance. */
 export async function obtenerFichaDeTarjeta(
   usuario: ContextoDeUsuario,
@@ -207,21 +278,30 @@ export async function obtenerFichaDeTarjeta(
   });
   if (!tarjeta) return null;
   const etiquetas = await etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'TARJETA');
-  const acciones = await accionesPosibles(
-    usuario,
-    {
+  const [acciones, delMonto] = await Promise.all([
+    accionesPosibles(
+      usuario,
+      {
+        estado: tarjeta.estado,
+        estadoPrevio: tarjeta.estadoPrevio,
+        subestadoId: tarjeta.subestado?.id ?? null,
+        ruta: tarjeta.unidadCustodia.ruta,
+      },
+      etiquetas,
+    ),
+    accionesDelMonto(usuario, {
+      id: tarjeta.id,
       estado: tarjeta.estado,
-      estadoPrevio: tarjeta.estadoPrevio,
-      subestadoId: tarjeta.subestado?.id ?? null,
+      montoInicial: tarjeta.montoInicial,
       ruta: tarjeta.unidadCustodia.ruta,
-    },
-    etiquetas,
-  );
+    }),
+  ]);
   return {
     id: tarjeta.id,
     identificador: tarjeta.identificador,
     version: tarjeta.version,
     montoInicial: tarjeta.montoInicial,
+    saldoDisponible: tarjeta.montoInicial,
     fechaVencimiento: tarjeta.fechaVencimiento,
     estado: {
       codigo: tarjeta.estado,
@@ -229,7 +309,218 @@ export async function obtenerFichaDeTarjeta(
     },
     subestado: tarjeta.subestado,
     unidad: { codigo: tarjeta.unidadCustodia.codigo, nombre: tarjeta.unidadCustodia.nombre },
-    acciones,
+    acciones: { ...acciones, ...delMonto },
+  };
+}
+
+/** Pestaña «Resumen» de la ficha: los datos de la adquisición y de la custodia (C.1, C.3 a C.6). */
+export type ResumenDeTarjeta = {
+  proveedor: string;
+  /** Tipo y número del origen: orden de compra, convenio o proyecto. */
+  origen: string;
+  imputacion: string;
+  cuentaContable: string;
+  montoInicial: number;
+  saldoDisponible: number;
+  fechaAdquisicion: Date;
+  fechaVencimiento: Date | null;
+  unidad: string;
+  region: string | null;
+  /** Lote de la carga masiva que la registró, si no se registró una a una. */
+  lote: { id: string; archivo: string; fecha: Date } | null;
+  registradaEn: Date;
+  /** Quién la registró, o null si la registró la plataforma. */
+  registradaPor: string | null;
+};
+
+/** Resumen de una tarjeta que el usuario ve, o null si no existe o está fuera de su alcance. */
+export async function obtenerResumenDeTarjeta(
+  usuario: ContextoDeUsuario,
+  id: string,
+): Promise<ResumenDeTarjeta | null> {
+  if (!esIdentificador(id)) return null;
+  const tarjeta = await db.tarjeta.findFirst({
+    where: tarjetaVisible(usuario, id),
+    select: {
+      montoInicial: true,
+      fechaAdquisicion: true,
+      fechaVencimiento: true,
+      creadoEn: true,
+      creadoPor: { select: { name: true } },
+      proveedor: { select: { rut: true, razonSocial: true, nombreFantasia: true } },
+      origen: { select: { tipo: true, numero: true } },
+      imputacion: {
+        select: { codigo: true, subtitulo: true, item: true, asignacion: true, denominacion: true },
+      },
+      cuentaContable: { select: { codigo: true, nombre: true } },
+      unidadCustodia: { select: { codigo: true, nombre: true, regionCodigo: true } },
+      loteCarga: {
+        select: {
+          id: true,
+          creadoEn: true,
+          documentos: { select: { nombreOriginal: true }, orderBy: { subidoEn: 'asc' }, take: 1 },
+        },
+      },
+    },
+  });
+  if (!tarjeta) return null;
+  const region = REGIONES.find((valor) => valor.codigo === tarjeta.unidadCustodia.regionCodigo);
+  return {
+    proveedor: etiquetaDeProveedor(tarjeta.proveedor),
+    origen: etiquetaDeOrigen(tarjeta.origen),
+    imputacion: etiquetaDeImputacion(tarjeta.imputacion),
+    cuentaContable: etiquetaDeCuenta(tarjeta.cuentaContable),
+    montoInicial: tarjeta.montoInicial,
+    saldoDisponible: tarjeta.montoInicial,
+    fechaAdquisicion: tarjeta.fechaAdquisicion,
+    fechaVencimiento: tarjeta.fechaVencimiento,
+    unidad: `${tarjeta.unidadCustodia.codigo} · ${tarjeta.unidadCustodia.nombre}`,
+    region: region?.nombre ?? null,
+    lote: tarjeta.loteCarga
+      ? {
+          id: tarjeta.loteCarga.id,
+          archivo: tarjeta.loteCarga.documentos[0]?.nombreOriginal ?? 'Sin archivo',
+          fecha: tarjeta.loteCarga.creadoEn,
+        }
+      : null,
+    registradaEn: tarjeta.creadoEn,
+    registradaPor: tarjeta.creadoPor?.name ?? null,
+  };
+}
+
+/** Lo que ofrece el formulario de «Editar» y los datos actuales de la tarjeta (C.5). */
+export type EdicionDeTarjetaEnPantalla = {
+  tarjeta: {
+    id: string;
+    identificador: string;
+    version: number;
+    /** Valores actuales, como los escribe el formulario. */
+    valores: {
+      identificador: string;
+      proveedorId: string;
+      origenId: string;
+      montoInicial: string;
+      imputacionId: string;
+      cuentaContableId: string;
+      fechaAdquisicion: string;
+      fechaVencimiento: string;
+    };
+    unidad: string;
+  };
+  /**
+   * Por qué ya no se edita: el estado no lo permite o fue asignada. Null si se edita. La pantalla lo
+   * explica en lugar del formulario.
+   */
+  impedimento: string | null;
+  opciones: {
+    proveedores: OpcionDeCatalogoDeAdquisicion[];
+    origenes: OpcionDeCatalogoDeAdquisicion[];
+    imputaciones: OpcionDeCatalogoDeAdquisicion[];
+    cuentas: OpcionDeCatalogoDeAdquisicion[];
+  };
+};
+
+/** Un valor desactivado se ofrece solo si la tarjeta ya lo tiene, marcado así. */
+function marcarDesactivado(etiqueta: string, activo: boolean): string {
+  return activo ? etiqueta : `${etiqueta} (desactivado)`;
+}
+
+/**
+ * Datos para «Editar» una tarjeta (C.5): exige `tarjetas.editar` sobre la unidad que la custodia;
+ * fuera del alcance, null. Ofrece los valores activos de cada catálogo y el que la tarjeta ya tiene,
+ * aunque esté desactivado.
+ */
+export async function datosParaEditarTarjeta(
+  usuario: ContextoDeUsuario,
+  id: string,
+): Promise<EdicionDeTarjetaEnPantalla | null> {
+  exigirPermiso(usuario, PERMISO_PARA_EDITAR);
+  if (!esIdentificador(id)) return null;
+  const tarjeta = await db.tarjeta.findFirst({
+    where: { id, unidadCustodia: unidadesEnAlcance(usuario, PERMISO_PARA_EDITAR) },
+    select: {
+      id: true,
+      identificador: true,
+      version: true,
+      estado: true,
+      montoInicial: true,
+      proveedorId: true,
+      origenId: true,
+      imputacionId: true,
+      cuentaContableId: true,
+      fechaAdquisicion: true,
+      fechaVencimiento: true,
+      unidadCustodia: { select: { codigo: true, nombre: true } },
+    },
+  });
+  if (!tarjeta) return null;
+  const [etiquetas, asignada, proveedores, origenes, imputaciones, cuentas] = await Promise.all([
+    etiquetasDeEstados(usuario, PERMISO_PARA_EDITAR, 'TARJETA'),
+    fueAsignada(tarjeta.id),
+    opcionesDeProveedores(usuario, PERMISO_PARA_EDITAR, tarjeta.proveedorId),
+    db.origenAdquisicion.findMany({
+      where: { OR: [{ activo: true }, { id: tarjeta.origenId }] },
+      orderBy: [{ tipo: 'asc' }, { numero: 'asc' }],
+      select: { id: true, tipo: true, numero: true, activo: true },
+    }),
+    db.imputacionPresupuestaria.findMany({
+      where: { OR: [{ activa: true }, { id: tarjeta.imputacionId }] },
+      orderBy: { codigo: 'asc' },
+      select: {
+        id: true,
+        codigo: true,
+        subtitulo: true,
+        item: true,
+        asignacion: true,
+        denominacion: true,
+        activa: true,
+      },
+    }),
+    db.cuentaContable.findMany({
+      where: { OR: [{ activa: true }, { id: tarjeta.cuentaContableId }] },
+      orderBy: { codigo: 'asc' },
+      select: { id: true, codigo: true, nombre: true, activa: true },
+    }),
+  ]);
+  const estado = etiquetas.get(tarjeta.estado)?.etiqueta ?? tarjeta.estado;
+  const impedimento = impedimentoParaEditar({
+    estado: tarjeta.estado,
+    etiquetaDelEstado: estado,
+    fueAsignada: asignada,
+  });
+  return {
+    tarjeta: {
+      id: tarjeta.id,
+      identificador: tarjeta.identificador,
+      version: tarjeta.version,
+      valores: {
+        identificador: tarjeta.identificador,
+        proveedorId: tarjeta.proveedorId,
+        origenId: tarjeta.origenId,
+        montoInicial: String(tarjeta.montoInicial),
+        imputacionId: tarjeta.imputacionId,
+        cuentaContableId: tarjeta.cuentaContableId,
+        fechaAdquisicion: aTextoDeDia(tarjeta.fechaAdquisicion),
+        fechaVencimiento: tarjeta.fechaVencimiento ? aTextoDeDia(tarjeta.fechaVencimiento) : '',
+      },
+      unidad: `${tarjeta.unidadCustodia.codigo} · ${tarjeta.unidadCustodia.nombre}`,
+    },
+    impedimento,
+    opciones: {
+      proveedores,
+      origenes: origenes.map((origen) => ({
+        valor: origen.id,
+        etiqueta: marcarDesactivado(etiquetaDeOrigen(origen), origen.activo),
+      })),
+      imputaciones: imputaciones.map((imputacion) => ({
+        valor: imputacion.id,
+        etiqueta: marcarDesactivado(etiquetaDeImputacion(imputacion), imputacion.activa),
+      })),
+      cuentas: cuentas.map((cuenta) => ({
+        valor: cuenta.id,
+        etiqueta: marcarDesactivado(etiquetaDeCuenta(cuenta), cuenta.activa),
+      })),
+    },
   };
 }
 
@@ -252,6 +543,8 @@ export type FilaDeMovimiento = {
   unidadOrigen: string | null;
   unidadDestino: string | null;
   monto: number | null;
+  /** En un ajuste de monto, el monto asignado antes del ajuste. */
+  montoAnterior: number | null;
   motivo: string | null;
   detalle: string | null;
   /** Nombre de quien lo hizo, o null si lo hizo la plataforma. */
@@ -286,6 +579,7 @@ export async function listarMovimientosDeTarjeta(
         estadoAnterior: true,
         estadoNuevo: true,
         monto: true,
+        montoAnterior: true,
         detalle: true,
         subestado: { select: { nombre: true } },
         motivo: { select: { nombre: true } },
@@ -312,9 +606,209 @@ export async function listarMovimientosDeTarjeta(
       unidadOrigen: nombreDeUnidad(movimiento.unidadOrigen),
       unidadDestino: nombreDeUnidad(movimiento.unidadDestino),
       monto: movimiento.monto,
+      montoAnterior: movimiento.montoAnterior,
       motivo: movimiento.motivo?.nombre ?? null,
       detalle: movimiento.detalle,
       usuario: movimiento.usuario?.name ?? null,
     })),
+  };
+}
+
+/**
+ * Etapa del ciclo de vida a la que pertenece cada movimiento (A.2): de la adquisición a la
+ * rendición, la revisión, los movimientos de saldo y el cierre definitivo.
+ */
+const ETAPAS: Record<TipoMovimientoTarjeta, string> = {
+  REGISTRO: 'Adquisición',
+  CAMBIO_ESTADO: 'Estado',
+  CAMBIO_SUBESTADO: 'Estado',
+  VENCIMIENTO: 'Estado',
+  TRASPASO_CUSTODIA: 'Custodia',
+  ASIGNACION: 'Asignación',
+  ANULACION_ASIGNACION: 'Asignación',
+  ENTREGA: 'Entrega',
+  RECEPCION: 'Entrega',
+  GASTO: 'Gastos',
+  RENDICION_ENVIADA: 'Rendición',
+  RENDICION_RESUELTA: 'Revisión',
+  REINTEGRO: 'Movimientos de saldo',
+  DEVOLUCION: 'Movimientos de saldo',
+  AJUSTE_MONTO: 'Movimientos de saldo',
+  REEMISION: 'Reemisión',
+  CIERRE: 'Cierre',
+};
+
+/** Un paso de la línea de tiempo de la tarjeta, con su usuario, su fecha y su hora (A.2). */
+export type PasoDeTrazabilidad = {
+  id: string;
+  fecha: Date;
+  /** Etapa del ciclo de vida: «Adquisición», «Asignación», «Movimientos de saldo»… */
+  etapa: string;
+  /** El movimiento: «Registro», «Cambio de estado», «Ajuste de monto»… */
+  titulo: string;
+  /** Lo que pasó, en frases cortas. */
+  descripcion: string[];
+  /** Motivo del catálogo, motivo escrito o detalle, si lo hay. */
+  motivo: string | null;
+  /** Estado con que quedó la tarjeta. */
+  estado: EtiquetaDeEstado | null;
+  /** Nombre de quien lo hizo, o null si lo hizo la plataforma: se muestra como «Sistema». */
+  usuario: string | null;
+};
+
+const UNIDAD_DEL_PASO = { select: { codigo: true, nombre: true } } as const;
+
+const COLUMNAS_DEL_PASO = {
+  id: true,
+  fecha: true,
+  tipo: true,
+  estadoAnterior: true,
+  estadoNuevo: true,
+  monto: true,
+  montoAnterior: true,
+  detalle: true,
+  subestado: { select: { nombre: true } },
+  motivo: { select: { nombre: true } },
+  unidadOrigen: UNIDAD_DEL_PASO,
+  unidadDestino: UNIDAD_DEL_PASO,
+  responsableDestino: { select: { name: true } },
+  usuario: { select: { name: true } },
+} satisfies Prisma.MovimientoTarjetaSelect;
+
+type MovimientoDelPaso = Prisma.MovimientoTarjetaGetPayload<{ select: typeof COLUMNAS_DEL_PASO }>;
+
+/** Lo que dice el paso del registro: la adquisición, el monto y la custodia inicial. */
+type DatosDeLaAdquisicion = {
+  fechaAdquisicion: Date;
+  proveedor: string;
+  origen: string;
+  /** Archivo de la carga masiva que la registró, o null si se registró una a una. */
+  archivoDelLote: string | null;
+};
+
+function nombreDeUnidad(unidad: { codigo: string; nombre: string } | null): string | null {
+  return unidad ? `${unidad.codigo} · ${unidad.nombre}` : null;
+}
+
+/** Las frases de un paso: estado, subestado, custodia, responsable y monto, según el movimiento. */
+function describirPaso(
+  movimiento: MovimientoDelPaso,
+  adquisicion: DatosDeLaAdquisicion,
+  etiquetaDe: (codigo: string) => string,
+): string[] {
+  const frases: string[] = [];
+  const origen = nombreDeUnidad(movimiento.unidadOrigen);
+  const destino = nombreDeUnidad(movimiento.unidadDestino);
+  if (movimiento.tipo === 'REGISTRO') {
+    frases.push(
+      `Adquirida el ${formatearFechaCalendario(adquisicion.fechaAdquisicion)} a ${adquisicion.proveedor}, con ${adquisicion.origen}.`,
+    );
+    frases.push(
+      adquisicion.archivoDelLote
+        ? `Registrada por carga masiva, con el archivo «${adquisicion.archivoDelLote}».`
+        : 'Registrada en el registro individual.',
+    );
+    if (movimiento.monto !== null) {
+      frases.push(`Monto asignado: ${formatearMonto(movimiento.monto)}.`);
+    }
+    if (destino) frases.push(`Queda en custodia de ${destino}.`);
+    return frases;
+  }
+  const { estadoAnterior, estadoNuevo } = movimiento;
+  if (estadoAnterior && estadoNuevo && estadoAnterior !== estadoNuevo) {
+    frases.push(`Pasó de «${etiquetaDe(estadoAnterior)}» a «${etiquetaDe(estadoNuevo)}».`);
+  }
+  if (movimiento.tipo === 'CAMBIO_SUBESTADO') {
+    frases.push(
+      movimiento.subestado
+        ? `Quedó con el subestado «${movimiento.subestado.nombre}».`
+        : 'Quedó sin subestado.',
+    );
+  }
+  if (origen && destino) frases.push(`La custodia pasó de ${origen} a ${destino}.`);
+  else if (destino) frases.push(`Custodia: ${destino}.`);
+  if (movimiento.responsableDestino) {
+    frases.push(`Responsable: ${movimiento.responsableDestino.name}.`);
+  }
+  if (movimiento.tipo === 'AJUSTE_MONTO' && movimiento.montoAnterior !== null) {
+    frases.push(
+      `El monto asignado pasó de ${formatearMonto(movimiento.montoAnterior)} a ${formatearMonto(movimiento.monto ?? 0)}.`,
+    );
+  } else if (movimiento.monto !== null) {
+    frases.push(`Monto: ${formatearMonto(movimiento.monto)}.`);
+  }
+  return frases;
+}
+
+/**
+ * Trazabilidad de una tarjeta que el usuario ve (A.2): sus movimientos como una línea de tiempo, del
+ * más antiguo al más reciente, cada paso con su etapa, usuario, fecha y hora. Desde las fases
+ * siguientes suma la custodia, la asignación, la entrega, los gastos, la rendición, la revisión, los
+ * reintegros y el cierre, que dejan su movimiento. Null si la tarjeta no existe o está fuera de su
+ * alcance.
+ */
+export async function lineaDeTrazabilidad(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDeMovimientos,
+): Promise<{ pasos: PasoDeTrazabilidad[]; total: number } | null> {
+  if (!esIdentificador(id)) return null;
+  const tarjeta = await db.tarjeta.findFirst({
+    where: tarjetaVisible(usuario, id),
+    select: {
+      id: true,
+      fechaAdquisicion: true,
+      proveedor: { select: { rut: true, razonSocial: true, nombreFantasia: true } },
+      origen: { select: { tipo: true, numero: true } },
+      loteCarga: {
+        select: {
+          documentos: { select: { nombreOriginal: true }, orderBy: { subidoEn: 'asc' }, take: 1 },
+        },
+      },
+    },
+  });
+  if (!tarjeta) return null;
+
+  const where = { tarjetaId: tarjeta.id };
+  const [total, movimientos, etiquetas] = await Promise.all([
+    db.movimientoTarjeta.count({ where }),
+    db.movimientoTarjeta.findMany({
+      where,
+      orderBy: [{ fecha: parametros.direccion }, { id: parametros.direccion }],
+      skip: (parametros.pagina - 1) * parametros.tamano,
+      take: parametros.tamano,
+      select: COLUMNAS_DEL_PASO,
+    }),
+    etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'TARJETA'),
+  ]);
+  const adquisicion: DatosDeLaAdquisicion = {
+    fechaAdquisicion: tarjeta.fechaAdquisicion,
+    proveedor: etiquetaDeProveedor(tarjeta.proveedor),
+    origen: etiquetaDeOrigen(tarjeta.origen),
+    archivoDelLote: tarjeta.loteCarga
+      ? (tarjeta.loteCarga.documentos[0]?.nombreOriginal ?? 'Sin archivo')
+      : null,
+  };
+  const etiquetaDe = (codigo: string) => etiquetas.get(codigo)?.etiqueta ?? codigo;
+  return {
+    total,
+    pasos: movimientos.map((movimiento) => {
+      const motivo = [movimiento.motivo?.nombre, movimiento.detalle].filter(Boolean).join(': ');
+      return {
+        id: movimiento.id,
+        fecha: movimiento.fecha,
+        etapa: ETAPAS[movimiento.tipo],
+        titulo: TIPOS_DE_MOVIMIENTO[movimiento.tipo] ?? movimiento.tipo,
+        descripcion: describirPaso(movimiento, adquisicion, etiquetaDe),
+        motivo: motivo === '' ? null : motivo,
+        estado: movimiento.estadoNuevo
+          ? (etiquetas.get(movimiento.estadoNuevo) ?? {
+              etiqueta: movimiento.estadoNuevo,
+              tono: 'neutro',
+            })
+          : null,
+        usuario: movimiento.usuario?.name ?? null,
+      };
+    }),
   };
 }

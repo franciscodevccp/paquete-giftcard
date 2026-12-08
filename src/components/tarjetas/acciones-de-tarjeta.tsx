@@ -1,23 +1,34 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useForm, useWatch, type Control, type UseFormReturn } from 'react-hook-form';
+import {
+  useForm,
+  useWatch,
+  type Control,
+  type FieldValues,
+  type UseFormReturn,
+} from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
 import { DialogoConFormulario } from '@/components/comunes/dialogo-con-formulario';
 import { aplicarErroresDeCampos } from '@/components/comunes/errores-de-campos';
-import { CampoAreaDeTexto, CampoSeleccion } from '@/components/comunes/formulario';
+import { CampoAreaDeTexto, CampoSeleccion, CampoTexto } from '@/components/comunes/formulario';
+import { Button } from '@/components/ui/button';
 import {
   esquemaDeAnulacion,
   esquemaDeBloqueo,
   esquemaDeCambioDeSubestado,
   esquemaDeDesbloqueo,
 } from '@/lib/estados-de-tarjeta';
+import { formatearMonto } from '@/lib/formato';
+import { esquemaDeAjusteDeMonto } from '@/lib/tarjetas';
 import { LARGO_MAXIMO_DE_MOTIVO } from '@/lib/validaciones';
 import {
+  ajustarMontoDeTarjeta,
   anularTarjeta,
   bloquearTarjeta,
   cambiarSubestadoDeTarjeta,
@@ -39,6 +50,7 @@ const formularioDeBloqueo = esquemaDeBloqueo.omit({ tarjetaId: true, version: tr
 const formularioDeAnulacion = esquemaDeAnulacion.omit({ tarjetaId: true, version: true });
 const formularioDeDesbloqueo = esquemaDeDesbloqueo.omit({ tarjetaId: true, version: true });
 const formularioDeSubestado = esquemaDeCambioDeSubestado.omit({ tarjetaId: true, version: true });
+const formularioDeAjuste = esquemaDeAjusteDeMonto.omit({ tarjetaId: true, version: true });
 
 type DatosConMotivo = z.input<typeof formularioDeBloqueo>;
 type MotivoElegido = z.output<typeof formularioDeBloqueo>;
@@ -46,9 +58,12 @@ type DatosDeDesbloqueo = z.input<typeof formularioDeDesbloqueo>;
 type Desbloqueo = z.output<typeof formularioDeDesbloqueo>;
 type DatosDeSubestado = z.input<typeof formularioDeSubestado>;
 type CambioDeSubestado = z.output<typeof formularioDeSubestado>;
+type DatosDeAjuste = z.input<typeof formularioDeAjuste>;
+type Ajuste = z.output<typeof formularioDeAjuste>;
 
 const CAMPOS_CON_MOTIVO = ['motivoId', 'detalle', 'subestadoId'] as const;
 const CAMPOS_SIN_CATALOGO = ['detalle', 'subestadoId'] as const;
+const CAMPOS_DEL_AJUSTE = ['montoNuevo', 'detalle'] as const;
 const SIN_MOTIVO: DatosConMotivo = { motivoId: '', detalle: '', subestadoId: '' };
 
 /**
@@ -104,7 +119,7 @@ function CampoDeSubestado<T extends { subestadoId: string }>({
  * Formulario de un diálogo de la ficha: al confirmar, ejecuta la acción con la tarjeta y su versión,
  * muestra el resultado y vuelve a leer la ficha.
  */
-function useDialogo<D extends Record<string, string>, S>(
+function useDialogo<D extends FieldValues, S>(
   formulario: UseFormReturn<D, unknown, S>,
   inicial: D,
 ) {
@@ -344,9 +359,72 @@ function DialogoDeSubestado({
 }
 
 /**
- * Botones de la ficha que cambian el estado o el subestado de la tarjeta (C.8, L.4). La ficha decide
- * cuáles se muestran según el estado, las transiciones habilitadas y el permiso; el servidor los
- * vuelve a comprobar todos.
+ * «Ajustar monto» (C.5, RN-16): después de la primera asignación, el monto asignado solo cambia así,
+ * con motivo. Queda en el historial de movimientos y en la bitácora.
+ */
+function DialogoDeAjusteDeMonto({
+  tarjeta,
+  montoActual,
+}: {
+  tarjeta: Tarjeta;
+  montoActual: number;
+}) {
+  const inicial: DatosDeAjuste = { montoNuevo: '', detalle: '' };
+  const formulario = useForm<DatosDeAjuste, unknown, Ajuste>({
+    resolver: zodResolver(formularioDeAjuste),
+    defaultValues: inicial,
+  });
+  const dialogo = useDialogo(formulario, inicial);
+  const enviar = formulario.handleSubmit(async (datos) => {
+    const resultado = await ajustarMontoDeTarjeta({
+      ...datos,
+      tarjetaId: tarjeta.id,
+      version: tarjeta.version,
+    });
+    if (!resultado.ok) {
+      aplicarErroresDeCampos(formulario, resultado.error, CAMPOS_DEL_AJUSTE);
+      return;
+    }
+    toast.success(
+      `Se ajustó el monto de la tarjeta ${tarjeta.identificador} a ${formatearMonto(datos.montoNuevo)}.`,
+    );
+    dialogo.cerrar();
+  });
+  return (
+    <DialogoConFormulario
+      boton="Ajustar monto"
+      titulo={`Ajustar el monto de la tarjeta ${tarjeta.identificador}`}
+      descripcion={`El monto asignado hoy es ${formatearMonto(montoActual)}. El ajuste queda en el historial de movimientos y en la bitácora, con su motivo.`}
+      abierto={dialogo.abierto}
+      cambiarApertura={dialogo.cambiarApertura}
+      enviar={enviar}
+      enviando={dialogo.enviando}
+      textoEnviar="Ajustar monto"
+      textoEnviando="Ajustando…"
+    >
+      <CampoTexto
+        control={formulario.control}
+        nombre="montoNuevo"
+        etiqueta="Monto nuevo"
+        descripcion="En pesos, sin decimales: por ejemplo 50.000."
+        modoDeEntrada="numeric"
+        autoComplete="off"
+      />
+      <CampoAreaDeTexto
+        control={formulario.control}
+        nombre="detalle"
+        etiqueta="Motivo"
+        descripcion="Por qué cambia el monto: al menos 10 caracteres."
+        largoMaximo={LARGO_MAXIMO_DE_MOTIVO}
+      />
+    </DialogoConFormulario>
+  );
+}
+
+/**
+ * Botones de la ficha que cambian la tarjeta: «Editar» y «Ajustar monto» (C.5), y los cambios de
+ * estado o de subestado (C.8, L.4). La ficha decide cuáles se muestran según el estado, las
+ * transiciones habilitadas y el permiso; el servidor los vuelve a comprobar todos.
  */
 export function AccionesDeTarjeta({
   tarjeta,
@@ -359,6 +437,14 @@ export function AccionesDeTarjeta({
 }) {
   return (
     <div className="flex flex-wrap gap-2">
+      {acciones.editar && (
+        <Button asChild variant="outline">
+          <Link href={`/tarjetas/${tarjeta.id}/editar`}>Editar</Link>
+        </Button>
+      )}
+      {acciones.ajustarMonto && (
+        <DialogoDeAjusteDeMonto tarjeta={tarjeta} montoActual={acciones.ajustarMonto.montoActual} />
+      )}
       {acciones.bloquear && <DialogoDeBloqueo tarjeta={tarjeta} {...acciones.bloquear} />}
       {acciones.desbloquear && <DialogoDeDesbloqueo tarjeta={tarjeta} {...acciones.desbloquear} />}
       {acciones.cambiarSubestado && (

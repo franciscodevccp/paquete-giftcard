@@ -2,11 +2,17 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { sincronizarPermisosAlIniciar } from '@/server/arranque';
 
-const { baseDePrueba, registro, sincronizarPermisos } = vi.hoisted(() => ({
-  baseDePrueba: { nombre: 'base de prueba' },
-  registro: { info: vi.fn(), error: vi.fn() },
-  sincronizarPermisos: vi.fn(),
-}));
+const { baseDePrueba, transaccion, registro, sincronizarPermisos } = vi.hoisted(() => {
+  const transaccion = { nombre: 'transacción de prueba' };
+  return {
+    transaccion,
+    baseDePrueba: {
+      $transaction: vi.fn((trabajo: (tx: typeof transaccion) => unknown) => trabajo(transaccion)),
+    },
+    registro: { info: vi.fn(), error: vi.fn() },
+    sincronizarPermisos: vi.fn(),
+  };
+});
 
 vi.mock('@/server/db', () => ({ db: baseDePrueba }));
 vi.mock('@/server/registro', () => ({ registro }));
@@ -17,12 +23,13 @@ describe('B.2 catálogo de permisos al iniciar el servidor', () => {
     vi.clearAllMocks();
   });
 
-  test('B.2 al iniciar, el servidor copia el catálogo de permisos a la base y registra lo que cambió', async () => {
+  test('B.2 al iniciar, el servidor copia el catálogo de permisos a la base en una transacción y registra lo que cambió', async () => {
     sincronizarPermisos.mockResolvedValue({ creados: 52, actualizados: 0 });
 
     await sincronizarPermisosAlIniciar();
 
-    expect(sincronizarPermisos).toHaveBeenCalledWith(baseDePrueba);
+    expect(baseDePrueba.$transaction).toHaveBeenCalledOnce();
+    expect(sincronizarPermisos).toHaveBeenCalledWith(transaccion);
     expect(registro.info).toHaveBeenCalledWith(
       { creados: 52, actualizados: 0 },
       'Catálogo de permisos copiado a la base',

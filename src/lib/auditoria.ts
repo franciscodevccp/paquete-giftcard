@@ -39,6 +39,9 @@ export const ACCIONES_DE_LA_BITACORA = {
   REGISTRAR: 'Registrar',
   ANULAR: 'Anular',
   CAMBIAR_SUBESTADO: 'Cambiar subestado',
+  ANULAR_LOTE: 'Anular lote',
+  DESCARGAR_PLANTILLA: 'Descargar plantilla',
+  AJUSTAR_MONTO: 'Ajustar monto',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {

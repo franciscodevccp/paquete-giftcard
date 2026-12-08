@@ -75,7 +75,16 @@ Supuestos de T2.1, porque las bases no lo fijan:
 - La fecha de adquisición no puede ser posterior a hoy, en hora de Chile.
 - No se registra una tarjeta que ya venció: si se indica la fecha de vencimiento, no puede ser anterior a hoy ni a la fecha de adquisición.
 - El monto llega hasta $999.999.999.
-- Después de registrar, el formulario queda listo para otra tarjeta: borra el identificador y conserva los demás datos, que suelen repetirse en las tarjetas de una misma compra.
+- Después de registrar, la pantalla lleva a la ficha de la tarjeta (desde T2.4; antes, el formulario quedaba listo para otra tarjeta).
+
+Supuestos y decisiones de T2.4 (edición y ajuste del monto, C.5):
+
+- «Editar» cambia los datos del registro de una tarjeta Disponible o Bloqueada que nunca fue asignada, es decir, sin un movimiento «Asignación»: identificador, proveedor, origen, monto, imputación, cuenta contable y fechas, con las reglas del registro. La unidad que custodia no se edita: cambia con el traspaso de custodia (T3.1). Un proveedor, origen, imputación o cuenta desactivado se conserva si la tarjeta ya lo tenía. Exige `tarjetas.editar`.
+- «Ajustar monto» cambia el monto de una tarjeta que ya fue asignada, salvo si está Anulada, Cerrada, Reemitida o Reintegrada. Pide el monto nuevo, distinto del actual, y un motivo escrito de 10 a 500 caracteres. Exige `tarjetas.ajustar_monto` (decisión de la persona, 07/12). Desde la fase 4, el monto nuevo tampoco puede dejar el saldo disponible bajo cero (RN-69).
+- Todo cambio del monto, por «Editar» o por «Ajustar monto», deja un movimiento «Ajuste de monto» con el monto anterior y el nuevo (C.9) y su evento en la bitácora.
+- Los dos comparan y aumentan la versión de la tarjeta: si otra persona la cambió, se pide recargar.
+- Si la tarjeta no se edita, la pantalla explica por qué en lugar del formulario. Si ya fue asignada y su monto todavía se ajusta, remite a «Ajustar monto»; si no, nombra el estado que lo impide.
+- Mientras no existan gastos, reintegros ni reemisiones (fases 4 y 6), el saldo disponible es igual al monto asignado: RN-69 con T, G y RI en cero.
 
 ### 1.4 Carga masiva (C.2, L.5)
 

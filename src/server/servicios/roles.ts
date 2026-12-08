@@ -6,7 +6,8 @@ import type {
   RetiroDeRol,
   RolNuevo,
 } from '@/lib/roles';
-import type { ContextoDeServicio } from '@/server/acciones/cliente';
+import type { ContextoDeServicio, EventoDeBitacora } from '@/server/acciones/cliente';
+import { eventoDeLaPlataforma, registrarEnBitacora } from '@/server/auditoria/bitacora';
 import {
   ErrorDeConflicto,
   ErrorDeNegocio,
@@ -19,6 +20,7 @@ import {
   moduloDe,
   MODULOS_DE_PERMISO,
   PERMISOS,
+  PERMISOS_DE_ORIGEN,
   type ClaveDePermiso,
 } from '@/server/permisos/catalogo';
 import { vigentesEn } from '@/server/permisos/contexto';
@@ -61,15 +63,19 @@ function esNombreRepetido(error: unknown): boolean {
 /**
  * Copia el catálogo del código a la tabla `permiso`: agrega las claves nuevas y actualiza el módulo y
  * la descripción de las que cambiaron. Una clave que salió del catálogo conserva su fila, pero deja
- * de contar. Lo hacen el servidor al iniciar y la semilla.
+ * de contar. Lo hacen el servidor al iniciar y la semilla, dentro de una transacción.
+ *
+ * Una clave nueva que se separó de otra (`PERMISOS_DE_ORIGEN`) se da, al crearse, a los roles que
+ * tienen la de origen, con su evento en la bitácora en la misma transacción. Solo al crearse: si
+ * después el administrador la quita de un rol, no vuelve.
  */
 export async function sincronizarPermisos(
-  cliente: Pick<Cliente, 'permiso'>,
+  tx: Cliente,
 ): Promise<{ creados: number; actualizados: number }> {
   const existentes = new Map(
-    (
-      await cliente.permiso.findMany({ select: { clave: true, modulo: true, descripcion: true } })
-    ).map((permiso) => [permiso.clave, permiso]),
+    (await tx.permiso.findMany({ select: { clave: true, modulo: true, descripcion: true } })).map(
+      (permiso) => [permiso.clave, permiso],
+    ),
   );
   const nuevos: { clave: string; modulo: string; descripcion: string }[] = [];
   let actualizados = 0;
@@ -80,16 +86,76 @@ export async function sincronizarPermisos(
     if (!existente) {
       nuevos.push({ clave, modulo, descripcion });
     } else if (existente.modulo !== modulo || existente.descripcion !== descripcion) {
-      await cliente.permiso.update({ where: { clave }, data: { modulo, descripcion } });
+      await tx.permiso.update({ where: { clave }, data: { modulo, descripcion } });
       actualizados += 1;
     }
   }
-  // Dos procesos pueden iniciar a la vez: el segundo no repite las claves.
-  const { count } =
+  // Dos procesos pueden iniciar a la vez: el segundo no repite las claves, y solo quien crea una
+  // clave la da a los roles.
+  const creadas =
     nuevos.length > 0
-      ? await cliente.permiso.createMany({ data: nuevos, skipDuplicates: true })
-      : { count: 0 };
-  return { creados: count, actualizados };
+      ? await tx.permiso.createManyAndReturn({
+          data: nuevos,
+          skipDuplicates: true,
+          select: { id: true, clave: true },
+        })
+      : [];
+  await darPermisosSeparados(tx, creadas);
+  return { creados: creadas.length, actualizados };
+}
+
+/** Claves de la matriz de un rol que siguen en el catálogo, en su orden. */
+function clavesVigentes(claves: readonly string[]): ClaveDePermiso[] {
+  const marcadas = new Set(claves);
+  return CLAVES_DE_PERMISO.filter((clave) => marcadas.has(clave));
+}
+
+/**
+ * Da cada clave recién creada que se separó de otra a los roles que tienen la de origen (docs/03,
+ * «Matriz inicial de roles y permisos»). Cada rol sube su versión, como en una edición, y deja un
+ * evento de la plataforma con su matriz anterior y la nueva.
+ */
+async function darPermisosSeparados(
+  tx: Cliente,
+  creadas: readonly { id: string; clave: string }[],
+): Promise<void> {
+  const eventos: EventoDeBitacora[] = [];
+  for (const { id, clave } of creadas) {
+    const origen = esClaveDePermiso(clave) ? PERMISOS_DE_ORIGEN[clave] : undefined;
+    if (!esClaveDePermiso(clave) || !origen) continue;
+    const roles = await tx.rol.findMany({
+      where: { permisos: { some: { permiso: { clave: origen } } } },
+      orderBy: { nombre: 'asc' },
+      select: {
+        id: true,
+        nombre: true,
+        permisos: { select: { permiso: { select: { clave: true } } } },
+      },
+    });
+    if (roles.length === 0) continue;
+    await tx.rolPermiso.createMany({
+      data: roles.map((rol) => ({ rolId: rol.id, permisoId: id })),
+      skipDuplicates: true,
+    });
+    await tx.rol.updateMany({
+      where: { id: { in: roles.map((rol) => rol.id) } },
+      data: { version: { increment: 1 } },
+    });
+    for (const rol of roles) {
+      const antes = clavesVigentes(rol.permisos.map(({ permiso }) => permiso.clave));
+      eventos.push(
+        eventoDeLaPlataforma('roles', 'EDITAR', {
+          descripcion: `Agregó al rol «${rol.nombre}» el permiso nuevo «${PERMISOS[clave]}», porque tiene «${PERMISOS[origen]}»`,
+          entidadTipo: 'Rol',
+          entidadId: rol.id,
+          entidadFolio: rol.nombre,
+          datosAntes: { permisos: antes },
+          datosDespues: { permisos: clavesVigentes([...antes, clave]) },
+        }),
+      );
+    }
+  }
+  await registrarEnBitacora(tx, eventos);
 }
 
 /**

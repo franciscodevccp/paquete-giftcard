@@ -1,11 +1,7 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { ENTIDADES_CON_ESTADO } from '@/lib/estados';
-import type {
-  ClienteDeTransaccion,
-  DetalleDeEvento,
-  EventoDeBitacora,
-} from '@/server/acciones/cliente';
-import { registrarEnBitacora } from '@/server/auditoria/bitacora';
+import type { ClienteDeTransaccion, EventoDeBitacora } from '@/server/acciones/cliente';
+import { eventoDeLaPlataforma, registrarEnBitacora } from '@/server/auditoria/bitacora';
 
 import { CATALOGOS, PASO_DE_ORDEN } from './catalogos';
 import { ESTADOS_INICIALES, etiquetaInicial, TRANSICIONES_DE_TARJETA } from './estados';
@@ -44,24 +40,6 @@ export async function sincronizarConfiguracion(
   return {
     creados: resultados.reduce((suma, { creados }) => suma + creados, 0),
     actualizados: resultados.reduce((suma, { actualizados }) => suma + actualizados, 0),
-  };
-}
-
-/** Evento de la bitácora que no hace una persona, sino la copia de la configuración. */
-function eventoDeLaPlataforma(
-  modulo: string,
-  accion: string,
-  detalle: DetalleDeEvento,
-): EventoDeBitacora {
-  return {
-    ...detalle,
-    fecha: new Date(),
-    usuario: null,
-    modulo,
-    accion,
-    resultado: 'OK',
-    ip: null,
-    agenteUsuario: null,
   };
 }
 
