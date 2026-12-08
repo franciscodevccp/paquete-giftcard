@@ -240,6 +240,8 @@ test.describe('L.4 estados y transiciones', () => {
       .getByRole('navigation', { name: 'Secciones de la ficha' })
       .getByRole('link', { name: 'Historial' })
       .click();
+    // La primera vez, el servidor de desarrollo puede tardar más que una comprobación en compilarla.
+    await page.waitForURL((url) => url.pathname.endsWith('/historial'));
     const historial = page.getByRole('table', { name: 'Historial de Disponible' });
     await expect(historial.getByRole('row').nth(1)).toContainText(
       'Editó el estado de tarjeta «Disponible»',

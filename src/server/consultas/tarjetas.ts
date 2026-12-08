@@ -39,6 +39,7 @@ import {
   opcionesDeProveedores,
   type OpcionDeCatalogoDeAdquisicion,
 } from './catalogos-de-adquisicion';
+import type { DatosDeLaEntrega } from './asignaciones';
 import { etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
 import { tarjetasVisibles } from './visibilidad-de-tarjetas';
 
@@ -127,6 +128,8 @@ export type FichaDeTarjeta = {
   estado: { codigo: string } & EtiquetaDeEstado;
   subestado: { id: string; nombre: string } | null;
   unidad: { codigo: string; nombre: string };
+  /** La persona que tiene la tarjeta desde la entrega (D.3, RN-30), o null si no se entregó. */
+  aCargoDe: string | null;
   acciones: AccionesDeTarjeta;
 };
 
@@ -329,6 +332,7 @@ export async function obtenerFichaDeTarjeta(
       estadoPrevio: true,
       subestado: { select: { id: true, nombre: true } },
       unidadCustodia: { select: { id: true, codigo: true, nombre: true, ruta: true } },
+      responsableCustodia: { select: { name: true } },
     },
   });
   if (!tarjeta) return null;
@@ -370,6 +374,7 @@ export async function obtenerFichaDeTarjeta(
     },
     subestado: tarjeta.subestado,
     unidad: { codigo: tarjeta.unidadCustodia.codigo, nombre: tarjeta.unidadCustodia.nombre },
+    aCargoDe: tarjeta.responsableCustodia?.name ?? null,
     acciones: { ...acciones, ...delMonto, asignar },
   };
 }
@@ -406,6 +411,8 @@ export type AsignacionVigente = {
   finalidadDetalle: string | null;
   /** Código interno del beneficiario, o null si no corresponde. */
   beneficiario: string | null;
+  /** La entrega al responsable (D.3; desde T3.3), o null si todavía no se registra. */
+  entrega: DatosDeLaEntrega | null;
   /** El usuario abre el detalle de la asignación: la ve con `asignaciones.ver`. */
   enlazar: boolean;
 };
@@ -425,17 +432,23 @@ async function asignacionVigenteDe(
           folio: true,
           fechaAsignacion: true,
           finalidadDetalle: true,
+          fechaEntrega: true,
+          fechaLimiteRendicion: true,
+          recepcionConfirmadaEn: true,
           centroResponsabilidad: { select: { codigo: true, nombre: true } },
           responsable: { select: { name: true } },
           finalidad: { select: { nombre: true } },
           unidadOrigen: { select: { ruta: true } },
           unidadDestino: { select: { ruta: true } },
+          entregadoPor: { select: { name: true } },
+          recibidoPor: { select: { name: true } },
         },
       },
     },
   });
   if (!vigente) return null;
   const { asignacion } = vigente;
+  const { fechaEntrega, fechaLimiteRendicion, entregadoPor, recibidoPor } = asignacion;
   return {
     id: asignacion.id,
     folio: asignacion.folio,
@@ -445,6 +458,16 @@ async function asignacionVigenteDe(
     finalidad: asignacion.finalidad.nombre,
     finalidadDetalle: asignacion.finalidadDetalle,
     beneficiario: vigente.beneficiario?.codigo ?? null,
+    entrega:
+      fechaEntrega && fechaLimiteRendicion && entregadoPor && recibidoPor
+        ? {
+            fecha: fechaEntrega,
+            entregadoPor: entregadoPor.name,
+            recibidoPor: recibidoPor.name,
+            fechaLimiteRendicion,
+            recepcionConfirmada: asignacion.recepcionConfirmadaEn,
+          }
+        : null,
     enlazar:
       tienePermiso(usuario, PERMISO_PARA_VER_ASIGNACIONES) &&
       (estaEnAlcance(usuario, PERMISO_PARA_VER_ASIGNACIONES, asignacion.unidadOrigen.ruta) ||
@@ -834,15 +857,61 @@ function describirTraspaso(movimiento: MovimientoDelPaso, folio: string | null):
   return frases;
 }
 
+/** El día de la entrega y la fecha límite de rendición de una asignación entregada. */
+type FechasDeLaEntrega = { fechaEntrega: Date; fechaLimiteRendicion: Date };
+
+/**
+ * Las frases de la entrega y de la recepción (D.3; RN-30, RN-31): quién entregó y quién recibió, el
+ * día de la entrega, la asignación y el plazo de rendición.
+ */
+function describirEntrega(
+  movimiento: MovimientoDelPaso,
+  folio: string | null,
+  fechas: FechasDeLaEntrega | null,
+): string[] {
+  const frases: string[] = [];
+  const recibe = movimiento.responsableDestino?.name;
+  if (movimiento.tipo === 'RECEPCION') {
+    if (recibe) frases.push(`${recibe} confirmó que recibió la tarjeta.`);
+    if (folio) frases.push(`Asignación ${folio}.`);
+    return frases;
+  }
+  if (movimiento.responsableOrigen && recibe) {
+    frases.push(
+      `Entregó ${movimiento.responsableOrigen.name} y recibió ${recibe}, que queda a cargo de la tarjeta.`,
+    );
+  }
+  if (fechas) {
+    frases.push(`Fecha de entrega: ${formatearFechaCalendario(fechas.fechaEntrega)}.`);
+  }
+  if (folio) frases.push(`Asignación ${folio}.`);
+  if (fechas) {
+    frases.push(
+      `Plazo de rendición: hasta el ${formatearFechaCalendario(fechas.fechaLimiteRendicion)}.`,
+    );
+  }
+  return frases;
+}
+
+/** Los folios y las fechas de entrega de los traspasos y las asignaciones de la página. */
+type ReferenciasDelPaso = {
+  folioDe: (id: string | null) => string | null;
+  entregaDe: (id: string | null) => FechasDeLaEntrega | null;
+};
+
 /** Las frases de un paso: estado, subestado, custodia, responsable y monto, según el movimiento. */
 function describirPaso(
   movimiento: MovimientoDelPaso,
   adquisicion: DatosDeLaAdquisicion,
   etiquetaDe: (codigo: string) => string,
-  folioDe: (id: string | null) => string | null,
+  { folioDe, entregaDe }: ReferenciasDelPaso,
 ): string[] {
   if (movimiento.tipo === 'TRASPASO_CUSTODIA') {
     return describirTraspaso(movimiento, folioDe(movimiento.referenciaId));
+  }
+  if (movimiento.tipo === 'ENTREGA' || movimiento.tipo === 'RECEPCION') {
+    const asignacion = movimiento.referenciaTipo === 'Asignacion' ? movimiento.referenciaId : null;
+    return describirEntrega(movimiento, folioDe(asignacion), entregaDe(asignacion));
   }
   const frases: string[] = [];
   const origen = nombreDeUnidad(movimiento.unidadOrigen);
@@ -970,12 +1039,20 @@ export async function lineaDeTrazabilidad(
       ? []
       : db.asignacion.findMany({
           where: { id: { in: idsDeAsignaciones } },
-          select: { id: true, folio: true },
+          select: { id: true, folio: true, fechaEntrega: true, fechaLimiteRendicion: true },
         }),
   ]);
   // Los identificadores son UUID: no se repiten entre traspasos y asignaciones.
   const folios = new Map([...traspasos, ...asignaciones].map(({ id, folio }) => [id, folio]));
-  const folioDe = (id: string | null) => (id ? (folios.get(id) ?? null) : null);
+  const entregas = new Map(
+    asignaciones.flatMap(({ id, fechaEntrega, fechaLimiteRendicion }) =>
+      fechaEntrega && fechaLimiteRendicion ? [[id, { fechaEntrega, fechaLimiteRendicion }]] : [],
+    ),
+  );
+  const referencias: ReferenciasDelPaso = {
+    folioDe: (id) => (id ? (folios.get(id) ?? null) : null),
+    entregaDe: (id) => (id ? (entregas.get(id) ?? null) : null),
+  };
   return {
     total,
     pasos: movimientos.map((movimiento) => {
@@ -989,7 +1066,7 @@ export async function lineaDeTrazabilidad(
         fecha: movimiento.fecha,
         etapa: ETAPAS[movimiento.tipo],
         titulo: TIPOS_DE_MOVIMIENTO[movimiento.tipo] ?? movimiento.tipo,
-        descripcion: describirPaso(movimiento, adquisicion, etiquetaDe, folioDe),
+        descripcion: describirPaso(movimiento, adquisicion, etiquetaDe, referencias),
         motivo: motivo === '' ? null : motivo,
         estado: movimiento.estadoNuevo
           ? (etiquetas.get(movimiento.estadoNuevo) ?? {

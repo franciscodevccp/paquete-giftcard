@@ -56,6 +56,9 @@ const SELECCION_DE_TARJETA = {
   estadoPrevio: true,
   subestadoId: true,
   version: true,
+  responsableCustodiaId: true,
+  fechaEntrega: true,
+  fechaLimiteRendicion: true,
   unidadCustodia: { select: { ruta: true } },
 } satisfies Prisma.TarjetaSelect;
 
@@ -261,6 +264,7 @@ async function cambiarEstado(
       ? await motivoDelCatalogo(ctx.tx, pedido.catalogoDelMotivo, pedido.motivoId, pedido.detalle)
       : null;
   const subestado = await subestadoDelEstado(ctx.tx, pedido.subestadoId, hacia, etiquetas);
+  const anula = hacia === 'ANULADA';
 
   const { count } = await ctx.tx.tarjeta.updateMany({
     where: { id: tarjeta.id, version: pedido.version },
@@ -269,10 +273,15 @@ async function cambiarEstado(
       // Solo una tarjeta Bloqueada guarda el estado al que vuelve al desbloquearla (RN-04).
       estadoPrevio: hacia === 'BLOQUEADA' ? desde : null,
       subestadoId: subestado?.id ?? null,
+      // Una tarjeta anulada deja de estar a cargo de una persona (docs/05, supuestos de T3.3).
+      ...(anula
+        ? { responsableCustodiaId: null, fechaEntrega: null, fechaLimiteRendicion: null }
+        : {}),
       version: { increment: 1 },
     },
   });
   if (count === 0) throw new ErrorDeConflicto(`Tarjeta ${tarjeta.id}, versión ${pedido.version}`);
+  const salida = anula ? await salidaDeLaAsignacion(ctx, tarjeta, pedido.hecho) : null;
 
   await ctx.tx.movimientoTarjeta.create({
     data: {
@@ -294,15 +303,70 @@ async function cambiarEstado(
     entidadTipo: 'Tarjeta',
     entidadId: tarjeta.id,
     entidadFolio: tarjeta.identificador,
-    datosAntes: { estado: etiquetaDesde, subestado: subestadoAnterior },
+    datosAntes: { estado: etiquetaDesde, subestado: subestadoAnterior, ...salida?.antes },
     datosDespues: {
       estado: etiquetas.get(hacia) ?? hacia,
       subestado: subestado?.nombre ?? null,
+      ...salida?.despues,
       ...(motivo ? { motivo: motivo.nombre } : {}),
       ...(pedido.detalle ? { detalle: pedido.detalle } : {}),
     },
   });
   return { id: tarjeta.id, estado: hacia, version: tarjeta.version + 1 };
+}
+
+/**
+ * Una tarjeta que pasa a Anulada sale de su asignación vigente (RN-06: una Bloqueada que estaba
+ * Asignada; corrección de la revisión de T3.2): su fila deja de ser la vigente, y la asignación sigue
+ * con sus demás tarjetas. La tarjeta ya dejó de estar a cargo del responsable en el cambio de estado.
+ * Deja un evento de la asignación y devuelve lo que cambia en la tarjeta, como valores anterior y
+ * nuevo de su evento, o null si no tenía una asignación vigente.
+ */
+async function salidaDeLaAsignacion(
+  ctx: ContextoDeServicio,
+  tarjeta: TarjetaLeida,
+  hecho: string,
+): Promise<{ antes: Record<string, string>; despues: Record<string, null> } | null> {
+  const vigente = await ctx.tx.asignacionTarjeta.findFirst({
+    where: { tarjetaId: tarjeta.id, activa: true },
+    select: { asignacion: { select: { id: true, folio: true } } },
+  });
+  if (!vigente) return null;
+  const { asignacion } = vigente;
+  const filas = await ctx.tx.asignacionTarjeta.findMany({
+    where: { asignacionId: asignacion.id, activa: true },
+    select: { tarjeta: { select: { identificador: true } } },
+    orderBy: { tarjeta: { identificador: 'asc' } },
+  });
+  const vigentes = filas.map((fila) => fila.tarjeta.identificador);
+  await ctx.tx.asignacionTarjeta.updateMany({
+    where: { tarjetaId: tarjeta.id, activa: true },
+    data: { activa: false },
+  });
+  ctx.anotarEvento({
+    descripcion: `${hecho} la tarjeta ${tarjeta.identificador}, que salió de la asignación ${asignacion.folio}`,
+    entidadTipo: 'Asignacion',
+    entidadId: asignacion.id,
+    entidadFolio: asignacion.folio,
+    datosAntes: { tarjetas: vigentes },
+    datosDespues: { tarjetas: vigentes.filter((otra) => otra !== tarjeta.identificador) },
+  });
+
+  const antes: Record<string, string> = { asignacion: asignacion.folio };
+  const despues: Record<string, null> = { asignacion: null };
+  if (tarjeta.responsableCustodiaId && tarjeta.fechaEntrega && tarjeta.fechaLimiteRendicion) {
+    const persona = await ctx.tx.user.findUniqueOrThrow({
+      where: { id: tarjeta.responsableCustodiaId },
+      select: { name: true },
+    });
+    Object.assign(antes, {
+      aCargoDe: persona.name,
+      fechaDeEntrega: formatearFechaCalendario(tarjeta.fechaEntrega),
+      plazoDeRendicion: formatearFechaCalendario(tarjeta.fechaLimiteRendicion),
+    });
+    Object.assign(despues, { aCargoDe: null, fechaDeEntrega: null, plazoDeRendicion: null });
+  }
+  return { antes, despues };
 }
 
 /** Bloquear (RN-04): desde Disponible o Asignada. Guarda el estado al que volverá. */

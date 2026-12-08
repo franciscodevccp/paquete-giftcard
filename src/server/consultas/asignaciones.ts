@@ -5,9 +5,10 @@ import { buscarTransicion, type ReglaDeTransicion } from '@/lib/estados-de-tarje
 import { diaEnChileComoFecha, periodoEnChile } from '@/lib/fechas';
 import { formatearFecha } from '@/lib/formato';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
-import { normalizarIdentificador } from '@/lib/tarjetas';
+import { aTextoDeDia, normalizarIdentificador } from '@/lib/tarjetas';
 import { ESTADOS_DE_ASIGNACION } from '@/server/configuracion/estados';
 import { db } from '@/server/db';
+import { leerParametros } from '@/server/parametros';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import {
@@ -21,8 +22,8 @@ import { etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
 import { motivosParaElegir, type OpcionDeMotivo } from './tarjetas';
 
 /**
- * Asignaciones de tarjetas (D.1, D.2, D.4; RN-27 a RN-29): el listado, el detalle de cada asignación
- * y lo que necesita el asistente de una asignación nueva. Una asignación se ve con `asignaciones.ver`
+ * Asignaciones de tarjetas (D.1 a D.4; RN-27 a RN-31): el listado, el detalle de cada asignación,
+ * con su entrega y su recepción, y lo que necesita el asistente de una asignación nueva. Una asignación se ve con `asignaciones.ver`
  * sobre su unidad de origen o la de destino; el asistente ofrece solo lo que está en el alcance de
  * `asignaciones.crear` (docs/03-roles-y-permisos.md, «Reglas de alcance»).
  */
@@ -30,6 +31,8 @@ import { motivosParaElegir, type OpcionDeMotivo } from './tarjetas';
 const PERMISO_PARA_VER: ClaveDePermiso = 'asignaciones.ver';
 const PERMISO_PARA_ASIGNAR: ClaveDePermiso = 'asignaciones.crear';
 const PERMISO_PARA_ANULAR: ClaveDePermiso = 'asignaciones.anular';
+const PERMISO_PARA_ENTREGAR: ClaveDePermiso = 'asignaciones.registrar_entrega';
+const PERMISO_PARA_CONFIRMAR: ClaveDePermiso = 'asignaciones.confirmar_recepcion';
 
 /** Estado de las tarjetas que se asignan (RN-02). */
 const ESTADO_QUE_SE_ASIGNA = 'DISPONIBLE';
@@ -38,8 +41,6 @@ type Opcion = { valor: string; etiqueta: string };
 
 const nombreDe = (registro: { codigo: string; nombre: string }) =>
   `${registro.codigo} · ${registro.nombre}`;
-
-const UNIDAD = { select: { codigo: true, nombre: true } } as const;
 
 const ESTADO_DESCONOCIDO: EtiquetaDeEstado = { etiqueta: '', tono: 'neutro' };
 
@@ -84,8 +85,13 @@ export const LISTADO_DE_ASIGNACIONES = {
     /** Fecha de asignación, desde y hasta, en días de Chile. */
     desde: 'dia',
     hasta: 'dia',
+    /** «A mi cargo»: las asignaciones de las que el usuario es responsable (T3.3). */
+    responsable: ['YO'],
   },
 } as const satisfies ConfiguracionDeListado<string, string>;
+
+/** Opciones del filtro «Responsable» del listado. */
+export const OPCIONES_DE_RESPONSABLE: Opcion[] = [{ valor: 'YO', etiqueta: 'A mi cargo' }];
 
 export type OrdenDeAsignaciones = (typeof LISTADO_DE_ASIGNACIONES.ordenes)[number];
 export type FiltroDeAsignaciones = keyof typeof LISTADO_DE_ASIGNACIONES.filtros;
@@ -105,6 +111,8 @@ export type FilaDeAsignacion = {
   /** Suma del monto asignado de sus tarjetas al momento de la asignación. */
   montoTotal: number;
   estado: EtiquetaDeEstado;
+  /** Día de la entrega (D.3), o null si todavía no se entrega. */
+  fechaEntrega: Date | null;
 };
 
 function ordenDeAsignaciones(
@@ -136,6 +144,7 @@ export async function listarAsignaciones(
       filtros.desde || filtros.hasta
         ? { fechaAsignacion: periodoEnChile(filtros.desde, filtros.hasta) }
         : {},
+      filtros.responsable === 'YO' ? { responsableId: usuario.id } : {},
     ],
   };
   const [total, asignaciones, etiquetas] = await Promise.all([
@@ -149,6 +158,7 @@ export async function listarAsignaciones(
         id: true,
         folio: true,
         fechaAsignacion: true,
+        fechaEntrega: true,
         estado: true,
         centroResponsabilidad: { select: { codigo: true, nombre: true } },
         responsable: { select: { name: true } },
@@ -174,6 +184,7 @@ export async function listarAsignaciones(
       tarjetas: asignacion._count.tarjetas,
       montoTotal: montoDe.get(asignacion.id) ?? 0,
       estado: etiquetaDe(etiquetas, asignacion.estado),
+      fechaEntrega: asignacion.fechaEntrega,
     })),
   };
 }
@@ -209,6 +220,38 @@ export type TarjetaDeLaAsignacion = {
   beneficiario: string | null;
   /** Monto asignado al momento de la asignación. */
   monto: number;
+  /**
+   * La tarjeta sigue en la asignación. Al anularla, ninguna sigue; antes, una tarjeta anulada sale
+   * de la asignación y las demás siguen (docs/05, supuestos de T3.3).
+   */
+  vigente: boolean;
+};
+
+/** La entrega de las tarjetas al responsable (D.3; RN-30, S-04). */
+export type DatosDeLaEntrega = {
+  /** Día de la entrega. */
+  fecha: Date;
+  entregadoPor: string;
+  recibidoPor: string;
+  /** La fecha de entrega más el plazo de rendición vigente al registrarla. */
+  fechaLimiteRendicion: Date;
+  /** Fecha y hora en que quien recibió confirmó la recepción (RN-31), o null si está pendiente. */
+  recepcionConfirmada: Date | null;
+};
+
+/** Lo que ofrece «Registrar entrega». El servidor lo vuelve a comprobar. */
+export type DatosParaEntregar = {
+  /** Quién recibe: el responsable de la asignación (RN-30, RN-31). No se cambia. */
+  recibe: string;
+  /** Usuarios activos del alcance que pueden entregar: de la unidad de destino o de una superior. */
+  personas: Opcion[];
+  /** Quien registra, si puede entregar; si no, vacío. */
+  porOmision: string;
+  /** Hoy y el día de la asignación, en Chile («aaaa-mm-dd»): los límites de la fecha de entrega. */
+  hoy: string;
+  minimo: string;
+  /** Días corridos del plazo de rendición vigente (S-04), para anticipar la fecha límite. */
+  plazoDias: number;
 };
 
 export type DetalleDeAsignacion = {
@@ -225,12 +268,18 @@ export type DetalleDeAsignacion = {
   finalidadDetalle: string | null;
   registradoPor: string | null;
   anulacion: { motivo: string; detalle: string | null; fecha: Date; por: string | null } | null;
+  /** La entrega, o null si todavía no se registra. */
+  entrega: DatosDeLaEntrega | null;
   tarjetas: TarjetaDeLaAsignacion[];
   montoTotal: number;
   /** El usuario abre las fichas de las tarjetas: tiene `tarjetas.ver`. */
   enlazarTarjetas: boolean;
   /** «Anular asignación», si se ofrece: sus motivos. El servidor la vuelve a comprobar. */
   anular: { motivos: OpcionDeMotivo[] } | null;
+  /** «Registrar entrega», si se ofrece. */
+  registrarEntrega: DatosParaEntregar | null;
+  /** «Confirmar recepción» se ofrece: solo a quien recibió las tarjetas (RN-31). */
+  confirmarRecepcion: boolean;
 };
 
 /** Folio de una asignación que el usuario ve, o null si no existe o está fuera de su alcance. */
@@ -276,12 +325,63 @@ async function anulacionPosible(
 }
 
 /**
- * Detalle de una asignación que el usuario ve (D.1, D.2, D.4): sus datos y sus tarjetas, con el
- * beneficiario y el monto asignado de cada una. Null si no existe o está fuera de su alcance.
+ * «Registrar entrega» (D.3; RN-30, supuestos de T3.3): se ofrece en una asignación Emitida, a quien
+ * tiene `asignaciones.registrar_entrega` sobre su unidad de destino, con las personas que pueden
+ * entregar: usuarios activos del alcance de ese permiso, de la unidad de destino o de una superior,
+ * salvo quien recibe.
+ */
+async function entregaPosible(
+  usuario: ContextoDeUsuario,
+  asignacion: {
+    estado: string;
+    fecha: Date;
+    responsableId: string;
+    responsable: string;
+    rutaDeDestino: string;
+  },
+  ahora: Date,
+): Promise<DatosParaEntregar | null> {
+  if (asignacion.estado !== 'EMITIDA') return null;
+  if (!estaEnAlcance(usuario, PERMISO_PARA_ENTREGAR, asignacion.rutaDeDestino)) return null;
+  const [personas, parametros] = await Promise.all([
+    db.user.findMany({
+      where: {
+        estado: 'ACTIVO',
+        id: { not: asignacion.responsableId },
+        unidadPrincipal: {
+          AND: [
+            unidadesEnAlcance(usuario, PERMISO_PARA_ENTREGAR),
+            { ruta: { in: rutasHastaLaRaiz(asignacion.rutaDeDestino) } },
+          ],
+        },
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, unidadPrincipal: { select: { codigo: true } } },
+    }),
+    leerParametros(['rendicion.plazo_dias']),
+  ]);
+  return {
+    recibe: asignacion.responsable,
+    personas: personas.map((persona) => ({
+      valor: persona.id,
+      etiqueta: `${persona.name} · ${persona.unidadPrincipal.codigo}`,
+    })),
+    porOmision: personas.some((persona) => persona.id === usuario.id) ? usuario.id : '',
+    hoy: aTextoDeDia(diaEnChileComoFecha(ahora)),
+    minimo: aTextoDeDia(diaEnChileComoFecha(asignacion.fecha)),
+    plazoDias: parametros['rendicion.plazo_dias'],
+  };
+}
+
+/**
+ * Detalle de una asignación que el usuario ve (D.1 a D.4): sus datos, su entrega y su recepción, y
+ * sus tarjetas, con el beneficiario y el monto asignado de cada una. Null si no existe o está fuera
+ * de su alcance.
  */
 export async function obtenerDetalleDeAsignacion(
   usuario: ContextoDeUsuario,
   id: string,
+  ahora: Date = new Date(),
 ): Promise<DetalleDeAsignacion | null> {
   if (!tienePermiso(usuario, PERMISO_PARA_VER) || !esIdentificador(id)) return null;
   const asignacion = await db.asignacion.findFirst({
@@ -295,10 +395,17 @@ export async function obtenerDetalleDeAsignacion(
       finalidadDetalle: true,
       detalleAnulacion: true,
       anuladaEn: true,
+      responsableId: true,
+      fechaEntrega: true,
+      fechaLimiteRendicion: true,
+      recibidoPorId: true,
+      recepcionConfirmadaEn: true,
       centroResponsabilidad: { select: { codigo: true, nombre: true } },
       unidadOrigen: { select: { codigo: true, nombre: true, ruta: true } },
-      unidadDestino: UNIDAD,
+      unidadDestino: { select: { codigo: true, nombre: true, ruta: true } },
       responsable: { select: { name: true, cargo: true } },
+      entregadoPor: { select: { name: true } },
+      recibidoPor: { select: { name: true } },
       finalidad: { select: { nombre: true } },
       motivoAnulacion: { select: { nombre: true } },
       anuladaPor: { select: { name: true } },
@@ -306,12 +413,13 @@ export async function obtenerDetalleDeAsignacion(
     },
   });
   if (!asignacion) return null;
-  const [filas, etiquetas, anular] = await Promise.all([
+  const [filas, etiquetas, anular, registrarEntrega] = await Promise.all([
     db.asignacionTarjeta.findMany({
       where: { asignacionId: asignacion.id },
       orderBy: { tarjeta: { identificador: 'asc' } },
       select: {
         monto: true,
+        activa: true,
         tarjeta: { select: { id: true, identificador: true } },
         beneficiario: { select: { codigo: true } },
       },
@@ -321,13 +429,26 @@ export async function obtenerDetalleDeAsignacion(
       estado: asignacion.estado,
       rutaDeOrigen: asignacion.unidadOrigen.ruta,
     }),
+    entregaPosible(
+      usuario,
+      {
+        estado: asignacion.estado,
+        fecha: asignacion.fechaAsignacion,
+        responsableId: asignacion.responsableId,
+        responsable: asignacion.responsable.name,
+        rutaDeDestino: asignacion.unidadDestino.ruta,
+      },
+      ahora,
+    ),
   ]);
   const tarjetas = filas.map((fila) => ({
     id: fila.tarjeta.id,
     identificador: fila.tarjeta.identificador,
     beneficiario: fila.beneficiario?.codigo ?? null,
     monto: fila.monto,
+    vigente: fila.activa,
   }));
+  const { fechaEntrega, fechaLimiteRendicion, entregadoPor, recibidoPor } = asignacion;
   return {
     id: asignacion.id,
     folio: asignacion.folio,
@@ -350,10 +471,25 @@ export async function obtenerDetalleDeAsignacion(
             por: asignacion.anuladaPor?.name ?? null,
           }
         : null,
+    entrega:
+      fechaEntrega && fechaLimiteRendicion && entregadoPor && recibidoPor
+        ? {
+            fecha: fechaEntrega,
+            entregadoPor: entregadoPor.name,
+            recibidoPor: recibidoPor.name,
+            fechaLimiteRendicion,
+            recepcionConfirmada: asignacion.recepcionConfirmadaEn,
+          }
+        : null,
     tarjetas,
     montoTotal: tarjetas.reduce((suma, tarjeta) => suma + tarjeta.monto, 0),
     enlazarTarjetas: tienePermiso(usuario, 'tarjetas.ver'),
     anular,
+    registrarEntrega,
+    confirmarRecepcion:
+      asignacion.estado === 'ENTREGADA' &&
+      asignacion.recibidoPorId === usuario.id &&
+      estaEnAlcance(usuario, PERMISO_PARA_CONFIRMAR, asignacion.unidadDestino.ruta),
   };
 }
 

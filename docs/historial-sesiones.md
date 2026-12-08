@@ -2,6 +2,12 @@
 
 Entradas de la bitácora de sesiones que salieron de `PROGRESO.md`, que conserva solo las cinco últimas. La más reciente arriba, con el mismo formato.
 
+### 2026-12-07 · T2.2
+- Hecho: máquina de estados de la tarjeta sobre la tabla de transiciones configurable: «Bloquear», «Desbloquear» y «Anular» con motivo, y «Cambiar subestado», con control de versión. Tarea diaria `tarjetas.vencer` a las 00:10. Cada cambio, y también el registro, deja un `MovimientoTarjeta` solo de inserción; la migración agregó el «Registro» a las tarjetas existentes. Ficha de la tarjeta en `/tarjetas/[id]` con encabezado, acciones y las pestañas «Historial de movimientos» e «Historial». Una unidad que custodia tarjetas vigentes no se desactiva.
+- Verificación: `pnpm verificar` con 370 pruebas (63 nuevas: una por cada una de las 23 transiciones permitidas, las prohibidas relevantes, y dos cambios simultáneos que no se pisan). Pruebas de extremo a extremo: 91 en tres perfiles (3 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.
+- Pendiente: C.8 y C.9 se completan en T2.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
+- Siguiente paso: T2.3.
+
 ### 2026-12-07 · T2.1
 - Hecho: registro individual de tarjetas en `/tarjetas/nueva`, con identificador único sin distinguir mayúsculas ni espacios y sin campo para la clave, el PIN ni el código de canje. Proveedores y orígenes se crean en el momento desde el formulario. Proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables se administran en `/administracion/catalogos`, con historial. Las consultas de opciones comprueban el permiso de la pantalla.
 - Verificación: `pnpm verificar` con 307 pruebas (27 nuevas). Pruebas de extremo a extremo de tarjetas: 10 en tres perfiles. Las de configuración, administración, usuarios y roles siguen pasando: 22, más 6 omitidas que corren solo en escritorio.

@@ -17,9 +17,9 @@ function seccionesDeLaTarjeta(id: string): Seccion[] {
 }
 
 /**
- * Encabezado de la ficha de una tarjeta (A.2, C.5, C.8, C.9): identificador, estado y subestado,
- * monto asignado, saldo disponible, unidad que la custodia y vencimiento, con las acciones que
- * cambian la tarjeta y las pestañas de la ficha.
+ * Encabezado de la ficha de una tarjeta (A.2, C.5, C.8, C.9, D.3): identificador, estado y subestado,
+ * monto asignado, saldo disponible, unidad que la custodia, la persona a cargo desde la entrega y
+ * vencimiento, con las acciones que cambian la tarjeta y las pestañas de la ficha.
  */
 export function EncabezadoDeTarjeta({
   ficha,
@@ -59,9 +59,15 @@ export function EncabezadoDeTarjeta({
         <dt className="text-muted-foreground">Saldo disponible</dt>
         <dd>{formatearMonto(ficha.saldoDisponible)}</dd>
         <dt className="text-muted-foreground">Unidad que custodia</dt>
-        <dd className="break-words">
+        <dd className="min-w-0 [overflow-wrap:anywhere]">
           {ficha.unidad.codigo} · {ficha.unidad.nombre}
         </dd>
+        {ficha.aCargoDe && (
+          <>
+            <dt className="text-muted-foreground">A cargo de</dt>
+            <dd className="min-w-0 [overflow-wrap:anywhere]">{ficha.aCargoDe}</dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Fecha de vencimiento</dt>
         <dd>{ficha.fechaVencimiento ? formatearFechaCalendario(ficha.fechaVencimiento) : '—'}</dd>
       </dl>

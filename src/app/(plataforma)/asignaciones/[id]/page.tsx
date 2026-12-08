@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { AnularAsignacion } from '@/components/asignaciones/anular-asignacion';
+import { ConfirmarRecepcion } from '@/components/asignaciones/confirmar-recepcion';
 import { EncabezadoDeAsignacion } from '@/components/asignaciones/encabezado-de-asignacion';
+import { RegistrarEntrega } from '@/components/asignaciones/registrar-entrega';
 import {
   Table,
   TableBody,
@@ -14,18 +16,78 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cantidadDeTarjetas } from '@/lib/asignaciones';
-import { formatearFechaHora, formatearMonto } from '@/lib/formato';
-import { obtenerDetalleDeAsignacion } from '@/server/consultas/asignaciones';
+import { formatearFechaCalendario, formatearFechaHora, formatearMonto } from '@/lib/formato';
+import {
+  obtenerDetalleDeAsignacion,
+  type DetalleDeAsignacion as Detalle,
+} from '@/server/consultas/asignaciones';
 import { exigirPermisoEnPagina } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Asignación' };
 
+/* Un dato largo sin espacios, como un nombre o un código, se parte antes de desbordar la página. */
+const DATO = 'min-w-0 [overflow-wrap:anywhere]';
+
+/** Secciones «Entrega» y «Recepción» (D.3; RN-30, RN-31): lo registrado, o lo que falta. */
+function EntregaYRecepcion({ asignacion }: { asignacion: Detalle }) {
+  const { entrega } = asignacion;
+  const anulada = asignacion.estado.codigo === 'ANULADA';
+  return (
+    <div className="grid max-w-3xl gap-4 md:grid-cols-2">
+      <section aria-labelledby="entrega" className="space-y-2 rounded-lg border p-4">
+        <h2 id="entrega" className="font-semibold">
+          Entrega
+        </h2>
+        {entrega ? (
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+            <dt className="text-muted-foreground">Fecha de entrega</dt>
+            <dd>{formatearFechaCalendario(entrega.fecha)}</dd>
+            <dt className="text-muted-foreground">Entregó</dt>
+            <dd className={DATO}>{entrega.entregadoPor}</dd>
+            <dt className="text-muted-foreground">Recibió</dt>
+            <dd className={DATO}>{entrega.recibidoPor}</dd>
+            <dt className="text-muted-foreground">Plazo de rendición</dt>
+            <dd>Hasta el {formatearFechaCalendario(entrega.fechaLimiteRendicion)}</dd>
+          </dl>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {anulada
+              ? 'La asignación se anuló sin entregarse.'
+              : `Pendiente: las tarjetas todavía no se entregan a ${asignacion.responsable.nombre}.`}
+          </p>
+        )}
+      </section>
+      <section aria-labelledby="recepcion" className="space-y-2 rounded-lg border p-4">
+        <h2 id="recepcion" className="font-semibold">
+          Recepción
+        </h2>
+        {entrega?.recepcionConfirmada ? (
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+            <dt className="text-muted-foreground">Confirmada el</dt>
+            <dd>{formatearFechaHora(entrega.recepcionConfirmada)}</dd>
+            <dt className="text-muted-foreground">Confirmó</dt>
+            <dd className={DATO}>{entrega.recibidoPor}</dd>
+          </dl>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {entrega
+              ? `Pendiente: ${entrega.recibidoPor} todavía no confirma que recibió las tarjetas.`
+              : anulada
+                ? 'No corresponde: la asignación se anuló.'
+                : 'Pendiente: se confirma después de la entrega.'}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 /**
- * Detalle de una asignación (D.1, D.2, D.4; RN-27 a RN-29): folio, estado, fecha y hora, centro de
- * responsabilidad, unidades, responsable, finalidad y las tarjetas con su beneficiario y su monto
- * asignado. Se puede imprimir, y se anula con motivo (RN-08, RN-33). El comprobante en PDF llega con
- * T3.4, y la entrega y la recepción con T3.3. Lo ve quien tiene `asignaciones.ver` sobre la unidad de
- * origen o la de destino.
+ * Detalle de una asignación (D.1 a D.4; RN-27 a RN-31): folio, estado, fecha y hora, centro de
+ * responsabilidad, unidades, responsable, finalidad, la entrega y la recepción, y las tarjetas con su
+ * beneficiario y su monto asignado. Se puede imprimir; se entrega, se confirma su recepción y se anula
+ * con motivo (RN-08, RN-33), según el estado y el permiso. El comprobante en PDF llega con T3.4. Lo
+ * ve quien tiene `asignaciones.ver` sobre la unidad de origen o la de destino.
  */
 export default async function DetalleDeAsignacion({ params }: { params: Promise<{ id: string }> }) {
   const usuario = await exigirPermisoEnPagina('asignaciones.ver');
@@ -33,6 +95,13 @@ export default async function DetalleDeAsignacion({ params }: { params: Promise<
   const asignacion = await obtenerDetalleDeAsignacion(usuario, id);
   if (!asignacion) notFound();
   const ruta = `/asignaciones/${asignacion.id}`;
+  // Las acciones obran sobre las tarjetas vigentes: una tarjeta anulada ya salió de la asignación.
+  const resumen = {
+    id: asignacion.id,
+    folio: asignacion.folio,
+    version: asignacion.version,
+    tarjetas: asignacion.tarjetas.filter((tarjeta) => tarjeta.vigente).length,
+  };
 
   return (
     <div className="space-y-6">
@@ -40,19 +109,27 @@ export default async function DetalleDeAsignacion({ params }: { params: Promise<
         asignacion={asignacion}
         actual={ruta}
         acciones={
-          asignacion.anular && (
-            // La versión en la clave rehace el diálogo después de cada cambio, con la versión nueva.
-            <AnularAsignacion
-              key={asignacion.version}
-              asignacion={{
-                id: asignacion.id,
-                folio: asignacion.folio,
-                version: asignacion.version,
-                tarjetas: asignacion.tarjetas.length,
-              }}
-              motivos={asignacion.anular.motivos}
-            />
-          )
+          // La versión en la clave rehace los diálogos después de cada cambio, con la versión nueva.
+          <>
+            {asignacion.registrarEntrega && (
+              <RegistrarEntrega
+                key={`entrega-${asignacion.version}`}
+                asignacion={resumen}
+                opciones={asignacion.registrarEntrega}
+              />
+            )}
+            {asignacion.confirmarRecepcion && (
+              <ConfirmarRecepcion key={`recepcion-${asignacion.version}`} asignacion={resumen} />
+            )}
+            {asignacion.anular && (
+              <AnularAsignacion
+                key={`anular-${asignacion.version}`}
+                asignacion={resumen}
+                entregada={asignacion.entrega !== null}
+                motivos={asignacion.anular.motivos}
+              />
+            )}
+          </>
         }
       />
 
@@ -60,25 +137,27 @@ export default async function DetalleDeAsignacion({ params }: { params: Promise<
         <dt className="text-muted-foreground">Fecha y hora</dt>
         <dd>{formatearFechaHora(asignacion.fecha)}</dd>
         <dt className="text-muted-foreground">Centro de responsabilidad</dt>
-        <dd className="break-words">{asignacion.centro}</dd>
+        <dd className={DATO}>{asignacion.centro}</dd>
         <dt className="text-muted-foreground">Unidad de origen</dt>
-        <dd className="break-words">{asignacion.unidadOrigen}</dd>
+        <dd className={DATO}>{asignacion.unidadOrigen}</dd>
         <dt className="text-muted-foreground">Unidad de destino</dt>
-        <dd className="break-words">{asignacion.unidadDestino}</dd>
+        <dd className={DATO}>{asignacion.unidadDestino}</dd>
         <dt className="text-muted-foreground">Responsable</dt>
-        <dd className="break-words">
+        <dd className={DATO}>
           {asignacion.responsable.nombre}
           {asignacion.responsable.cargo && (
             <span className="text-muted-foreground"> · {asignacion.responsable.cargo}</span>
           )}
         </dd>
         <dt className="text-muted-foreground">Finalidad</dt>
-        <dd className="break-words">{asignacion.finalidad}</dd>
+        <dd className={DATO}>{asignacion.finalidad}</dd>
         <dt className="text-muted-foreground">Detalle de la finalidad</dt>
-        <dd className="break-words whitespace-pre-line">{asignacion.finalidadDetalle ?? '—'}</dd>
+        <dd className={`${DATO} whitespace-pre-line`}>{asignacion.finalidadDetalle ?? '—'}</dd>
         <dt className="text-muted-foreground">Registrada por</dt>
-        <dd>{asignacion.registradoPor ?? 'Sistema'}</dd>
+        <dd className={DATO}>{asignacion.registradoPor ?? 'Sistema'}</dd>
       </dl>
+
+      <EntregaYRecepcion asignacion={asignacion} />
 
       {asignacion.anulacion && (
         <section
@@ -92,13 +171,11 @@ export default async function DetalleDeAsignacion({ params }: { params: Promise<
             <dt className="text-muted-foreground">Fecha y hora</dt>
             <dd>{formatearFechaHora(asignacion.anulacion.fecha)}</dd>
             <dt className="text-muted-foreground">Motivo</dt>
-            <dd className="break-words">{asignacion.anulacion.motivo}</dd>
+            <dd className={DATO}>{asignacion.anulacion.motivo}</dd>
             <dt className="text-muted-foreground">Detalle</dt>
-            <dd className="break-words whitespace-pre-line">
-              {asignacion.anulacion.detalle ?? '—'}
-            </dd>
+            <dd className={`${DATO} whitespace-pre-line`}>{asignacion.anulacion.detalle ?? '—'}</dd>
             <dt className="text-muted-foreground">Anulada por</dt>
-            <dd>{asignacion.anulacion.por ?? 'Sistema'}</dd>
+            <dd className={DATO}>{asignacion.anulacion.por ?? 'Sistema'}</dd>
           </dl>
         </section>
       )}
@@ -130,6 +207,11 @@ export default async function DetalleDeAsignacion({ params }: { params: Promise<
                       </Link>
                     ) : (
                       <span className="break-all">{tarjeta.identificador}</span>
+                    )}
+                    {!tarjeta.vigente && asignacion.estado.codigo !== 'ANULADA' && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        Anulada: salió de la asignación
+                      </span>
                     )}
                   </TableCell>
                   <TableCell>

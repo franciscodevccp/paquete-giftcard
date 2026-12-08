@@ -383,11 +383,11 @@ function FormularioDeLosDatos({
         control={formulario.control}
         nombre="finalidadDetalle"
         etiqueta={exigeDetalle ? 'Detalle de la finalidad' : 'Detalle de la finalidad (opcional)'}
-        descripcion={
+        descripcion={`${
           exigeDetalle
             ? `Con esta finalidad, explique para qué se asignan: al menos ${LARGO_MINIMO_DE_MOTIVO} caracteres.`
             : `Hasta ${LARGO_MAXIMO_DEL_DETALLE} caracteres.`
-        }
+        } No escriba nombres ni RUN de niños, niñas o adolescentes: use su código interno.`}
         largoMaximo={LARGO_MAXIMO_DEL_DETALLE}
       />
       <fieldset className="space-y-3">
@@ -507,17 +507,19 @@ function Confirmacion({
     <div className="space-y-6">
       <dl className="grid max-w-3xl gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-muted-foreground">Unidad de origen</dt>
-        <dd className="break-words">{origen.etiqueta}</dd>
+        <dd className="min-w-0 [overflow-wrap:anywhere]">{origen.etiqueta}</dd>
         <dt className="text-muted-foreground">Centro de responsabilidad</dt>
-        <dd className="break-words">{centro?.etiqueta ?? '—'}</dd>
+        <dd className="min-w-0 [overflow-wrap:anywhere]">{centro?.etiqueta ?? '—'}</dd>
         <dt className="text-muted-foreground">Unidad de destino</dt>
-        <dd className="break-words">{centro?.unidad.etiqueta ?? '—'}</dd>
+        <dd className="min-w-0 [overflow-wrap:anywhere]">{centro?.unidad.etiqueta ?? '—'}</dd>
         <dt className="text-muted-foreground">Responsable</dt>
-        <dd className="break-words">{responsable?.etiqueta ?? '—'}</dd>
+        <dd className="min-w-0 [overflow-wrap:anywhere]">{responsable?.etiqueta ?? '—'}</dd>
         <dt className="text-muted-foreground">Finalidad</dt>
-        <dd className="break-words">{finalidad?.etiqueta ?? '—'}</dd>
+        <dd className="min-w-0 [overflow-wrap:anywhere]">{finalidad?.etiqueta ?? '—'}</dd>
         <dt className="text-muted-foreground">Detalle de la finalidad</dt>
-        <dd className="break-words whitespace-pre-line">{datos.finalidadDetalle || '—'}</dd>
+        <dd className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
+          {datos.finalidadDetalle || '—'}
+        </dd>
       </dl>
 
       <section aria-labelledby="tarjetas-por-asignar" className="space-y-3">

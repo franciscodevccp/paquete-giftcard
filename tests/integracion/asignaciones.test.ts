@@ -515,7 +515,7 @@ describe('D.1 D.2 D.4 registrar una asignación', () => {
     // Por tarjeta, el monto asignado de ese momento y el beneficiario, registrado en la unidad del
     // centro solo con su código.
     const beneficiario = await db.beneficiario.findUniqueOrThrow({
-      where: { codigo: 'NNA-000123' },
+      where: { unidadId_codigo: { unidadId: r08.id, codigo: 'NNA-000123' } },
     });
     expect(beneficiario).toMatchObject({
       unidadId: r08.id,
@@ -555,8 +555,16 @@ describe('D.1 D.2 D.4 registrar una asignación', () => {
     });
     expect(await db.movimientoTarjeta.count({ where: { tipo: 'ASIGNACION' } })).toBe(10);
 
-    // La asignación y cada tarjeta dejan su evento en la bitácora.
-    const eventos = await eventosDe('ASIGNAR');
+    // El beneficiario nuevo, la asignación y cada tarjeta dejan su evento en la bitácora.
+    const [eventoDelBeneficiario, ...eventos] = await eventosDe('ASIGNAR');
+    expect(eventoDelBeneficiario).toMatchObject({
+      usuarioId: encargado.id,
+      entidadTipo: 'Beneficiario',
+      entidadId: beneficiario.id,
+      entidadFolio: 'NNA-000123',
+      descripcion: `Registró el beneficiario NNA-000123 en ${DEL_BIOBIO}`,
+      datosDespues: { codigo: 'NNA-000123', unidad: DEL_BIOBIO },
+    });
     expect(eventos).toHaveLength(11);
     expect(eventos[0]).toMatchObject({
       usuarioId: encargado.id,
@@ -898,6 +906,118 @@ describe('D.1 D.2 D.4 registrar una asignación', () => {
     ]);
   });
 
+  test('D.2 S-02 el código del beneficiario es único dentro de su unidad: en otra unidad es otro beneficiario, y cada uno se registra una vez, con su evento', async () => {
+    const primera = await registrar('GC-0001');
+    const segunda = await registrar('GC-0002');
+    const tercera = await registrar('GC-0003');
+    const acciones = accionesComo(encargadoDelBiobio());
+    const delMismoCodigo = (tarjeta: Tarjeta) => ({
+      tarjetas: [{ tarjetaId: tarjeta.id, beneficiario: 'NNA-000123' }],
+    });
+
+    // Al centro del Biobío, al de la residencia RF-041 y otra vez al de la residencia.
+    datos(await acciones.asignar(alCentroDelBiobio([primera], delMismoCodigo(primera))));
+    datos(await acciones.asignar(aLaResidencia([segunda], delMismoCodigo(segunda))));
+    datos(await acciones.asignar(aLaResidencia([tercera], delMismoCodigo(tercera))));
+
+    const enLaUnidad = (de: Unidad) =>
+      db.beneficiario.findUniqueOrThrow({
+        where: { unidadId_codigo: { unidadId: de.id, codigo: 'NNA-000123' } },
+      });
+    const delBiobio = await enLaUnidad(r08);
+    const deLaResidencia = await enLaUnidad(residencia);
+    expect(await db.beneficiario.count()).toBe(2);
+    expect(
+      await db.asignacionTarjeta.findMany({
+        select: { tarjetaId: true, beneficiarioId: true },
+        orderBy: { tarjeta: { identificador: 'asc' } },
+      }),
+    ).toEqual([
+      { tarjetaId: primera.id, beneficiarioId: delBiobio.id },
+      { tarjetaId: segunda.id, beneficiarioId: deLaResidencia.id },
+      { tarjetaId: tercera.id, beneficiarioId: deLaResidencia.id },
+    ]);
+    // La tercera asignación usa el beneficiario que ya existe en la residencia, sin otro evento.
+    const eventos = await db.eventoAuditoria.findMany({
+      where: { entidadTipo: 'Beneficiario' },
+      orderBy: { id: 'asc' },
+    });
+    expect(eventos.map(({ entidadId, descripcion }) => ({ entidadId, descripcion }))).toEqual([
+      {
+        entidadId: delBiobio.id,
+        descripcion: `Registró el beneficiario NNA-000123 en ${DEL_BIOBIO}`,
+      },
+      {
+        entidadId: deLaResidencia.id,
+        descripcion: `Registró el beneficiario NNA-000123 en ${RESIDENCIA}`,
+      },
+    ]);
+  });
+
+  test('D.1 L.4 el evento de cada tarjeta registra el subestado que pierde al asignarse y al anularse su asignación', async () => {
+    const tarjeta = await registrar('GC-0001');
+    const enTransito = await valor('SUBESTADO_TARJETA', 'EN_TRANSITO');
+    // La administración agregó un subestado para las tarjetas Asignadas.
+    const { id: enUso } = await db.itemCatalogo.create({
+      data: {
+        catalogo: { connect: { clave: 'SUBESTADO_TARJETA' } },
+        codigo: 'EN_USO',
+        nombre: 'En uso',
+        orden: 10,
+        datos: { estado: 'ASIGNADA' },
+      },
+    });
+    const elGestor = accionesComo(gestor());
+    datos(
+      await elGestor.cambiarSubestado({
+        tarjetaId: tarjeta.id,
+        version: 0,
+        subestadoId: enTransito,
+        detalle: 'Va camino a la residencia de Los Ángeles.',
+      }),
+    );
+    avanzar(1);
+    const { id } = datos(
+      await accionesComo(encargadoDelBiobio()).asignar(alCentroDelBiobio([tarjeta])),
+    );
+    avanzar(2);
+    datos(
+      await elGestor.cambiarSubestado({
+        tarjetaId: tarjeta.id,
+        version: 2,
+        subestadoId: enUso,
+        detalle: 'El responsable ya la usa en sus compras.',
+      }),
+    );
+    avanzar(3);
+    datos(
+      await accionesComo(encargadoDelBiobio()).anularAsignacion({
+        asignacionId: id,
+        version: 0,
+        motivoId: await valor('MOTIVO_ANULACION_ASIGNACION', 'ERROR_EN_LA_ASIGNACION'),
+        detalle: '',
+      }),
+    );
+
+    const eventoDeLaTarjeta = (accion: string) =>
+      db.eventoAuditoria.findFirstOrThrow({
+        where: { modulo: 'asignaciones', accion, entidadTipo: 'Tarjeta', entidadId: tarjeta.id },
+      });
+    expect(await eventoDeLaTarjeta('ASIGNAR')).toMatchObject({
+      datosAntes: { estado: 'Disponible', subestado: 'En tránsito' },
+      datosDespues: { estado: 'Asignada', subestado: null },
+    });
+    expect(await eventoDeLaTarjeta('ANULAR')).toMatchObject({
+      datosAntes: { estado: 'Asignada', subestado: 'En uso' },
+      datosDespues: { estado: 'Disponible', subestado: null },
+    });
+    expect(await leer(tarjeta)).toMatchObject({
+      estado: 'DISPONIBLE',
+      subestadoId: null,
+      version: 4,
+    });
+  });
+
   test('D.1 rechaza una asignación sin tarjetas, con más de 500 o con una tarjeta repetida', async () => {
     const tarjeta = await registrar('GC-0001');
     const acciones = accionesComo(encargadoDelBiobio());
@@ -1022,8 +1142,8 @@ describe('D.1 D.2 D.4 registrar una asignación', () => {
   });
 });
 
-describe('RN-08 RN-33 anular una asignación', () => {
-  test('RN-08 RN-33 anular una asignación devuelve sus tarjetas a Disponible en la unidad de origen, y se pueden volver a asignar', async () => {
+describe('D.1 RN-08 RN-33 anular una asignación', () => {
+  test('D.1 RN-08 RN-33 anular una asignación devuelve sus tarjetas a Disponible en la unidad de origen, y se pueden volver a asignar', async () => {
     const primera = await registrar('GC-0001');
     const segunda = await registrar('GC-0002');
     const errorEnLaAsignacion = await valor(
@@ -1120,7 +1240,7 @@ describe('RN-08 RN-33 anular una asignación', () => {
     expect(await leer(primera)).toMatchObject({ estado: 'ASIGNADA', unidadCustodiaId: r08.id });
   });
 
-  test('RN-08 RN-33 anular exige un motivo, la versión que se leyó y que sus tarjetas sigan Asignadas', async () => {
+  test('D.1 RN-08 RN-33 anular exige un motivo, la versión que se leyó y que sus tarjetas sigan Asignadas', async () => {
     const tarjeta = await registrar('GC-0001');
     const { id } = datos(
       await accionesComo(encargadoDelBiobio()).asignar(alCentroDelBiobio([tarjeta])),
@@ -1193,7 +1313,7 @@ describe('RN-08 RN-33 anular una asignación', () => {
     );
   });
 
-  test('RN-08 sin el permiso para anular responde «sin permiso», y fuera del alcance de su unidad de origen la asignación no existe', async () => {
+  test('D.1 RN-08 sin el permiso para anular responde «sin permiso», y fuera del alcance de su unidad de origen la asignación no existe', async () => {
     const tarjeta = await registrar('GC-0001');
     const { id } = datos(
       await accionesComo(encargadoDelBiobio()).asignar(aLaResidencia([tarjeta])),
@@ -1326,6 +1446,7 @@ describe('D.1 D.2 D.4 listado, detalle y asistente', () => {
           id: haciaLaResidencia,
           folio: 'ASG-2026-000002',
           fecha: minuto(2),
+          fechaEntrega: null,
           centro: CENTRO_DE_LA_RESIDENCIA,
           responsable: directora.nombre,
           tarjetas: 1,
@@ -1336,6 +1457,7 @@ describe('D.1 D.2 D.4 listado, detalle y asistente', () => {
           id: delBiobio,
           folio: 'ASG-2026-000001',
           fecha: minuto(1),
+          fechaEntrega: null,
           centro: CENTRO_DEL_BIOBIO,
           responsable: encargado.nombre,
           tarjetas: 2,
@@ -1425,9 +1547,22 @@ describe('D.1 D.2 D.4 listado, detalle y asistente', () => {
       finalidadDetalle: DETALLE_DE_LA_FINALIDAD,
       registradoPor: encargado.nombre,
       anulacion: null,
+      entrega: null,
       tarjetas: [
-        { id: primera.id, identificador: 'GC-0001', beneficiario: null, monto: 50_000 },
-        { id: segunda.id, identificador: 'GC-0002', beneficiario: 'NNA-000123', monto: 30_000 },
+        {
+          id: primera.id,
+          identificador: 'GC-0001',
+          beneficiario: null,
+          monto: 50_000,
+          vigente: true,
+        },
+        {
+          id: segunda.id,
+          identificador: 'GC-0002',
+          beneficiario: 'NNA-000123',
+          monto: 30_000,
+          vigente: true,
+        },
       ],
       montoTotal: 80_000,
       enlazarTarjetas: true,
@@ -1439,6 +1574,8 @@ describe('D.1 D.2 D.4 listado, detalle y asistente', () => {
           { valor: expect.any(String), etiqueta: 'Otro', exigeDetalle: true },
         ],
       },
+      registrarEntrega: null,
+      confirmarRecepcion: false,
     });
     // Desde la unidad de destino también; sin permiso para ver tarjetas, no se enlazan.
     expect(
@@ -1688,6 +1825,7 @@ describe('D.1 A.2 la tarjeta asignada', () => {
       finalidadDetalle: null,
       beneficiario: 'NNA-000123',
       enlazar: true,
+      entrega: null,
     });
     // Sin permiso para ver asignaciones, se muestra sin enlace.
     expect(

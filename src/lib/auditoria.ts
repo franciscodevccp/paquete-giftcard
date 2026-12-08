@@ -45,6 +45,8 @@ export const ACCIONES_DE_LA_BITACORA = {
   AJUSTAR_MONTO: 'Ajustar monto',
   TRASPASAR: 'Traspasar custodia',
   ASIGNAR: 'Asignar tarjetas',
+  REGISTRAR_ENTREGA: 'Registrar entrega',
+  CONFIRMAR_RECEPCION: 'Confirmar recepción',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -85,6 +87,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   LoteCarga: { nombre: 'Lote de carga' },
   Traspaso: { nombre: 'Traspaso de custodia', ficha: '/asignaciones/traspasos' },
   Asignacion: { nombre: 'Asignación', ficha: '/asignaciones' },
+  Beneficiario: { nombre: 'Beneficiario' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -199,6 +202,16 @@ const CAMPOS: Record<string, string> = {
   habilitada: 'Habilitada',
   exigeMotivo: 'Exige motivo',
   valor: 'Valor',
+  aCargoDe: 'A cargo de',
+  fechaDeEntrega: 'Fecha de entrega',
+  entregadoPor: 'Entregó',
+  recibidoPor: 'Recibió',
+  plazoDeRendicion: 'Plazo de rendición',
+  recepcionConfirmada: 'Recepción confirmada',
+  subestado: 'Subestado',
+  asignacion: 'Asignación',
+  unidadCustodia: 'Unidad que custodia',
+  tarjetas: 'Tarjetas',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

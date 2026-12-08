@@ -7,6 +7,7 @@ import {
   hayBaseLocal,
   MOTIVO_SIN_BASE_LOCAL,
   prepararAsignacionDePrueba,
+  prepararEntregaDePrueba,
   prepararTraspasoDePrueba,
 } from './utilidades/datos';
 import {
@@ -19,10 +20,11 @@ import {
 import { SIN_SESION } from './utilidades/sesion';
 
 /**
- * Asignación y entrega: el traspaso de custodia (T3.1: D.6, A.2) y la asignación (T3.2: D.1, D.2,
- * D.4). Los registra una cuenta propia de la prueba con el rol «Gestión nacional», sobre unidades,
- * personas y tarjetas que crea cada corrida y cada perfil en la base del equipo. Con `E2E_URL` se
- * omiten.
+ * Asignación y entrega: el traspaso de custodia (T3.1: D.6, A.2), la asignación (T3.2: D.1, D.2,
+ * D.4) y su entrega y recepción (T3.3: D.3). Los registra una cuenta propia de la prueba con el rol
+ * «Gestión nacional», sobre unidades, personas y tarjetas que crea cada corrida y cada perfil en la
+ * base del equipo; la recepción la confirma la responsable, con el rol «Responsable de rendición».
+ * Con `E2E_URL` se omiten.
  */
 
 const CLAVE = 'clave-de-prueba-larga-e2e';
@@ -356,6 +358,158 @@ test.describe('D.1 asignación', () => {
     await expect(filas.nth(1)).toContainText(datos.codigoDelCentro);
     await expect(filas.nth(1)).toContainText(datos.nombreDelResponsable);
     await expect(filas.nth(1)).toContainText('Anulada');
+    await sinDesbordeHorizontal(page);
+  });
+});
+
+/** Hoy en Chile, como lo muestra la plataforma: dd-mm-aaaa. */
+function hoyEnChile(): string {
+  return new Intl.DateTimeFormat('es-CL', {
+    timeZone: 'America/Santiago',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date());
+}
+
+test.describe('D.3 entrega y recepción', () => {
+  test.use({ storageState: SIN_SESION });
+
+  test('D.3 A.2 registra la entrega de una asignación a la responsable, que confirma su recepción, y las tarjetas quedan a su cargo con el plazo de rendición', async ({
+    page,
+  }, informacion) => {
+    test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
+    // Recorrido largo con dos cuentas: el detalle, el diálogo, la ficha y el listado.
+    test.slow();
+    const sufijo = sufijoDePrueba(informacion.project.name);
+    const correo = correoDePrueba('entrega', informacion.project.name);
+    crearUsuarioDePrueba(correo, CLAVE);
+    asignarRolDePrueba(correo, 'Gestión nacional');
+    const datos = prepararEntregaDePrueba(sufijo, CLAVE, correo);
+    asignarRolDePrueba(datos.correoDelResponsable, 'Responsable de rendición');
+    const hoy = hoyEnChile();
+    const principal = page.getByRole('main');
+
+    // El listado encuentra la asignación por su folio, todavía sin entregar.
+    await ingresar(page, correo, CLAVE);
+    await page.goto(`/asignaciones?q=${datos.folio}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Asignaciones' })).toBeVisible();
+    const filas = page.getByRole('table', { name: 'Asignaciones' }).getByRole('row');
+    await expect(filas).toHaveCount(2);
+    await expect(filas.nth(1)).toContainText('Sin entregar');
+    await filas.nth(1).getByRole('link', { name: datos.folio }).click();
+
+    // El detalle muestra la entrega pendiente y ofrece «Registrar entrega», no la recepción.
+    await page.waitForURL(/\/asignaciones\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(datos.folio);
+    await expect(principal.getByRole('region', { name: 'Entrega' })).toContainText(
+      `Pendiente: las tarjetas todavía no se entregan a ${datos.nombreDelResponsable}.`,
+    );
+    await expect(principal.getByRole('region', { name: 'Recepción' })).toContainText(
+      'Pendiente: se confirma después de la entrega.',
+    );
+    await expect(page.getByRole('button', { name: 'Confirmar recepción' })).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
+
+    // El diálogo trae la fecha de hoy y quien recibe, y muestra hasta cuándo se rinde.
+    await page.getByRole('button', { name: 'Registrar entrega' }).click();
+    const dialogo = page.getByRole('dialog', {
+      name: `Registrar la entrega de la asignación ${datos.folio}`,
+    });
+    await expect(dialogo).toBeVisible();
+    await expect(dialogo).toContainText(datos.nombreDelResponsable);
+    const anuncioDelPlazo = dialogo.getByText(/^Plazo de rendición: hasta el \d{2}-\d{2}-\d{4} /);
+    await expect(anuncioDelPlazo).toBeVisible();
+    const plazo = /\d{2}-\d{2}-\d{4}/.exec((await anuncioDelPlazo.textContent()) ?? '')?.[0] ?? '';
+    await elegir(page, 'Quién entrega', datos.quienEntrega);
+    await sinDesbordeHorizontal(page);
+    await dialogo.getByRole('button', { name: 'Registrar entrega' }).click();
+    const aviso = page.getByText(
+      `Se registró la entrega de la asignación ${datos.folio}. Plazo de rendición: hasta el ${plazo}.`,
+    );
+    await expect(aviso).toBeVisible({ timeout: 15_000 });
+    await expect(dialogo).toHaveCount(0);
+
+    // La asignación queda «Entregada», con su entrega; la recepción la confirma solo quien recibió.
+    await expect(principal.getByText('Entregada', { exact: true })).toBeVisible();
+    const entrega = principal.getByRole('region', { name: 'Entrega' });
+    await expect(entrega).toContainText(hoy);
+    await expect(entrega).toContainText(datos.nombreDeQuienEntrega);
+    await expect(entrega).toContainText(datos.nombreDelResponsable);
+    await expect(entrega).toContainText(`Hasta el ${plazo}`);
+    await expect(principal.getByRole('region', { name: 'Recepción' })).toContainText(
+      `Pendiente: ${datos.nombreDelResponsable} todavía no confirma que recibió las tarjetas.`,
+    );
+    await expect(page.getByRole('button', { name: 'Registrar entrega' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Confirmar recepción' })).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
+
+    // Cada tarjeta queda a cargo de la responsable, con la entrega en su asignación vigente.
+    await page
+      .getByRole('table', { name: 'Tarjetas asignadas' })
+      .getByRole('link', { name: datos.tarjeta(1) })
+      .click();
+    await page.waitForURL(/\/tarjetas\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { level: 1, name: datos.tarjeta(1) })).toBeVisible();
+    await expect(principal).toContainText(`A cargo de${datos.nombreDelResponsable}`);
+    const vigente = principal.getByRole('region', { name: 'Asignación vigente' });
+    await expect(vigente).toContainText(datos.folio);
+    await expect(vigente).toContainText(`Hasta el ${plazo}`);
+    await expect(vigente).toContainText('Pendiente de confirmar');
+    await sinDesbordeHorizontal(page);
+
+    // La responsable ingresa y encuentra la asignación entre las que están a su cargo. En el
+    // teléfono, el aviso tapa la barra superior mientras está abierto.
+    await expect(aviso).toBeHidden({ timeout: 10_000 });
+    await page.getByRole('banner').getByRole('button', { name: 'Cerrar sesión' }).click();
+    await expect(page).toHaveURL(/\/ingresar$/);
+    await ingresar(page, datos.correoDelResponsable, CLAVE);
+    await (await menuPrincipal(page)).getByRole('link', { name: 'Asignación y entrega' }).click();
+    await page.waitForURL((url) => url.pathname === '/asignaciones');
+    await elegir(page, 'Responsable', 'A mi cargo');
+    await expect(page).toHaveURL(/responsable=YO/);
+    await expect(filas).toHaveCount(2);
+    await expect(filas.nth(1)).toContainText(datos.folio);
+    await expect(filas.nth(1)).toContainText(hoy);
+    await expect(filas.nth(1)).toContainText('Entregada');
+    await sinDesbordeHorizontal(page);
+    await filas.nth(1).getByRole('link', { name: datos.folio }).click();
+
+    // Confirma la recepción: la asignación queda «Recibida».
+    await page.waitForURL(/\/asignaciones\/[0-9a-f-]+$/);
+    await page.getByRole('button', { name: 'Confirmar recepción' }).click();
+    const confirmacion = page.getByRole('alertdialog', {
+      name: `Confirmar la recepción de la asignación ${datos.folio}`,
+    });
+    await expect(confirmacion).toBeVisible();
+    await confirmacion.getByRole('button', { name: 'Confirmar recepción' }).click();
+    await expect(
+      page.getByText(`Se confirmó la recepción de la asignación ${datos.folio}.`),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(confirmacion).toHaveCount(0);
+    await expect(principal.getByText('Recibida', { exact: true })).toBeVisible();
+    const recepcion = principal.getByRole('region', { name: 'Recepción' });
+    await expect(recepcion).toContainText(hoy);
+    await expect(recepcion).toContainText(datos.nombreDelResponsable);
+    await expect(page.getByRole('button', { name: 'Confirmar recepción' })).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
+
+    // El historial muestra la asignación, la entrega y la recepción, la más reciente arriba.
+    await page
+      .getByRole('navigation', { name: 'Secciones de la asignación' })
+      .getByRole('link', { name: 'Historial', exact: true })
+      .click();
+    await page.waitForURL((url) => url.pathname.endsWith('/historial'));
+    const eventos = page
+      .getByRole('table', { name: `Historial de ${datos.folio}` })
+      .getByRole('row');
+    await expect(eventos).toHaveCount(4);
+    await expect(eventos.nth(1)).toContainText(
+      `Confirmó la recepción de la asignación ${datos.folio}: 2 tarjetas`,
+    );
+    await expect(eventos.nth(2)).toContainText(
+      `Registró la entrega de la asignación ${datos.folio}: ${datos.nombreDeQuienEntrega} entregó 2 tarjetas a ${datos.nombreDelResponsable} el ${hoy}`,
+    );
     await sinDesbordeHorizontal(page);
   });
 });

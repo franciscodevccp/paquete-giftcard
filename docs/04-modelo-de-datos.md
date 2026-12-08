@@ -108,7 +108,7 @@ El RUN del funcionario **no se guarda**, salvo que la firma electrónica atendid
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `codigo` | texto único | Identificador interno, por ejemplo `NNA-000123`: de 2 a 10 letras, un guion y de 1 a 12 dígitos, en mayúsculas (`CHECK`, supuesto de T3.2). Así no admite un nombre ni un RUN |
+| `codigo` | texto, único en su unidad | Identificador interno, por ejemplo `NNA-000123`: de 2 a 10 letras, un guion y de 1 a 12 dígitos, en mayúsculas (`CHECK`, supuesto de T3.2). Así no admite un nombre ni un RUN. Cada residencia o programa numera a los suyos: en otra unidad, el mismo código es otro beneficiario (índice único de `unidadId` y `codigo`, corrección de la revisión de T3.2) |
 | `unidadId` | FK | Residencia o programa: la unidad de destino de la asignación que lo registró |
 | `activo` | booleano | |
 
@@ -188,12 +188,13 @@ Requisitos C.2 y L.5.
 | `estadoPrevio` | enum | Para volver desde `BLOQUEADA` |
 | `subestadoId` | FK a catálogo | Clasificación adicional parametrizable. L.4 |
 | `unidadCustodiaId` | FK | Unidad que la custodia hoy |
-| `responsableCustodiaId` | FK a `user` | Persona que la tiene hoy. Nulo si está en bóveda de la unidad |
+| `responsableCustodiaId` | FK a `user` | Persona que la tiene hoy. Nulo si está en bóveda de la unidad. Desde T3.3, el responsable de la asignación vigente desde su entrega |
 | `loteCargaId` | FK | Nulo en el registro individual |
 | `tarjetaOrigenId` | FK a sí misma | Tarjeta que reemplaza, en una reemisión |
 | `montoTraspasadoReemision` | entero | Saldo que pasó a la tarjeta nueva |
-| `asignadaEn`, `entregadaEn`, `rendidaEn`, `saldoExigibleDesde`, `cerradaEn` | fecha y hora | Hitos del ciclo de vida, para reportes y alertas |
-| `fechaLimiteRendicion` | fecha | Fecha de entrega más el plazo vigente |
+| `asignadaEn`, `rendidaEn`, `saldoExigibleDesde`, `cerradaEn` | fecha y hora | Hitos del ciclo de vida, para reportes y alertas |
+| `fechaEntrega` | fecha | Día de la entrega vigente (RN-30), el que indicó quien la registró. Reemplaza al hito `entregadaEn` (supuesto de T3.3). Sostiene RN-32 y RN-36 |
+| `fechaLimiteRendicion` | fecha | Fecha de entrega más el plazo vigente al registrarla |
 | `totalGastado`, `totalEnRevision`, `totalAceptado`, `totalRechazado`, `totalReintegrado`, `totalDevuelto` | enteros | Totales derivados. Ver la regla de recálculo |
 | `version` | entero | Control de concurrencia |
 
@@ -205,7 +206,8 @@ Requisitos C.2 y L.5.
 - `CHECK`: `montoInicial` mayor que cero (C.5) y `fechaVencimiento` no anterior a `fechaAdquisicion`.
 - `estadoPrevio`: solo en una tarjeta Bloqueada, con el estado al que vuelve al desbloquearla (Disponible o Asignada). `CHECK`.
 - `subestadoId`: un valor de `SUBESTADO_TARJETA` del estado de la tarjeta, o vacío. Un cambio de estado lo quita, salvo que se elija uno del estado nuevo (`docs/05-reglas-de-negocio.md`, sección 1.2).
-- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. T2.2 agrega `estadoPrevio` y `subestadoId`. Los demás llegan con la tarea que los usa: `loteCargaId` con la carga masiva (T2.3), la custodia de la persona, los hitos y la fecha límite con la entrega (T3.3) y las tareas que los usan, los totales con la rendición (fase 4) y la reemisión con T6.3. La asignación (T3.2) no agrega campos: cambia el estado y la unidad que custodia, y la asignación vigente se lee de `AsignacionTarjeta`.
+- `responsableCustodiaId`, `fechaEntrega` y `fechaLimiteRendicion`: los tres los pone la entrega de la asignación y los quita su anulación (T3.3). `CHECK`: están los tres o ninguno, y la fecha límite es posterior a la de entrega.
+- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. T2.2 agrega `estadoPrevio` y `subestadoId`. Los demás llegan con la tarea que los usa: `loteCargaId` con la carga masiva (T2.3), la custodia de la persona, la fecha de entrega y la fecha límite con la entrega (T3.3), los hitos con las tareas que los usan, los totales con la rendición (fase 4) y la reemisión con T6.3. La asignación (T3.2) no agrega campos: cambia el estado y la unidad que custodia, y la asignación vigente se lee de `AsignacionTarjeta`.
 
 **Regla de recálculo.** Los totales derivados no se suman ni se restan a mano. Una sola función, `recalcularTotalesTarjeta(tarjetaId)`, los vuelve a calcular desde las filas de `Gasto` y `MovimientoSaldo` dentro de la misma transacción que hizo el cambio. Una tarea diaria compara los totales guardados con el cálculo desde cero y avisa si difieren.
 
@@ -234,6 +236,7 @@ Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
 - El movimiento `AJUSTE_MONTO` lleva el monto asignado nuevo (`monto`) y el anterior (`montoAnterior`), mayores que cero y distintos. Lo dejan «Ajustar monto», con su motivo en `detalle`, y «Editar» cuando cambia el monto (T2.4). `CHECK`: `montoAnterior` existe solo en ese movimiento, y ese movimiento siempre lo tiene.
 - El movimiento `TRASPASO_CUSTODIA` (T3.1) lleva la unidad de origen y la de destino, quién entrega (`responsableOrigenId`) y quién recibe (`responsableDestinoId`), el estado Disponible antes y después, el subestado que la tarjeta conserva, el monto asignado al momento del traspaso (`monto`, que muestra el comprobante), la observación del traspaso en `detalle` y el traspaso como referencia (`referenciaTipo` `Traspaso`). `CHECK`: siempre tiene las dos unidades, distintas, y las dos personas. Un índice por `unidadOrigenId` sostiene la consulta de las tarjetas que una unidad custodió antes (docs/03, «Reglas de alcance»).
 - El movimiento `ASIGNACION` (T3.2) lleva la unidad de origen y la de destino, que pueden ser la misma, el responsable (`responsableDestinoId`), Disponible antes y Asignada después, el monto asignado de ese momento (`monto`), la finalidad (`motivoId`) y su detalle, y la asignación como referencia (`referenciaTipo` `Asignacion`). El movimiento `ANULACION_ASIGNACION` lleva la custodia de vuelta, de la unidad de destino a la de origen, el responsable que deja de serlo (`responsableOrigenId`), Asignada antes y Disponible después, el motivo de la anulación y su detalle, y la misma referencia. `CHECK`: los dos llevan siempre las dos unidades, la persona y el motivo.
+- El movimiento `ENTREGA` (T3.3) lleva la unidad que custodia la tarjeta como origen y destino, porque la unidad no cambia, quién entrega (`responsableOrigenId`) y quién recibe (`responsableDestinoId`), Asignada antes y después, el subestado que conserva, el monto asignado de ese momento (`monto`) y la asignación como referencia. Su `fecha` es la del registro; el día de la entrega está en la asignación. El movimiento `RECEPCION` lleva la misma unidad, quién recibió (`responsableDestinoId`), el estado de la tarjeta antes y después, que es el mismo, y la misma referencia. `CHECK`: los dos llevan siempre la unidad, quien recibe y la asignación; la entrega, además, quien entrega, distinto de quien recibe.
 - T2.2 crea la tabla con todos sus campos, salvo `documentoId`, que llega con el almacén de documentos (T4.1), y `montoAnterior`, que agrega T2.4. Su migración crea el movimiento `REGISTRO` de las tarjetas registradas antes.
 
 ---
@@ -271,14 +274,17 @@ Destina tarjetas Disponibles a un centro de responsabilidad, con un responsable 
 | `finalidadDetalle` | texto | Opcional, hasta 500 caracteres (`CHECK`). Obligatorio con la finalidad «Otro» |
 | `estado` | enum | `EMITIDA`, `ENTREGADA`, `RECIBIDA`, `ANULADA`. Nace Emitida |
 | `fechaAsignacion` | fecha y hora | La de su registro |
-| `fechaEntrega` | fecha y hora | D.3 |
-| `entregadoPorId`, `recibidoPorId` | FK a `user` | D.3 |
-| `recepcionConfirmadaEn` | fecha y hora | |
+| `fechaEntrega` | fecha | D.3. Día de la entrega, que indica quien la registra: no posterior a hoy ni anterior al día de la asignación, en Chile (supuesto de T3.3) |
+| `entregadoPorId`, `recibidoPorId` | FK a `user` | D.3. Quién recibe es el responsable de la asignación (supuesto de T3.3) |
+| `fechaLimiteRendicion` | fecha | Fecha de entrega más `rendicion.plazo_dias` al registrarla (S-04). La copian sus tarjetas |
+| `recepcionConfirmadaEn` | fecha y hora | Cuándo quien recibió confirmó la recepción (RN-31) |
 | `comprobanteDocumentoId`, `actaEntregaDocumentoId` | FK | D.5 |
 | `motivoAnulacionId`, `detalleAnulacion`, `anuladaEn`, `anuladaPorId` | | Motivo de `MOTIVO_ANULACION_ASIGNACION`, su detalle (hasta 500), cuándo y quién. Solo en una asignación Anulada, y en ella siempre, salvo el detalle (`CHECK`) |
 | `version` | entero | Control de concurrencia |
 
-Lleva además la auditoría de fila. T3.2 crea la tabla con el folio, el centro, las unidades, el responsable, la finalidad, el estado, la fecha de asignación, la anulación y la versión; la entrega y la recepción llegan con T3.3, y los documentos con T3.4. Índices por unidad de origen y fecha, por unidad de destino y fecha, por fecha, por centro y por responsable.
+Lleva además la auditoría de fila. T3.2 crea la tabla con el folio, el centro, las unidades, el responsable, la finalidad, el estado, la fecha de asignación, la anulación y la versión; la entrega y la recepción llegan con T3.3, y los documentos con T3.4.
+
+`CHECK` de la entrega y la recepción (T3.3): la fecha de entrega, quién entrega, quién recibe y la fecha límite están los cuatro o ninguno; quién entrega y quién recibe son distintos; la fecha límite es posterior a la de entrega, y esta no es anterior al día de la asignación en Chile. Una asignación Emitida no tiene entrega ni recepción; una Entregada tiene entrega y no recepción; una Recibida tiene las dos, y en una Anulada la recepción exige la entrega. Índices por unidad de origen y fecha, por unidad de destino y fecha, por fecha, por centro y por responsable.
 
 ### AsignacionTarjeta
 

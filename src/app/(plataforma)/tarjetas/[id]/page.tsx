@@ -32,12 +32,17 @@ function Dato({ termino, children }: { termino: string; children: ReactNode }) {
   return (
     <>
       <dt className="text-muted-foreground">{termino}</dt>
-      <dd className="break-words">{children}</dd>
+      {/* Un dato largo sin espacios se parte antes de desbordar la página a 360 píxeles. */}
+      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </>
   );
 }
 
-/** La asignación vigente (D.1, D.2, D.4): folio, centro, responsable, finalidad, beneficiario y fecha. */
+/**
+ * La asignación vigente (D.1 a D.4): folio, centro, responsable, finalidad, beneficiario y fecha, y
+ * desde la entrega (T3.3), quién entregó y quién recibió, la fecha de entrega, el plazo de rendición
+ * y la recepción.
+ */
 function AsignacionVigente({ asignacion }: { asignacion: DatosDeLaAsignacion | null }) {
   if (!asignacion) {
     return (
@@ -73,6 +78,25 @@ function AsignacionVigente({ asignacion }: { asignacion: DatosDeLaAsignacion | n
         )}
       </Dato>
       <Dato termino="Beneficiario">{asignacion.beneficiario ?? 'No corresponde'}</Dato>
+      {asignacion.entrega ? (
+        <>
+          <Dato termino="Fecha de entrega">
+            {formatearFechaCalendario(asignacion.entrega.fecha)}
+          </Dato>
+          <Dato termino="Entregó">{asignacion.entrega.entregadoPor}</Dato>
+          <Dato termino="Recibió">{asignacion.entrega.recibidoPor}</Dato>
+          <Dato termino="Plazo de rendición">
+            Hasta el {formatearFechaCalendario(asignacion.entrega.fechaLimiteRendicion)}
+          </Dato>
+          <Dato termino="Recepción">
+            {asignacion.entrega.recepcionConfirmada
+              ? `Confirmada el ${formatearFechaHora(asignacion.entrega.recepcionConfirmada)}`
+              : 'Pendiente de confirmar'}
+          </Dato>
+        </>
+      ) : (
+        <Dato termino="Entrega">Pendiente: la tarjeta todavía no se entrega al responsable.</Dato>
+      )}
     </Grupo>
   );
 }

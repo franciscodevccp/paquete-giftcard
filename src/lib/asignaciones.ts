@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { detalleDelMotivo } from './estados-de-tarjeta';
 import { formatearEntero } from './formato';
+import { aFechaSinHora, aTextoDeDia, dia } from './tarjetas';
 import { LARGO_MAXIMO_DE_MOTIVO } from './validaciones';
 
 /**
@@ -105,6 +106,39 @@ export const esquemaDeAnulacionDeAsignacion = z.object({
 });
 
 export type AnulacionDeAsignacion = z.output<typeof esquemaDeAnulacionDeAsignacion>;
+
+/**
+ * «Registrar entrega» (D.3, RN-30; supuestos de T3.3): el día de la entrega y quién entrega. Quién
+ * recibe es el responsable de la asignación: no se elige.
+ */
+export const esquemaDeEntrega = z.object({
+  asignacionId: z.uuid('Falta la asignación.'),
+  version: z.number().int().min(0),
+  fechaEntrega: dia('Ingrese la fecha de entrega.'),
+  entregadoPorId: z.uuid('Elija quién entrega.'),
+});
+
+export type EntregaDeAsignacion = z.output<typeof esquemaDeEntrega>;
+
+/** «Confirmar recepción» (D.3, RN-31): solo la asignación y la versión que se leyó. */
+export const esquemaDeRecepcion = z.object({
+  asignacionId: z.uuid('Falta la asignación.'),
+  version: z.number().int().min(0),
+});
+
+export type RecepcionDeAsignacion = z.output<typeof esquemaDeRecepcion>;
+
+const UN_DIA_EN_MILISEGUNDOS = 24 * 60 * 60 * 1000;
+
+/**
+ * Fecha límite de rendición (S-04): el día de la entrega, «aaaa-mm-dd», más el plazo en días
+ * corridos. Devuelve el día como «aaaa-mm-dd»; los días son fechas sin hora, así que el cambio de
+ * hora de Chile no los mueve.
+ */
+export function fechaLimiteDeRendicion(fechaEntrega: string, plazoDias: number): string {
+  const entrega = aFechaSinHora(fechaEntrega);
+  return aTextoDeDia(new Date(entrega.getTime() + plazoDias * UN_DIA_EN_MILISEGUNDOS));
+}
 
 /** «1 tarjeta», «12 tarjetas». */
 export function cantidadDeTarjetas(cantidad: number): string {

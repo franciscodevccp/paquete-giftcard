@@ -125,3 +125,22 @@ export function prepararAsignacionDePrueba(sufijo: string, clave: string) {
     tarjeta: (numero: number) => `E2A-${sufijo}-${String(numero).padStart(2, '0')}`,
   };
 }
+
+/**
+ * Unidad con un centro de responsabilidad, la persona que entrega, la responsable y una asignación
+ * «Emitida» de dos tarjetas a su cargo, registrada por la cuenta `correo`, propias de la prueba de
+ * la entrega y la recepción (T3.3). La cuenta necesita `asignaciones.crear` sobre el Biobío. La
+ * responsable ingresa con `clave`. Devuelve el folio y cómo se muestran las personas.
+ */
+export function prepararEntregaDePrueba(sufijo: string, clave: string, correo: string) {
+  const folio = preparar(['entrega', sufijo, clave, correo]).trim();
+  const unidad = `EU-${sufijo}`;
+  return {
+    folio,
+    quienEntrega: `Encargada ${sufijo} · ${unidad}`,
+    nombreDeQuienEntrega: `Encargada ${sufijo}`,
+    nombreDelResponsable: `Responsable ${sufijo}`,
+    correoDelResponsable: `responsable-entrega-${sufijo.toLowerCase()}@ejemplo.cl`,
+    tarjeta: (numero: number) => `E2R-${sufijo}-${String(numero).padStart(2, '0')}`,
+  };
+}

@@ -78,6 +78,11 @@ model User {
   asignacionesAnuladas        Asignacion[]   @relation("AsignacionesAnuladas")
   beneficiariosRegistrados    Beneficiario[] @relation("BeneficiariosRegistrados")
 
+  /// Tarjetas a su cargo desde la entrega, y entregas de asignaciones que hizo o recibió (T3.3).
+  tarjetasACargo         Tarjeta[]    @relation("TarjetasACargo")
+  asignacionesEntregadas Asignacion[] @relation("QuienEntregaLaAsignacion")
+  asignacionesRecibidas  Asignacion[] @relation("QuienRecibeLaAsignacion")
+
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
   /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
@@ -401,44 +406,52 @@ model CuentaContable {
 /// Tarjeta Gift Card (C.1, C.3 a C.7). T2.1 crea los campos del registro; los demás de docs/04 llegan
 /// con la tarea que los usa. Nunca tiene un campo para la clave, el PIN ni el código de canje.
 model Tarjeta {
-  id               String                   @id @default(uuid(7)) @db.Uuid
+  id                    String                   @id @default(uuid(7)) @db.Uuid
   /// Número de serie o código del emisor, sin espacios y en mayúsculas (RN-14).
-  identificador    String                   @unique
-  proveedorId      String                   @map("proveedor_id") @db.Uuid
-  proveedor        Proveedor                @relation(fields: [proveedorId], references: [id])
-  origenId         String                   @map("origen_id") @db.Uuid
-  origen           OrigenAdquisicion        @relation(fields: [origenId], references: [id])
-  imputacionId     String                   @map("imputacion_id") @db.Uuid
-  imputacion       ImputacionPresupuestaria @relation(fields: [imputacionId], references: [id])
-  cuentaContableId String                   @map("cuenta_contable_id") @db.Uuid
-  cuentaContable   CuentaContable           @relation(fields: [cuentaContableId], references: [id])
+  identificador         String                   @unique
+  proveedorId           String                   @map("proveedor_id") @db.Uuid
+  proveedor             Proveedor                @relation(fields: [proveedorId], references: [id])
+  origenId              String                   @map("origen_id") @db.Uuid
+  origen                OrigenAdquisicion        @relation(fields: [origenId], references: [id])
+  imputacionId          String                   @map("imputacion_id") @db.Uuid
+  imputacion            ImputacionPresupuestaria @relation(fields: [imputacionId], references: [id])
+  cuentaContableId      String                   @map("cuenta_contable_id") @db.Uuid
+  cuentaContable        CuentaContable           @relation(fields: [cuentaContableId], references: [id])
   /// Monto asignado a la tarjeta, en pesos (C.5).
-  montoInicial     Int                      @map("monto_inicial")
-  fechaAdquisicion DateTime                 @map("fecha_adquisicion") @db.Date
-  fechaVencimiento DateTime?                @map("fecha_vencimiento") @db.Date
-  estado           EstadoTarjeta
+  montoInicial          Int                      @map("monto_inicial")
+  fechaAdquisicion      DateTime                 @map("fecha_adquisicion") @db.Date
+  fechaVencimiento      DateTime?                @map("fecha_vencimiento") @db.Date
+  estado                EstadoTarjeta
   /// Estado al que vuelve al desbloquearla. Solo en una tarjeta Bloqueada (RN-04, RN-05).
-  estadoPrevio     EstadoTarjeta?           @map("estado_previo")
+  estadoPrevio          EstadoTarjeta?           @map("estado_previo")
   /// Clasificación adicional del estado, de `SUBESTADO_TARJETA` (L.4).
-  subestadoId      String?                  @map("subestado_id") @db.Uuid
-  subestado        ItemCatalogo?            @relation("SubestadoDeLaTarjeta", fields: [subestadoId], references: [id])
+  subestadoId           String?                  @map("subestado_id") @db.Uuid
+  subestado             ItemCatalogo?            @relation("SubestadoDeLaTarjeta", fields: [subestadoId], references: [id])
   /// Unidad que la custodia hoy (RN-18).
-  unidadCustodiaId String                   @map("unidad_custodia_id") @db.Uuid
-  unidadCustodia   UnidadOrganizacional     @relation(fields: [unidadCustodiaId], references: [id])
+  unidadCustodiaId      String                   @map("unidad_custodia_id") @db.Uuid
+  unidadCustodia        UnidadOrganizacional     @relation(fields: [unidadCustodiaId], references: [id])
+  /// Persona que la tiene desde la entrega de su asignación vigente: el responsable (RN-30). Vacía
+  /// si está en la unidad. La pone la entrega y la quita la anulación de la asignación (T3.3).
+  responsableCustodiaId String?                  @map("responsable_custodia_id") @db.Uuid
+  responsableCustodia   User?                    @relation("TarjetasACargo", fields: [responsableCustodiaId], references: [id], onDelete: Restrict)
+  /// Día de la entrega vigente (RN-30, RN-32, RN-36) y fecha límite para rendir (S-04): están con la
+  /// persona, o no está ninguno (`CHECK`).
+  fechaEntrega          DateTime?                @map("fecha_entrega") @db.Date
+  fechaLimiteRendicion  DateTime?                @map("fecha_limite_rendicion") @db.Date
   /// Lote de la carga masiva que la registró. Vacío en el registro individual (T2.3).
-  loteCargaId      String?                  @map("lote_carga_id") @db.Uuid
-  loteCarga        LoteCarga?               @relation(fields: [loteCargaId], references: [id])
-  version          Int                      @default(0)
-  creadoEn         DateTime                 @default(now()) @map("creado_en") @db.Timestamptz(3)
-  creadoPorId      String?                  @map("creado_por_id") @db.Uuid
-  creadoPor        User?                    @relation("TarjetasRegistradas", fields: [creadoPorId], references: [id])
-  actualizadoEn    DateTime                 @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  loteCargaId           String?                  @map("lote_carga_id") @db.Uuid
+  loteCarga             LoteCarga?               @relation(fields: [loteCargaId], references: [id])
+  version               Int                      @default(0)
+  creadoEn              DateTime                 @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId           String?                  @map("creado_por_id") @db.Uuid
+  creadoPor             User?                    @relation("TarjetasRegistradas", fields: [creadoPorId], references: [id])
+  actualizadoEn         DateTime                 @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   /// Historial de movimientos (C.9), del más antiguo al más reciente.
-  movimientos      MovimientoTarjeta[]
+  movimientos           MovimientoTarjeta[]
   /// Traspasos de custodia en que se movió (T3.1).
-  traspasos        TraspasoTarjeta[]
+  traspasos             TraspasoTarjeta[]
   /// Asignaciones que la incluyen; a lo más una vigente (T3.2).
-  asignaciones     AsignacionTarjeta[]
+  asignaciones          AsignacionTarjeta[]
 
   @@index([estado, unidadCustodiaId])
   @@index([proveedorId])
@@ -448,6 +461,8 @@ model Tarjeta {
   @@index([fechaVencimiento])
   /// Tarjetas de un lote: su anulación (RN-24) y el filtro por lote del listado.
   @@index([loteCargaId])
+  /// Tarjetas a cargo de una persona (T3.3).
+  @@index([responsableCustodiaId])
   @@map("tarjeta")
 }
 
@@ -651,6 +666,17 @@ model Asignacion {
   estado                  EstadoAsignacion      @default(EMITIDA)
   /// Fecha y hora de la asignación: la de su registro.
   fechaAsignacion         DateTime              @map("fecha_asignacion") @db.Timestamptz(3)
+  /// Entrega (D.3, RN-30; supuestos de T3.3): el día que indicó quien la registró, quién entregó,
+  /// quién recibió (el responsable) y la fecha límite de rendición (S-04). Los cuatro o ninguno
+  /// (`CHECK`).
+  fechaEntrega            DateTime?             @map("fecha_entrega") @db.Date
+  entregadoPorId          String?               @map("entregado_por_id") @db.Uuid
+  entregadoPor            User?                 @relation("QuienEntregaLaAsignacion", fields: [entregadoPorId], references: [id], onDelete: Restrict)
+  recibidoPorId           String?               @map("recibido_por_id") @db.Uuid
+  recibidoPor             User?                 @relation("QuienRecibeLaAsignacion", fields: [recibidoPorId], references: [id], onDelete: Restrict)
+  fechaLimiteRendicion    DateTime?             @map("fecha_limite_rendicion") @db.Date
+  /// Cuándo quien recibió confirmó la recepción (RN-31). Solo con la entrega (`CHECK`).
+  recepcionConfirmadaEn   DateTime?             @map("recepcion_confirmada_en") @db.Timestamptz(3)
   /// Anulación (RN-33): motivo de `MOTIVO_ANULACION_ASIGNACION`, su detalle, cuándo y quién. Solo en
   /// una asignación Anulada (`CHECK`).
   motivoAnulacionId       String?               @map("motivo_anulacion_id") @db.Uuid
@@ -699,8 +725,9 @@ model AsignacionTarjeta {
 /// registra al asignar una tarjeta con un código nuevo (T3.2).
 model Beneficiario {
   id            String               @id @default(uuid(7)) @db.Uuid
-  /// `NNA-000123`: letras, un guion y dígitos, en mayúsculas (`CHECK`).
-  codigo        String               @unique
+  /// `NNA-000123`: letras, un guion y dígitos, en mayúsculas (`CHECK`). Único en su unidad: el mismo
+  /// código en otra unidad es otro beneficiario (revisión de T3.2, en T3.3).
+  codigo        String
   /// Residencia o programa: la unidad de destino de la asignación que lo registró.
   unidadId      String               @map("unidad_id") @db.Uuid
   unidad        UnidadOrganizacional @relation(fields: [unidadId], references: [id])
@@ -711,7 +738,7 @@ model Beneficiario {
   actualizadoEn DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   asignaciones  AsignacionTarjeta[]
 
-  @@index([unidadId])
+  @@unique([unidadId, codigo])
   @@map("beneficiario")
 }
 

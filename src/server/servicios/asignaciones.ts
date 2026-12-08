@@ -49,12 +49,47 @@ const nombreDe = (unidad: { codigo: string; nombre: string }) =>
   `${unidad.codigo} · ${unidad.nombre}`;
 
 /** Etiqueta vigente de un estado de la asignación: el administrador la cambia (L.4). */
-async function etiquetaDeLaAsignacion(tx: ClienteDeTransaccion, codigo: string): Promise<string> {
+export async function etiquetaDeLaAsignacion(
+  tx: ClienteDeTransaccion,
+  codigo: string,
+): Promise<string> {
   const guardado = await tx.estadoConfig.findFirst({
     where: { entidad: 'ASIGNACION', codigo },
     select: { etiqueta: true },
   });
   return guardado?.etiqueta ?? etiquetaInicial('ASIGNACION', codigo);
+}
+
+type CambioDeDatos = { antes: Record<string, string>; despues: Record<string, null> };
+
+/**
+ * El subestado que pierde cada tarjeta al asignarla o al anular su asignación, como valores
+ * anterior y nuevo de su evento (RN-107; corrección de la revisión de T3.2). Lee los nombres en una
+ * sola consulta. Una tarjeta sin subestado no suma nada a su evento.
+ */
+async function subestadosQueSePierden(
+  tx: ClienteDeTransaccion,
+  tarjetas: readonly { id: string; subestadoId: string | null }[],
+): Promise<(tarjetaId: string) => CambioDeDatos> {
+  const ids = [
+    ...new Set(tarjetas.flatMap(({ subestadoId }) => (subestadoId ? [subestadoId] : []))),
+  ];
+  const valores =
+    ids.length === 0
+      ? []
+      : await tx.itemCatalogo.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, nombre: true },
+        });
+  const nombres = new Map(valores.map(({ id, nombre }) => [id, nombre]));
+  const subestadoDe = new Map(tarjetas.map(({ id, subestadoId }) => [id, subestadoId]));
+  return (tarjetaId): CambioDeDatos => {
+    const subestadoId = subestadoDe.get(tarjetaId);
+    const nombre = subestadoId ? nombres.get(subestadoId) : undefined;
+    return nombre
+      ? { antes: { subestado: nombre }, despues: { subestado: null } }
+      : { antes: {}, despues: {} };
+  };
 }
 
 /**
@@ -72,6 +107,7 @@ async function tarjetasParaAsignar(ctx: ContextoDeServicio, ids: readonly string
       estado: true,
       fechaVencimiento: true,
       montoInicial: true,
+      subestadoId: true,
       version: true,
       unidadCustodia: { select: { id: true, codigo: true, nombre: true, ruta: true } },
     },
@@ -216,8 +252,10 @@ async function finalidadDeLaAsignacion(
 }
 
 /**
- * El beneficiario de cada tarjeta (D.2; supuesto S-02), por su código interno: uno nuevo se registra
- * en la unidad de destino, y uno desactivado se rechaza. Devuelve el identificador de cada código.
+ * El beneficiario de cada tarjeta (D.2; supuesto S-02), por su código interno. Cada residencia o
+ * programa numera a los suyos: el código se busca en la unidad de destino y, si no está, se registra
+ * allí, con su evento (corrección de la revisión de T3.2). Uno desactivado se rechaza. Devuelve el
+ * identificador de cada código.
  */
 async function beneficiariosDeLasTarjetas(
   ctx: ContextoDeServicio,
@@ -228,13 +266,24 @@ async function beneficiariosDeLasTarjetas(
     (codigo) => codigo !== '',
   );
   if (codigos.length === 0) return new Map();
-  // Si otra asignación registra el mismo código a la vez, la inserción espera y no lo repite.
-  await ctx.tx.beneficiario.createMany({
+  // Si otra asignación registra el mismo código a la vez, la inserción espera y no lo repite: solo
+  // vuelven los que esta asignación registró.
+  const nuevos = await ctx.tx.beneficiario.createManyAndReturn({
     data: codigos.map((codigo) => ({ codigo, unidadId: destino.id, creadoPorId: ctx.usuario.id })),
     skipDuplicates: true,
+    select: { id: true, codigo: true },
   });
+  for (const nuevo of nuevos) {
+    ctx.anotarEvento({
+      descripcion: `Registró el beneficiario ${nuevo.codigo} en ${nombreDe(destino)}`,
+      entidadTipo: 'Beneficiario',
+      entidadId: nuevo.id,
+      entidadFolio: nuevo.codigo,
+      datosDespues: { codigo: nuevo.codigo, unidad: nombreDe(destino) },
+    });
+  }
   const registrados = await ctx.tx.beneficiario.findMany({
-    where: { codigo: { in: codigos } },
+    where: { unidadId: destino.id, codigo: { in: codigos } },
     select: { id: true, codigo: true, activo: true },
   });
   const desactivados = new Set(
@@ -283,6 +332,7 @@ export async function crearAsignacion(
   const beneficiarioDe = new Map(
     entrada.tarjetas.map((tarjeta) => [tarjeta.tarjetaId, tarjeta.beneficiario]),
   );
+  const subestadoQuePierde = await subestadosQueSePierden(ctx.tx, tarjetas);
 
   // Con la versión, el estado y la custodia leídos en la condición: si otra persona cambió una
   // tarjeta mientras tanto, la asignación completa se rechaza y no pisa su cambio.
@@ -375,6 +425,7 @@ export async function crearAsignacion(
     },
   });
   for (const tarjeta of tarjetas) {
+    const subestado = subestadoQuePierde(tarjeta.id);
     ctx.anotarEvento({
       descripcion: `Asignó la tarjeta ${tarjeta.identificador} con la asignación ${asignacion.folio}`,
       entidadTipo: 'Tarjeta',
@@ -382,10 +433,12 @@ export async function crearAsignacion(
       entidadFolio: tarjeta.identificador,
       datosAntes: {
         estado: etiquetas.get(DISPONIBLE) ?? DISPONIBLE,
+        ...subestado.antes,
         unidadCustodia: nombreDe(origen),
       },
       datosDespues: {
         estado: etiquetas.get(ASIGNADA) ?? ASIGNADA,
+        ...subestado.despues,
         unidadCustodia: nombreDe(destino),
         asignacion: asignacion.folio,
         responsable: responsable.nombre,
@@ -400,7 +453,9 @@ export async function crearAsignacion(
  * «Anular asignación» (RN-08, RN-33): las tarjetas vuelven a Disponible, sin subestado y en custodia
  * de la unidad de origen, y la asignación deja de ser la vigente. Exige `asignaciones.anular` sobre
  * la unidad de origen; fuera de ella responde «no encontrado». Todas sus tarjetas deben estar
- * Asignadas en la unidad de destino. La condición «sin gastos» llega con los gastos (T4.2).
+ * Asignadas en la unidad de destino. Desde T3.3 se anula también una asignación Entregada o
+ * Recibida: sus tarjetas dejan de estar a cargo del responsable y pierden la fecha de entrega y la
+ * fecha límite de rendición. La condición «sin gastos» llega con los gastos (T4.2).
  */
 export async function anularAsignacion(
   entrada: AnulacionDeAsignacion,
@@ -416,6 +471,8 @@ export async function anularAsignacion(
       version: true,
       unidadDestinoId: true,
       responsableId: true,
+      fechaEntrega: true,
+      fechaLimiteRendicion: true,
       unidadOrigen: { select: { id: true, codigo: true, nombre: true, ruta: true } },
     },
   });
@@ -444,6 +501,7 @@ export async function anularAsignacion(
       id: true,
       identificador: true,
       estado: true,
+      subestadoId: true,
       version: true,
       unidadCustodia: { select: { id: true, codigo: true, nombre: true, ruta: true } },
     },
@@ -476,6 +534,9 @@ export async function anularAsignacion(
   }
   const origen: UnidadLeida = asignacion.unidadOrigen;
   const destino: UnidadLeida = unaTarjeta.unidadCustodia;
+  // Si se entregó (T3.3), las tarjetas dejan de estar a cargo del responsable.
+  const entrega = await entregaQueTermina(ctx.tx, asignacion);
+  const subestadoQuePierde = await subestadosQueSePierden(ctx.tx, tarjetas);
 
   const { count } = await ctx.tx.tarjeta.updateMany({
     where: {
@@ -488,6 +549,9 @@ export async function anularAsignacion(
       estadoPrevio: null,
       subestadoId: null,
       unidadCustodiaId: origen.id,
+      responsableCustodiaId: null,
+      fechaEntrega: null,
+      fechaLimiteRendicion: null,
       version: { increment: 1 },
     },
   });
@@ -550,18 +614,54 @@ export async function anularAsignacion(
     },
   });
   for (const tarjeta of tarjetas) {
+    const subestado = subestadoQuePierde(tarjeta.id);
     ctx.anotarEvento({
       descripcion: `Anuló la asignación ${asignacion.folio} de la tarjeta ${tarjeta.identificador}`,
       entidadTipo: 'Tarjeta',
       entidadId: tarjeta.id,
       entidadFolio: tarjeta.identificador,
-      datosAntes: { estado: etiqueta(ASIGNADA), unidadCustodia: nombreDe(destino) },
+      datosAntes: {
+        estado: etiqueta(ASIGNADA),
+        ...subestado.antes,
+        unidadCustodia: nombreDe(destino),
+        ...(entrega?.antes ?? {}),
+      },
       datosDespues: {
         estado: etiqueta(DISPONIBLE),
+        ...subestado.despues,
         unidadCustodia: nombreDe(origen),
         motivo: motivo.nombre,
+        ...(entrega?.despues ?? {}),
       },
     });
   }
   return { id: asignacion.id, folio: asignacion.folio, tarjetas: tarjetas.length };
+}
+
+/**
+ * Lo que la anulación quita a las tarjetas de una asignación entregada (T3.3): la persona a cargo,
+ * la fecha de entrega y la fecha límite de rendición, como valores anterior y nuevo de sus eventos
+ * (RN-107). Null si la asignación no se entregó.
+ */
+async function entregaQueTermina(
+  tx: ClienteDeTransaccion,
+  asignacion: {
+    responsableId: string;
+    fechaEntrega: Date | null;
+    fechaLimiteRendicion: Date | null;
+  },
+): Promise<CambioDeDatos | null> {
+  if (!asignacion.fechaEntrega || !asignacion.fechaLimiteRendicion) return null;
+  const responsable = await tx.user.findUniqueOrThrow({
+    where: { id: asignacion.responsableId },
+    select: { name: true },
+  });
+  return {
+    antes: {
+      aCargoDe: responsable.name,
+      fechaDeEntrega: formatearFechaCalendario(asignacion.fechaEntrega),
+      plazoDeRendicion: formatearFechaCalendario(asignacion.fechaLimiteRendicion),
+    },
+    despues: { aCargoDe: null, fechaDeEntrega: null, plazoDeRendicion: null },
+  };
 }

@@ -11,6 +11,7 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts carga-demo
  *   tsx tests/e2e/utilidades/preparar-datos.ts traspaso <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts asistente <sufijo> <clave>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts entrega <sufijo> <clave> <correo>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -25,7 +26,11 @@
  * prueba, una persona de cada una y 27 tarjetas Disponibles en la de origen, más de una página de
  * la lista, para el traspaso de custodia (T3.1). `asistente` crea, bajo la Dirección Regional del
  * Biobío, una unidad propia de la prueba con un centro de responsabilidad, una persona y tres
- * tarjetas Disponibles, para la asignación (T3.2).
+ * tarjetas Disponibles, para la asignación (T3.2). `entrega` crea, bajo la Dirección Regional del
+ * Biobío, una unidad propia de la prueba con un centro de responsabilidad, la persona que entrega, la
+ * responsable, que ingresa con esa contraseña, y una asignación «Emitida» de dos tarjetas a su
+ * cargo, registrada con el servicio real a nombre de la cuenta, para la entrega y la recepción
+ * (T3.3). Escribe el folio de la asignación.
  */
 import { esquemaDeAsignacion } from '../../../src/lib/asignaciones';
 import { rutaHija } from '../../../src/lib/unidades';
@@ -187,14 +192,10 @@ async function prepararTraspaso(sufijo: string, clave: string): Promise<void> {
  * asignación con su folio, el movimiento «Asignación» de la tarjeta y los eventos de la bitácora.
  */
 async function asignarTarjeta(identificador: string, correo: string): Promise<void> {
-  const ahora = new Date();
-  const cuenta = await db.user.findUniqueOrThrow({
+  const persona = await db.user.findUniqueOrThrow({
     where: { email: correo },
-    select: { id: true, name: true },
+    select: { id: true },
   });
-  const persona = { id: cuenta.id, nombre: cuenta.name };
-  // Fuera de la transacción: lee dos relaciones a la vez (docs/07, trampas de Prisma 7).
-  const usuario = await cargarContexto(db, persona, ahora);
   const tarjeta = await db.tarjeta.findUniqueOrThrow({
     where: { identificador },
     select: { id: true, unidadCustodia: { select: { id: true, codigo: true } } },
@@ -210,20 +211,44 @@ async function asignarTarjeta(identificador: string, correo: string): Promise<vo
     },
     select: { id: true },
   });
+  await asignarComo(correo, {
+    tarjetas: [tarjeta.id],
+    centroId: centro.id,
+    responsableId: persona.id,
+  });
+}
+
+/**
+ * Registra con el servicio de la plataforma (T3.2), a nombre de la cuenta `correo`, la asignación de
+ * las tarjetas al centro, con la finalidad «Alimentación» y sin beneficiarios, y su evento en la
+ * bitácora. Devuelve el folio.
+ */
+async function asignarComo(
+  correo: string,
+  asignacion: { tarjetas: readonly string[]; centroId: string; responsableId: string },
+): Promise<string> {
+  const ahora = new Date();
+  const cuenta = await db.user.findUniqueOrThrow({
+    where: { email: correo },
+    select: { id: true, name: true },
+  });
+  const persona = { id: cuenta.id, nombre: cuenta.name };
+  // Fuera de la transacción: lee dos relaciones a la vez (docs/07, trampas de Prisma 7).
+  const usuario = await cargarContexto(db, persona, ahora);
   const finalidad = await db.itemCatalogo.findFirstOrThrow({
     where: { catalogo: { clave: 'FINALIDAD_ASIGNACION' }, codigo: 'ALIMENTACION' },
     select: { id: true },
   });
   const entrada = esquemaDeAsignacion.parse({
-    tarjetas: [{ tarjetaId: tarjeta.id, beneficiario: '' }],
-    centroId: centro.id,
-    responsableId: persona.id,
+    tarjetas: asignacion.tarjetas.map((tarjetaId) => ({ tarjetaId, beneficiario: '' })),
+    centroId: asignacion.centroId,
+    responsableId: asignacion.responsableId,
     finalidadId: finalidad.id,
     finalidadDetalle: '',
   });
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const detalles: DetalleDeEvento[] = [];
-    await crearAsignacion(
+    const { folio } = await crearAsignacion(
       entrada,
       { usuario, tx, anotarEvento: (detalle) => detalles.push(detalle) },
       ahora,
@@ -241,6 +266,7 @@ async function asignarTarjeta(identificador: string, correo: string): Promise<vo
         agenteUsuario: null,
       })),
     );
+    return folio;
   });
 }
 
@@ -304,6 +330,79 @@ async function prepararAsistente(sufijo: string, clave: string): Promise<void> {
   });
 }
 
+/**
+ * Unidad, centro de responsabilidad, personas y asignación propias de la prueba de la entrega y la
+ * recepción (T3.3): `EU-<sufijo>` bajo el Biobío, con el centro `CE-<sufijo>`, la persona
+ * «Encargada <sufijo>», que entrega, y la responsable «Responsable <sufijo>», que ingresa con
+ * `clave`. Sus tarjetas `E2R-<sufijo>-01` y `-02` quedan asignadas a la responsable, en una
+ * asignación «Emitida» que registra la cuenta `correo`. Devuelve el folio.
+ */
+async function prepararEntrega(sufijo: string, clave: string, correo: string): Promise<string> {
+  const adquisicion = await adquisicionDemo();
+  const { centroId, responsableId, tarjetas } = await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true, ruta: true, regionCodigo: true },
+    });
+    const codigo = `EU-${sufijo}`;
+    const unidad = await tx.unidadOrganizacional.create({
+      data: {
+        tipo: 'RESIDENCIA_FAMILIAR',
+        codigo,
+        nombre: `Unidad de entrega ${sufijo}`,
+        padreId: biobio.id,
+        regionCodigo: biobio.regionCodigo,
+        ruta: rutaHija(biobio.ruta, codigo),
+      },
+      select: { id: true },
+    });
+    const centro = await tx.centroResponsabilidad.create({
+      data: { codigo: `CE-${sufijo}`, nombre: `Centro de entrega ${sufijo}`, unidadId: unidad.id },
+      select: { id: true },
+    });
+    await crearUsuarioConClave(tx, {
+      nombre: `Encargada ${sufijo}`,
+      correo: `encargada-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave,
+      unidadPrincipalId: unidad.id,
+    });
+    const responsable = await crearUsuarioConClave(tx, {
+      nombre: `Responsable ${sufijo}`,
+      correo: `responsable-entrega-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave,
+      unidadPrincipalId: unidad.id,
+    });
+    const creadas: string[] = [];
+    for (let numero = 1; numero <= 2; numero += 1) {
+      const tarjeta = await tx.tarjeta.create({
+        data: {
+          identificador: `E2R-${sufijo}-${String(numero).padStart(2, '0')}`,
+          ...adquisicion,
+          montoInicial: 50_000,
+          fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
+          fechaVencimiento: new Date('2028-12-31T00:00:00.000Z'),
+          estado: 'DISPONIBLE',
+          unidadCustodiaId: unidad.id,
+        },
+        select: { id: true },
+      });
+      await tx.movimientoTarjeta.create({
+        data: {
+          tarjetaId: tarjeta.id,
+          tipo: 'REGISTRO',
+          estadoNuevo: 'DISPONIBLE',
+          unidadDestinoId: unidad.id,
+          monto: 50_000,
+          fecha: new Date(),
+        },
+      });
+      creadas.push(tarjeta.id);
+    }
+    return { centroId: centro.id, responsableId: responsable.id, tarjetas: creadas };
+  });
+  return asignarComo(correo, { tarjetas, centroId, responsableId });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -322,6 +421,13 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [clave] = resto;
     if (!clave) throw new Error('Falta la contraseña');
     await prepararAsistente(correo, clave);
+    return;
+  }
+
+  if (comando === 'entrega') {
+    const [clave, cuenta] = resto;
+    if (!clave || !cuenta) throw new Error('Falta la contraseña o el correo');
+    process.stdout.write(await prepararEntrega(correo, clave, cuenta));
     return;
   }
 

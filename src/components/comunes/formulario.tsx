@@ -36,6 +36,12 @@ type CampoBase<T extends FieldValues> = {
   descripcion?: string;
 };
 
+/**
+ * Una etiqueta larga sin espacios, como el identificador de una tarjeta, se parte antes de desbordar
+ * la pantalla a 360 píxeles (revisión de T3.2).
+ */
+const ETIQUETA = 'max-w-full [overflow-wrap:anywhere]';
+
 /** Prefijo de los ids de los campos: vacío, salvo dentro de `PrefijoDeCampos`. */
 const PrefijoDeIds = createContext('');
 
@@ -77,7 +83,9 @@ export function CampoTexto<T extends FieldValues>({
       name={nombre}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid}>
-          <FieldLabel htmlFor={`${prefijo}${field.name}`}>{etiqueta}</FieldLabel>
+          <FieldLabel className={ETIQUETA} htmlFor={`${prefijo}${field.name}`}>
+            {etiqueta}
+          </FieldLabel>
           <Input
             {...field}
             value={(field.value as string | number | undefined) ?? ''}
@@ -108,7 +116,9 @@ export function CampoAreaDeTexto<T extends FieldValues>({
       name={nombre}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid}>
-          <FieldLabel htmlFor={`${prefijo}${field.name}`}>{etiqueta}</FieldLabel>
+          <FieldLabel className={ETIQUETA} htmlFor={`${prefijo}${field.name}`}>
+            {etiqueta}
+          </FieldLabel>
           <Textarea
             {...field}
             value={(field.value as string | undefined) ?? ''}
@@ -147,7 +157,9 @@ export function CampoSeleccion<T extends FieldValues>({
       name={nombre}
       render={({ field, fieldState }) => (
         <Field data-invalid={fieldState.invalid}>
-          <FieldLabel htmlFor={`${prefijo}${field.name}`}>{etiqueta}</FieldLabel>
+          <FieldLabel className={ETIQUETA} htmlFor={`${prefijo}${field.name}`}>
+            {etiqueta}
+          </FieldLabel>
           <Select
             name={field.name}
             value={(field.value as string | undefined) || (opcionVacia ? OPCION_VACIA : '')}
