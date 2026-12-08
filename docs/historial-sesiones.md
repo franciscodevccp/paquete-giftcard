@@ -2,6 +2,12 @@
 
 Entradas de la bitácora de sesiones que salieron de `PROGRESO.md`, que conserva solo las cinco últimas. La más reciente arriba, con el mismo formato.
 
+### 2026-12-07 · Revisión de T1.7 y despliegue de la fase 1
+- Hecho: revisión de T1.7 con contexto limpio (sin bloqueantes, un hallazgo importante y cuatro menores). Se corrigieron tres: toda transición manual exige motivo y la pantalla ya no permite quitarlo (C.8); la copia de la configuración corre en una transacción y deja en la bitácora lo que repone del administrador; y los servicios que corren en una transacción leen los parámetros con ella. Los otros dos quedaron como avisos para T2.1 y T15.4. Después, la fase 1 quedó desplegada en la DEMO, con la semilla automática en cada despliegue y la cuenta provisoria del administrador.
+- Verificación: `pnpm verificar` con 280 pruebas (3 nuevas). Pruebas de extremo a extremo de configuración y administración: 13 en tres perfiles, más 6 omitidas que corren solo en escritorio. Imagen de la aplicación y de la semilla probadas en el equipo. En la DEMO: 7 migraciones con respaldo previo, `/api/salud` sana, `app` y `worker` sanos, y 15 pruebas públicas en tres perfiles.
+- Pendiente: pruebas con sesión contra la DEMO (persona), y lo de siempre: monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
+- Siguiente paso: T2.1.
+
 ### 2026-12-02 · T1.7
 - Hecho: catálogos, estados y parámetros en `/administracion`: los 13 catálogos con sus valores (agregar, editar, desactivar y reactivar), los estados de tarjeta, asignación, rendición, gasto y ticket con etiqueta, color y descripción editables, las transiciones de la tarjeta (habilitarlas y exigir motivo) y los 23 parámetros por módulo, con su rango. Cada ficha tiene historial. El servidor copia la configuración del código al iniciar, y la plataforma lee los parámetros de la base en cada uso.
 - Verificación: `pnpm verificar` con 277 pruebas (38 nuevas). Pruebas de extremo a extremo: 79 en tres perfiles (6 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.

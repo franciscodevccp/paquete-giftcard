@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { hayBaseLocal, MOTIVO_SIN_BASE_LOCAL } from './utilidades/datos';
-import { sufijoDePrueba } from './utilidades/plataforma';
+import { sinDesbordeHorizontal, sufijoDePrueba } from './utilidades/plataforma';
 import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES } from './utilidades/sesion';
 
 /**
@@ -26,14 +26,6 @@ function archivoDeUnidades(sufijo: string, cantidad: number) {
     mimeType: 'text/csv',
     buffer: Buffer.from(`codigo,nombre,tipo,codigo superior\n${filas.join('\n')}\n`, 'utf8'),
   };
-}
-
-/** Ninguna pantalla requiere desplazar la página completa de lado (O.7). */
-async function sinDesbordeHorizontal(page: Page): Promise<void> {
-  const desborde = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(desborde, page.url()).toBeLessThanOrEqual(0);
 }
 
 test.describe('L.1 J.12 parámetros', () => {

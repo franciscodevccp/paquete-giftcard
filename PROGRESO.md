@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 3. Asignación y entrega. La fase 2 está cerrada en el equipo y falta desplegarla; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T3.1
+- **Próxima tarea:** T3.2
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -36,7 +36,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T2.3 Carga masiva · C.2, L.5
 - [x] T2.4 Listado y ficha · A.2, C.5, C.8, C.9, J.10
 ### Fase 3. Asignación y entrega (dom 6/12)
-- [ ] T3.1 Traspaso de custodia · D.6, A.2
+- [x] T3.1 Traspaso de custodia · D.6, A.2
 - [ ] T3.2 Asignación · D.1, D.2, D.4
 - [ ] T3.3 Entrega y recepción · D.3
 - [ ] T3.4 Comprobante de asignación en PDF · D.5, O.4
@@ -303,6 +303,21 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T3.2: «Editar» y «Ajustar monto» no tienen la prueba de dos cambios simultáneos que llega al `updateMany`. Copiar el patrón de «C.8 cambios simultáneos» (`tests/integracion/estados-de-tarjeta.test.ts`).
   - Observaciones sin cambio: la ficha y la trazabilidad muestran el nombre del archivo del lote aunque el lote esté fuera del alcance de quien ve la tarjeta (la exportación y el aviso del listado lo ocultan). Después de «Editar», el paso «Registro» de la trazabilidad muestra los datos corregidos, y la edición queda en «Historial». La exportación de 30.000 filas corre con el plazo de 5 s de la transacción: medirla en T14.3.
 - 08/12 · Decisión de la persona: Claude Code avanza tarea tras tarea sin pedir decisiones ni esperar el visto bueno del plan, y verifica siempre (`pnpm verificar` y las pruebas de extremo a extremo). Ante una ambigüedad aplica la regla 13 de `CLAUDE.md`. Siguen pidiendo autorización subir a GitHub, desplegar en la DEMO y agregar dependencias fuera de `docs/07`.
+- 08/12 · Traspaso de custodia (T3.1). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05`, `docs/06` y `docs/10`:
+  - Folio `TRA-AAAA-NNNNNN` que pone la base (`folio_traspaso()` y la secuencia `folio_traspaso_seq`), con el año de Chile. Supuesto: el correlativo no se reinicia cada año.
+  - Supuestos: solo tarjetas Disponibles de una misma unidad de origen, de 1 a 500 por traspaso, hacia otra unidad activa, con `asignaciones.traspasar` sobre ambas. Entrega y recibe dos personas distintas y activas, con su unidad principal en el alcance: quien entrega es de la unidad de origen o de una superior, y quien recibe, de la de destino o de una superior.
+  - La tarjeta sigue Disponible y conserva su subestado: cambian su custodia y su versión. Si otra persona cambió una de las tarjetas mientras tanto, el traspaso completo se rechaza y pide recargar. Cada tarjeta deja un movimiento «Traspaso de custodia» con las dos unidades, las dos personas, el monto asignado de ese momento y la observación, y un evento; el traspaso deja el suyo.
+  - El traspaso nace «Emitido». «Recibido» y «Anulado» existen en el modelo, pero todavía nada los usa (supuesto: las bases no piden confirmar la recepción de un traspaso).
+  - El comprobante es la página `/asignaciones/traspasos/[id]`, con «Imprimir» e «Historial». El PDF con código de verificación pasa a T3.4 (O.4), también para los traspasos ya registrados.
+  - La unidad de origen de cualquier movimiento sigue viendo la tarjeta (listado, ficha, trazabilidad e historiales), pero solo la unidad que la custodia actúa (`tarjetasVisibles`, `src/server/consultas/visibilidad-de-tarjetas.ts`). Se cierra el aviso de T2.4 para T3.1. Un traspaso se ve con `asignaciones.ver` sobre su unidad de origen o la de destino. Hasta T3.2, `/asignaciones` lleva a los traspasos.
+  - La selección de tarjetas se conserva al buscar y al cambiar de página con un proveedor en el `layout.tsx` de `/asignaciones/traspasos/nuevo` (`src/components/asignaciones/seleccion-de-tarjetas.tsx`).
+  - Piezas comunes: `periodoEnChile` (`src/lib/fechas.ts`) sirve a la bitácora y a los traspasos; `BotonImprimir` (`src/components/comunes/boton-imprimir.tsx`); `sinDesbordeHorizontal` pasó a `tests/e2e/utilidades/plataforma.ts`. `limpiarBase` reinicia también las secuencias de los folios, para que las pruebas los conozcan.
+- 08/12 · Avisos para tareas siguientes, derivados de T3.1:
+  - T3.2: reutilizar la selección de tarjetas (`ProveedorDeSeleccionDeTarjetas`, `CasillaDeTarjeta` y `SeleccionarPagina`). La asignación la hace solo la unidad que custodia la tarjeta: `accionesPosibles` ya decide con su ruta.
+  - T3.4: el comprobante de traspaso en PDF, generado solo, también para los traspasos ya registrados (`docs/10`).
+  - T3.5: la pestaña «Cadena de custodia» lee los movimientos «Traspaso de custodia» (quién entrega y quién recibe, y el folio por `referenciaId`). D.6 sigue «Pendiente» hasta entonces, y A.2 hasta T6.4.
+  - T14.3: el listado de tarjetas filtra ahora también por la unidad de origen de sus movimientos (`OR` con `movimientos some`, con el índice `movimiento_tarjeta_unidad_origen_id_idx`). La prueba J.10 sigue bajo 1,5 s; medirlo en la DEMO con el volumen. El formulario de traspaso carga todas las personas activas del alcance: con alcance nacional, medirlo y, si hace falta, buscar por nombre en el servidor.
+  - Las pruebas de extremo a extremo del traspaso crean en la base local, por corrida y perfil, un usuario, dos unidades bajo el Biobío, dos personas, 27 tarjetas y un traspaso, y con `E2E_URL` se omiten.
 
 ## Bitácora de sesiones
 
@@ -317,6 +332,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-08 · Revisión de T2.4 y T3.1
+- Hecho: revisión de T2.4 con contexto limpio (sin bloqueantes ni importantes; cinco menores anotados para T3.2, T9.3, T15.3 y T15.4). Traspaso de custodia en `/asignaciones/traspasos`: unidad de origen, sus tarjetas Disponibles con búsqueda, filtro por lote y una selección que se conserva entre páginas, unidad de destino, quién entrega, quién recibe y observación. Comprobante con folio `TRA-AAAA-NNNNNN`, «Imprimir» e «Historial», y listado con búsqueda por folio, filtros y orden. Cada tarjeta cambia de unidad, sigue Disponible y deja su movimiento; la unidad de origen la sigue viendo sin actuar sobre ella, y la trazabilidad muestra el paso «Custodia».
+- Verificación: `pnpm verificar` con 430 pruebas (12 nuevas, entre ellas un traspaso y un bloqueo simultáneos que no se pisan). Pruebas de extremo a extremo: la suite completa dio 100 aprobadas y 15 omitidas en tres perfiles (3 nuevas, del traspaso).
+- Pendiente: D.6 se completa con la cadena de custodia (T3.5) y A.2 con el cierre definitivo (T6.4). Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub, y las fases 2 y 3 faltan en la DEMO.
+- Siguiente paso: T3.2.
 
 ### 2026-12-08 · T2.4
 - Hecho: listado de tarjetas en `/tarjetas` con búsqueda por identificador, filtros por estado, proveedor, número de origen, región, unidad, fechas y lote, orden y paginación en el servidor, y «Exportar a Excel» hasta 30.000 filas. Ficha con «Resumen», «Trazabilidad» (cada paso con su usuario, fecha y motivo), «Historial de movimientos» e «Historial». «Editar» antes de la primera asignación y «Ajustar monto» después, con motivo y su propio permiso. Al registrar se abre la ficha, y «Ver tarjetas» de un lote lleva al listado filtrado.
@@ -341,9 +362,3 @@ Formato:
 - Verificación: `pnpm verificar` con 307 pruebas (27 nuevas). Pruebas de extremo a extremo de tarjetas: 10 en tres perfiles. Las de configuración, administración, usuarios y roles siguen pasando: 22, más 6 omitidas que corren solo en escritorio.
 - Pendiente: C.5 se completa en T2.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
 - Siguiente paso: T2.2.
-
-### 2026-12-07 · Revisión de T1.7 y despliegue de la fase 1
-- Hecho: revisión de T1.7 con contexto limpio (sin bloqueantes, un hallazgo importante y cuatro menores). Se corrigieron tres: toda transición manual exige motivo y la pantalla ya no permite quitarlo (C.8); la copia de la configuración corre en una transacción y deja en la bitácora lo que repone del administrador; y los servicios que corren en una transacción leen los parámetros con ella. Los otros dos quedaron como avisos para T2.1 y T15.4. Después, la fase 1 quedó desplegada en la DEMO, con la semilla automática en cada despliegue y la cuenta provisoria del administrador.
-- Verificación: `pnpm verificar` con 280 pruebas (3 nuevas). Pruebas de extremo a extremo de configuración y administración: 13 en tres perfiles, más 6 omitidas que corren solo en escritorio. Imagen de la aplicación y de la semilla probadas en el equipo. En la DEMO: 7 migraciones con respaldo previo, `/api/salud` sana, `app` y `worker` sanos, y 15 pruebas públicas en tres perfiles.
-- Pendiente: pruebas con sesión contra la DEMO (persona), y lo de siempre: monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
-- Siguiente paso: T2.1.

@@ -34,6 +34,7 @@ import {
   type OpcionDeCatalogoDeAdquisicion,
 } from './catalogos-de-adquisicion';
 import { etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
+import { tarjetasVisibles } from './visibilidad-de-tarjetas';
 
 /**
  * Lecturas de la ficha de una tarjeta (A.2, C.5, C.8, C.9): su encabezado, las acciones que el
@@ -53,9 +54,12 @@ function esIdentificador(id: string): boolean {
   return z.uuid().safeParse(id).success;
 }
 
-/** La tarjeta, si existe y el usuario la ve: la custodia una unidad de su alcance. */
+/**
+ * La tarjeta, si existe y el usuario la ve: la custodia una unidad de su alcance o una de ellas la
+ * custodió antes (desde T3.1). Las acciones se ofrecen solo sobre la unidad que la custodia.
+ */
 function tarjetaVisible(usuario: ContextoDeUsuario, id: string): Prisma.TarjetaWhereInput {
-  return { id, unidadCustodia: unidadesEnAlcance(usuario, PERMISO_PARA_VER) };
+  return { AND: [{ id }, tarjetasVisibles(usuario, PERMISO_PARA_VER)] };
 }
 
 /** Identificador de una tarjeta que el usuario ve, o null si no existe o está fuera de su alcance. */
@@ -671,7 +675,10 @@ const COLUMNAS_DEL_PASO = {
   motivo: { select: { nombre: true } },
   unidadOrigen: UNIDAD_DEL_PASO,
   unidadDestino: UNIDAD_DEL_PASO,
+  responsableOrigen: { select: { name: true } },
   responsableDestino: { select: { name: true } },
+  referenciaTipo: true,
+  referenciaId: true,
   usuario: { select: { name: true } },
 } satisfies Prisma.MovimientoTarjetaSelect;
 
@@ -690,12 +697,35 @@ function nombreDeUnidad(unidad: { codigo: string; nombre: string } | null): stri
   return unidad ? `${unidad.codigo} · ${unidad.nombre}` : null;
 }
 
+/**
+ * Las frases de un traspaso de custodia (D.6): de qué unidad a cuál, quién entregó y quién recibió,
+ * el folio de su comprobante y la observación, si la hay.
+ */
+function describirTraspaso(movimiento: MovimientoDelPaso, folio: string | null): string[] {
+  const frases: string[] = [];
+  const origen = nombreDeUnidad(movimiento.unidadOrigen);
+  const destino = nombreDeUnidad(movimiento.unidadDestino);
+  if (origen && destino) frases.push(`La custodia pasó de ${origen} a ${destino}.`);
+  if (movimiento.responsableOrigen && movimiento.responsableDestino) {
+    frases.push(
+      `Entregó ${movimiento.responsableOrigen.name} y recibió ${movimiento.responsableDestino.name}.`,
+    );
+  }
+  if (folio) frases.push(`Comprobante de traspaso ${folio}.`);
+  if (movimiento.detalle) frases.push(`Observación: ${movimiento.detalle}`);
+  return frases;
+}
+
 /** Las frases de un paso: estado, subestado, custodia, responsable y monto, según el movimiento. */
 function describirPaso(
   movimiento: MovimientoDelPaso,
   adquisicion: DatosDeLaAdquisicion,
   etiquetaDe: (codigo: string) => string,
+  folioDelTraspaso: (id: string | null) => string | null,
 ): string[] {
+  if (movimiento.tipo === 'TRASPASO_CUSTODIA') {
+    return describirTraspaso(movimiento, folioDelTraspaso(movimiento.referenciaId));
+  }
   const frases: string[] = [];
   const origen = nombreDeUnidad(movimiento.unidadOrigen);
   const destino = nombreDeUnidad(movimiento.unidadDestino);
@@ -790,16 +820,37 @@ export async function lineaDeTrazabilidad(
       : null,
   };
   const etiquetaDe = (codigo: string) => etiquetas.get(codigo)?.etiqueta ?? codigo;
+  // El folio del comprobante de cada traspaso de la página (D.6).
+  const idsDeTraspasos = movimientos.flatMap((movimiento) =>
+    movimiento.referenciaTipo === 'Traspaso' && movimiento.referenciaId
+      ? [movimiento.referenciaId]
+      : [],
+  );
+  const folios = new Map(
+    idsDeTraspasos.length === 0
+      ? []
+      : (
+          await db.traspaso.findMany({
+            where: { id: { in: idsDeTraspasos } },
+            select: { id: true, folio: true },
+          })
+        ).map((traspaso) => [traspaso.id, traspaso.folio]),
+  );
+  const folioDelTraspaso = (id: string | null) => (id ? (folios.get(id) ?? null) : null);
   return {
     total,
     pasos: movimientos.map((movimiento) => {
-      const motivo = [movimiento.motivo?.nombre, movimiento.detalle].filter(Boolean).join(': ');
+      // En un traspaso, la observación va en la descripción: no es un motivo.
+      const motivo =
+        movimiento.tipo === 'TRASPASO_CUSTODIA'
+          ? ''
+          : [movimiento.motivo?.nombre, movimiento.detalle].filter(Boolean).join(': ');
       return {
         id: movimiento.id,
         fecha: movimiento.fecha,
         etapa: ETAPAS[movimiento.tipo],
         titulo: TIPOS_DE_MOVIMIENTO[movimiento.tipo] ?? movimiento.tipo,
-        descripcion: describirPaso(movimiento, adquisicion, etiquetaDe),
+        descripcion: describirPaso(movimiento, adquisicion, etiquetaDe, folioDelTraspaso),
         motivo: motivo === '' ? null : motivo,
         estado: movimiento.estadoNuevo
           ? (etiquetas.get(movimiento.estadoNuevo) ?? {

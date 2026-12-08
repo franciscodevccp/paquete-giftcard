@@ -230,6 +230,7 @@ Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
 - `motivoId` es un valor del catálogo de la acción (`MOTIVO_BLOQUEO`, `MOTIVO_ANULACION`). `detalle`, hasta 500 caracteres.
 - El movimiento `REGISTRO` lleva la unidad que recibe la tarjeta en custodia (`unidadDestinoId`) y el monto asignado (`monto`).
 - El movimiento `AJUSTE_MONTO` lleva el monto asignado nuevo (`monto`) y el anterior (`montoAnterior`), mayores que cero y distintos. Lo dejan «Ajustar monto», con su motivo en `detalle`, y «Editar» cuando cambia el monto (T2.4). `CHECK`: `montoAnterior` existe solo en ese movimiento, y ese movimiento siempre lo tiene.
+- El movimiento `TRASPASO_CUSTODIA` (T3.1) lleva la unidad de origen y la de destino, quién entrega (`responsableOrigenId`) y quién recibe (`responsableDestinoId`), el estado Disponible antes y después, el subestado que la tarjeta conserva, el monto asignado al momento del traspaso (`monto`, que muestra el comprobante), la observación del traspaso en `detalle` y el traspaso como referencia (`referenciaTipo` `Traspaso`). `CHECK`: siempre tiene las dos unidades, distintas, y las dos personas. Un índice por `unidadOrigenId` sostiene la consulta de las tarjetas que una unidad custodió antes (docs/03, «Reglas de alcance»).
 - T2.2 crea la tabla con todos sus campos, salvo `documentoId`, que llega con el almacén de documentos (T4.1), y `montoAnterior`, que agrega T2.4. Su migración crea el movimiento `REGISTRO` de las tarjetas registradas antes.
 
 ---
@@ -240,7 +241,18 @@ Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
 
 Mueve tarjetas disponibles entre unidades (por ejemplo, de la Dirección Nacional a una Dirección Regional).
 
-`folio`, `unidadOrigenId`, `unidadDestinoId`, `entregadoPorId`, `recibidoPorId`, `fecha`, `observacion`, `estado` (`EMITIDO`, `RECIBIDO`, `ANULADO`), `comprobanteDocumentoId`. La tabla `TraspasoTarjeta` relaciona el traspaso con sus tarjetas.
+| Campo | Tipo | Notas |
+|---|---|---|
+| `folio` | texto único | `TRA-AAAA-NNNNNN`. Lo pone la base al insertar, con la función `folio_traspaso()` y la secuencia `folio_traspaso_seq`: el año es el de Chile en ese momento, y el correlativo no se reinicia cada año (supuesto de T3.1) |
+| `unidadOrigenId`, `unidadDestinoId` | FK | La de origen es la que custodiaba las tarjetas. Distintas (`CHECK`) |
+| `entregadoPorId`, `recibidoPorId` | FK a `user` | Quién entrega y quién recibe. Distintos (`CHECK`) |
+| `fecha` | fecha y hora | La del registro del traspaso (supuesto de T3.1) |
+| `observacion` | texto | Opcional, hasta 500 caracteres (`CHECK`) |
+| `estado` | enum | `EMITIDO`, `RECIBIDO`, `ANULADO`. Nace Emitido |
+| `comprobanteDocumentoId` | FK | PDF del comprobante (O.4). Llega con el motor de PDF (T3.4) |
+| `version` | entero | |
+
+Lleva además la auditoría de fila. La tabla `TraspasoTarjeta` (`traspasoId`, `tarjetaId`, clave compuesta) relaciona el traspaso con sus tarjetas; sus filas no se modifican. Cada tarjeta deja también su movimiento `TRASPASO_CUSTODIA` (ver `MovimientoTarjeta`). Índices por unidad de origen y fecha, por unidad de destino y fecha, y por tarjeta en `TraspasoTarjeta`.
 
 ### Asignacion
 

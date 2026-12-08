@@ -88,3 +88,21 @@ export function crearAdquisicionDePrueba(sufijo: string): { proveedor: string; o
 export function simularAsignacionDePrueba(identificador: string, correo: string): void {
   preparar(['asignacion', identificador, correo]);
 }
+
+/**
+ * Unidades de origen y de destino, una persona de cada una y 27 tarjetas Disponibles en la de
+ * origen (más de una página de la lista), propias de la prueba del traspaso de custodia (T3.1). Devuelve cómo se ofrecen en el
+ * formulario.
+ */
+export function prepararTraspasoDePrueba(sufijo: string, clave: string) {
+  preparar(['traspaso', sufijo, clave]);
+  const origen = `TO-${sufijo}`;
+  const destino = `TD-${sufijo}`;
+  return {
+    origen: `${origen} · Origen de prueba ${sufijo}`,
+    destino: `${destino} · Destino de prueba ${sufijo}`,
+    entrega: `Entrega ${sufijo} · ${origen}`,
+    recibe: `Recibe ${sufijo} · ${destino}`,
+    tarjeta: (numero: number) => `E2E-${sufijo}-${String(numero).padStart(2, '0')}`,
+  };
+}

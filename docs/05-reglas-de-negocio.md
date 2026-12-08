@@ -121,6 +121,17 @@ Supuestos y decisiones de T2.3:
 | RN-33 | Una asignación se anula solo si ninguna de sus tarjetas tiene gastos. Las tarjetas vuelven a Disponible, en custodia de la unidad de origen |
 | RN-34 | La cadena de custodia no tiene vacíos: cada eslabón comienza donde terminó el anterior. Una prueba automática lo verifica para todas las tarjetas de la semilla |
 
+Supuestos y decisiones de T3.1 (traspaso de custodia, RN-26):
+
+- Se traspasan solo tarjetas Disponibles, todas de la misma unidad de origen: la que las custodia. Un traspaso lleva de 1 a 500 tarjetas, para que se registre en una sola transacción breve.
+- La unidad de destino es una unidad activa distinta de la de origen. Registrar el traspaso exige `asignaciones.traspasar` con alcance sobre las dos.
+- Quién entrega y quién recibe son dos usuarios activos distintos, con su unidad principal dentro del alcance de quien registra. Quien entrega pertenece a la unidad de origen o a una superior; quien recibe, a la de destino o a una superior.
+- La fecha del traspaso es la de su registro, para que la cadena de custodia quede en orden. Nace Emitido. Las bases no piden confirmar ni anular un traspaso, así que Recibido y Anulado quedan en el modelo sin uso.
+- La tarjeta sigue Disponible y conserva su subestado: cambia solo la unidad que la custodia, comparando y aumentando su versión. Si otra persona la cambió mientras tanto, el traspaso completo se rechaza y se pide recargar.
+- Cada tarjeta deja su movimiento «Traspaso de custodia» y su evento en la bitácora, y el traspaso deja el suyo con su folio, todo en la misma transacción.
+- El comprobante de traspaso es la ficha del traspaso, con su folio, que se puede imprimir. El PDF con código de verificación llega con el motor de PDF (T3.4, O.4), también para los traspasos ya registrados.
+- Después del traspaso, la unidad de origen sigue viendo la tarjeta, sin poder actuar sobre ella (`docs/03-roles-y-permisos.md`, «Reglas de alcance»).
+
 **Plazo de rendición (supuesto S-04).** `fechaLimiteRendicion` es la fecha de entrega más `rendicion.plazo_dias` días corridos. Las bases no fijan el plazo: es un parámetro.
 
 ## 3. Rendición de gastos

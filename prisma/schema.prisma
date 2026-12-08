@@ -66,6 +66,11 @@ model User {
   movimientosComoResponsableOrigen  MovimientoTarjeta[] @relation("ResponsableDeOrigenDelMovimiento")
   movimientosComoResponsableDestino MovimientoTarjeta[] @relation("ResponsableDeDestinoDelMovimiento")
 
+  /// Traspasos de custodia que entregó, recibió o registró (T3.1).
+  traspasosEntregados  Traspaso[] @relation("QuienEntregaElTraspaso")
+  traspasosRecibidos   Traspaso[] @relation("QuienRecibeElTraspaso")
+  traspasosRegistrados Traspaso[] @relation("TraspasosRegistrados")
+
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
   /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
@@ -173,6 +178,9 @@ model UnidadOrganizacional {
   /// Lotes de carga masiva y documentos cuyo alcance es esta unidad (T2.3).
   lotesDeCarga         LoteCarga[]
   documentos           Documento[]
+  /// Traspasos de custodia desde y hacia esta unidad (T3.1).
+  traspasosDeOrigen    Traspaso[]              @relation("UnidadDeOrigenDelTraspaso")
+  traspasosDeDestino   Traspaso[]              @relation("UnidadDeDestinoDelTraspaso")
 
   @@index([padreId])
   @@index([ruta])
@@ -414,6 +422,8 @@ model Tarjeta {
   actualizadoEn    DateTime                 @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   /// Historial de movimientos (C.9), del más antiguo al más reciente.
   movimientos      MovimientoTarjeta[]
+  /// Traspasos de custodia en que se movió (T3.1).
+  traspasos        TraspasoTarjeta[]
 
   @@index([estado, unidadCustodiaId])
   @@index([proveedorId])
@@ -487,6 +497,8 @@ model MovimientoTarjeta {
   fecha                DateTime              @default(now()) @db.Timestamptz(3)
 
   @@index([tarjetaId, fecha])
+  /// Tarjetas que una unidad custodió antes: también las ve (T3.1; docs/03, «Reglas de alcance»).
+  @@index([unidadOrigenId])
   @@map("movimiento_tarjeta")
 }
 
@@ -533,6 +545,62 @@ model LoteCarga {
   @@index([tipo, creadoEn])
   @@index([unidadId])
   @@map("lote_carga")
+}
+
+// 3. Asignación y entrega (T3.1)
+
+/// Estado de un traspaso de custodia. Nace Emitido; Recibido y Anulado quedan sin uso mientras las
+/// bases no pidan confirmar ni anular un traspaso (supuestos de T3.1).
+enum EstadoTraspaso {
+  EMITIDO
+  RECIBIDO
+  ANULADO
+}
+
+/// Traspaso de custodia (D.6; RN-26): mueve tarjetas Disponibles de una unidad a otra, con quién
+/// entrega y quién recibe. Su ficha es el comprobante; el PDF llega con el motor de PDF (T3.4).
+model Traspaso {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  /// `TRA-AAAA-NNNNNN`. Lo pone la base con `folio_traspaso()` y su secuencia (migración de T3.1).
+  folio           String               @unique @default(dbgenerated("folio_traspaso()"))
+  /// La unidad que custodiaba las tarjetas, y la que las recibe. Distintas (`CHECK`).
+  unidadOrigenId  String               @map("unidad_origen_id") @db.Uuid
+  unidadOrigen    UnidadOrganizacional @relation("UnidadDeOrigenDelTraspaso", fields: [unidadOrigenId], references: [id])
+  unidadDestinoId String               @map("unidad_destino_id") @db.Uuid
+  unidadDestino   UnidadOrganizacional @relation("UnidadDeDestinoDelTraspaso", fields: [unidadDestinoId], references: [id])
+  /// Quién entrega y quién recibe. Distintos (`CHECK`).
+  entregadoPorId  String               @map("entregado_por_id") @db.Uuid
+  entregadoPor    User                 @relation("QuienEntregaElTraspaso", fields: [entregadoPorId], references: [id])
+  recibidoPorId   String               @map("recibido_por_id") @db.Uuid
+  recibidoPor     User                 @relation("QuienRecibeElTraspaso", fields: [recibidoPorId], references: [id])
+  /// Fecha y hora del traspaso: la de su registro.
+  fecha           DateTime             @db.Timestamptz(3)
+  /// Hasta 500 caracteres (`CHECK`).
+  observacion     String?
+  estado          EstadoTraspaso       @default(EMITIDO)
+  version         Int                  @default(0)
+  creadoEn        DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId     String?              @map("creado_por_id") @db.Uuid
+  creadoPor       User?                @relation("TraspasosRegistrados", fields: [creadoPorId], references: [id])
+  actualizadoEn   DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  tarjetas        TraspasoTarjeta[]
+
+  @@index([unidadOrigenId, fecha])
+  @@index([unidadDestinoId, fecha])
+  @@index([fecha])
+  @@map("traspaso")
+}
+
+/// Tarjetas de un traspaso. Sus filas no se modifican (T3.1).
+model TraspasoTarjeta {
+  traspasoId String   @map("traspaso_id") @db.Uuid
+  traspaso   Traspaso @relation(fields: [traspasoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tarjetaId  String   @map("tarjeta_id") @db.Uuid
+  tarjeta    Tarjeta  @relation(fields: [tarjetaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([traspasoId, tarjetaId])
+  @@index([tarjetaId])
+  @@map("traspaso_tarjeta")
 }
 
 // 6. Documentos (T2.3; T4.1 completa la tabla)

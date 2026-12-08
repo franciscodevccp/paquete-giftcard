@@ -13,7 +13,7 @@ import {
   MODULOS_DE_LA_BITACORA,
   RESULTADOS_DEL_EVENTO,
 } from '@/lib/auditoria';
-import { diaSiguiente, inicioDelDiaEnChile, leerDia } from '@/lib/fechas';
+import { periodoEnChile } from '@/lib/fechas';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import { describirNavegador } from '@/lib/usuarios';
 import type { ResultadoDeVerificacion } from '@/server/auditoria/cadena';
@@ -33,6 +33,7 @@ import { obtenerEstado } from './estados';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
 import { buscarTarjetaVisible } from './tarjetas';
+import { buscarTraspasoVisible } from './traspasos';
 import { obtenerCentro, obtenerUnidad } from './unidades';
 import { obtenerUsuario } from './usuarios';
 
@@ -84,12 +85,7 @@ export type ParametrosDelHistorial = ParametrosDeListado<'fecha', never>;
 
 /** Condición de un período: desde el inicio de `desde` hasta el fin de `hasta`, en hora de Chile. */
 function periodo(desde: string | undefined, hasta: string | undefined): Prisma.DateTimeFilter {
-  const inicio = desde ? leerDia(desde) : null;
-  const fin = hasta ? leerDia(hasta) : null;
-  return {
-    ...(inicio ? { gte: inicioDelDiaEnChile(inicio) } : {}),
-    ...(fin ? { lt: inicioDelDiaEnChile(diaSiguiente(fin)) } : {}),
-  };
+  return periodoEnChile(desde, hasta);
 }
 
 const textoSinMayusculas = (texto: string) => ({ contains: texto, mode: 'insensitive' as const });
@@ -563,4 +559,19 @@ export async function historialDeTarjeta(
   if (!tarjeta) return null;
   const eventos = await historialDe([{ tipo: 'Tarjeta', ids: [tarjeta.id] }], parametros);
   return { registro: tarjeta, ...eventos };
+}
+
+/**
+ * Historial de un traspaso de custodia que el usuario ve (`asignaciones.ver` sobre su unidad de
+ * origen o la de destino), o null.
+ */
+export async function historialDeTraspaso(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const traspaso = await buscarTraspasoVisible(usuario, id);
+  if (!traspaso) return null;
+  const eventos = await historialDe([{ tipo: 'Traspaso', ids: [traspaso.id] }], parametros);
+  return { registro: traspaso, ...eventos };
 }

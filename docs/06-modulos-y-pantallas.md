@@ -91,10 +91,11 @@ Pestañas de la ficha:
 | `/asignaciones` | Listado | Asignaciones con folio, centro de responsabilidad, responsable, cantidad de tarjetas, monto, estado y fecha de entrega. Filtros por estado, unidad y fechas | D.1 |
 | `/asignaciones/nueva` | Nueva asignación | Paso 1: elegir tarjetas disponibles (búsqueda y selección múltiple). Paso 2: centro de responsabilidad, responsable, beneficiario por tarjeta (opcional), finalidad y detalle. Paso 3: confirmar | D.1, D.2, D.4 |
 | `/asignaciones/[id]` | Detalle | Datos, tarjetas incluidas y estado. Acciones: «Registrar entrega», «Confirmar recepción», «Comprobante de asignación», «Acta de entrega», «Anular asignación» | D.3, D.5 |
-| `/asignaciones/traspasos` | Traspasos de custodia | Listado de traspasos entre unidades | D.6 |
-| `/asignaciones/traspasos/nuevo` | Nuevo traspaso | Tarjetas, unidad de destino, quién entrega y quién recibe | D.6 |
+| `/asignaciones/traspasos` | Traspasos de custodia | Listado de traspasos entre unidades. Desde T3.1: folio, fecha, unidad de origen y de destino, quién entrega, quién recibe, cantidad de tarjetas y estado; búsqueda por folio, filtros por unidad (de origen o de destino) y fechas, orden por fecha y por cantidad de tarjetas, y «Nuevo traspaso» | D.6 |
+| `/asignaciones/traspasos/nuevo` | Nuevo traspaso | Tarjetas, unidad de destino, quién entrega y quién recibe. Desde T3.1: primero la unidad de origen; después sus tarjetas Disponibles, con búsqueda por identificador, filtro por lote, paginación y selección múltiple («Seleccionar las de esta página»), que se conserva al cambiar de página; luego la unidad de destino, quién entrega, quién recibe y una observación opcional. «Registrar traspaso» lleva al comprobante | D.6 |
+| `/asignaciones/traspasos/[id]` | Comprobante de traspaso | Folio, fecha y hora, estado, unidades de origen y de destino, quién entrega, quién recibe, observación, registrado por y las tarjetas con su monto asignado y el total; «Imprimir». Pestaña «Historial» (`/asignaciones/traspasos/[id]/historial`). El PDF llega con T3.4 | D.6 |
 
-El responsable ve en `/asignaciones` las tarjetas que le asignaron y puede confirmar su recepción.
+El responsable ve en `/asignaciones` las tarjetas que le asignaron y puede confirmar su recepción. Hasta T3.2, `/asignaciones` lleva a los traspasos de custodia.
 
 ## 5. Rendición de gastos
 

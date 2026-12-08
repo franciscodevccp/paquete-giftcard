@@ -17,6 +17,7 @@ export const MODULOS_DE_LA_BITACORA = {
   estados: 'Estados',
   parametros: 'Parámetros',
   tarjetas: 'Tarjetas',
+  asignaciones: 'Asignación y entrega',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -42,6 +43,7 @@ export const ACCIONES_DE_LA_BITACORA = {
   ANULAR_LOTE: 'Anular lote',
   DESCARGAR_PLANTILLA: 'Descargar plantilla',
   AJUSTAR_MONTO: 'Ajustar monto',
+  TRASPASAR: 'Traspasar custodia',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -80,6 +82,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   },
   Tarjeta: { nombre: 'Tarjeta', ficha: '/tarjetas' },
   LoteCarga: { nombre: 'Lote de carga' },
+  Traspaso: { nombre: 'Traspaso de custodia', ficha: '/asignaciones/traspasos' },
 };
 
 export const EVENTOS_DE_ACCESO = {

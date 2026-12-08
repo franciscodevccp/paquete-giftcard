@@ -33,6 +33,14 @@ export async function elegir(page: Page, etiqueta: string, opcion: string): Prom
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
+/** Ninguna pantalla requiere desplazar la página completa de lado (O.7). */
+export async function sinDesbordeHorizontal(page: Page): Promise<void> {
+  const desborde = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(desborde, page.url()).toBeLessThanOrEqual(0);
+}
+
 /**
  * Sufijo para los códigos y nombres que crea una prueba: distinto en cada corrida y en cada perfil.
  * Lleva solo mayúsculas y números, para que sirva en un código de unidad.

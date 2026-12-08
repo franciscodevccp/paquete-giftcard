@@ -28,13 +28,15 @@ export function clienteDueno(): PrismaClient {
 
 /**
  * Vacía todas las tablas de la base de pruebas, salvo el registro de migraciones, y reinicia sus
- * contadores. La base comprueba de nuevo su propio nombre antes de vaciar nada.
+ * contadores, también las secuencias de los folios (como `folio_traspaso_seq`), que no pertenecen a
+ * una columna. La base comprueba de nuevo su propio nombre antes de vaciar nada.
  */
 export async function limpiarBase(): Promise<void> {
   await clienteDueno().$executeRaw`
     DO $$
     DECLARE
       tablas text;
+      secuencia text;
     BEGIN
       IF right(current_database(), 8) <> '_pruebas' THEN
         RAISE EXCEPTION 'limpiarBase solo corre en una base de pruebas';
@@ -46,6 +48,11 @@ export async function limpiarBase(): Promise<void> {
       IF tablas IS NOT NULL THEN
         EXECUTE 'TRUNCATE TABLE ' || tablas || ' RESTART IDENTITY CASCADE';
       END IF;
+      FOR secuencia IN
+        SELECT format('%I.%I', schemaname, sequencename) FROM pg_sequences WHERE schemaname = 'public'
+      LOOP
+        EXECUTE 'ALTER SEQUENCE ' || secuencia || ' RESTART';
+      END LOOP;
     END
     $$`;
 }

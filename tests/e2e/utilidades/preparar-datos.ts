@@ -9,6 +9,7 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts adquisicion <sufijo> <rut>
  *   tsx tests/e2e/utilidades/preparar-datos.ts asignacion <identificador> <correo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts carga-demo
+ *   tsx tests/e2e/utilidades/preparar-datos.ts traspaso <sufijo> <clave>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -19,14 +20,17 @@
  * simula la primera asignación de una tarjeta Disponible, que llega con T3.2: la deja Asignada con
  * su movimiento «Asignación», a nombre de la cuenta. `carga-demo` deja activos los valores de los
  * archivos de carga masiva C-01 y C-02 y la tarjeta GC-DEMO-0001 (docs/09-datos-demo.md), si no
- * existen: los comparten todas las corridas.
+ * existen: los comparten todas las corridas. `traspaso` crea, bajo la Dirección Regional del Biobío, una
+ * unidad de origen y una de destino propias de la prueba, una persona de cada una y 27 tarjetas
+ * Disponibles en la de origen, más de una página de la lista, para el traspaso de custodia (T3.1).
  */
+import { rutaHija } from '../../../src/lib/unidades';
 import { db } from '../../../src/server/db';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
 import { crearUsuarioConClave } from '../../../src/server/servicios/usuarios';
 
-/** Valores de los archivos C-01 y C-02 y la tarjeta GC-DEMO-0001 del caso C-03 (docs/09). */
-async function prepararCargaDemo(): Promise<void> {
+/** Proveedor, orden de compra, imputación y cuenta contable de los archivos C-01 y C-02 (docs/09). */
+async function adquisicionDemo() {
   const proveedor = await db.proveedor.upsert({
     where: { rut: '76543210-3' },
     update: { activo: true },
@@ -62,6 +66,17 @@ async function prepararCargaDemo(): Promise<void> {
     create: { codigo: '5310201', nombre: 'Tarjetas de prepago' },
     select: { id: true },
   });
+  return {
+    proveedorId: proveedor.id,
+    origenId: origen.id,
+    imputacionId: imputacion.id,
+    cuentaContableId: cuenta.id,
+  };
+}
+
+/** Valores de los archivos C-01 y C-02 y la tarjeta GC-DEMO-0001 del caso C-03 (docs/09). */
+async function prepararCargaDemo(): Promise<void> {
+  const adquisicion = await adquisicionDemo();
   const registrada = await db.tarjeta.findUnique({ where: { identificador: 'GC-DEMO-0001' } });
   if (registrada) return;
   const biobio = await db.unidadOrganizacional.findUniqueOrThrow({ where: { codigo: 'R08' } });
@@ -69,10 +84,7 @@ async function prepararCargaDemo(): Promise<void> {
     const tarjeta = await tx.tarjeta.create({
       data: {
         identificador: 'GC-DEMO-0001',
-        proveedorId: proveedor.id,
-        origenId: origen.id,
-        imputacionId: imputacion.id,
-        cuentaContableId: cuenta.id,
+        ...adquisicion,
         montoInicial: 50_000,
         fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
         fechaVencimiento: new Date('2028-12-31T00:00:00.000Z'),
@@ -94,12 +106,84 @@ async function prepararCargaDemo(): Promise<void> {
   });
 }
 
+/**
+ * Unidades, personas y tarjetas propias de la prueba del traspaso de custodia: `TO-<sufijo>` con 27
+ * tarjetas Disponibles (`E2E-<sufijo>-01` a `-27`) y `TD-<sufijo>`, bajo el Biobío.
+ */
+async function prepararTraspaso(sufijo: string, clave: string): Promise<void> {
+  const adquisicion = await adquisicionDemo();
+  await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true, ruta: true, regionCodigo: true },
+    });
+    const unidad = (codigo: string, nombre: string) =>
+      tx.unidadOrganizacional.create({
+        data: {
+          tipo: 'RESIDENCIA_FAMILIAR',
+          codigo,
+          nombre,
+          padreId: biobio.id,
+          regionCodigo: biobio.regionCodigo,
+          ruta: rutaHija(biobio.ruta, codigo),
+        },
+        select: { id: true },
+      });
+    const origen = await unidad(`TO-${sufijo}`, `Origen de prueba ${sufijo}`);
+    const destino = await unidad(`TD-${sufijo}`, `Destino de prueba ${sufijo}`);
+    const correo = (rol: string) => `${rol}-${sufijo.toLowerCase()}@ejemplo.cl`;
+    await crearUsuarioConClave(tx, {
+      nombre: `Entrega ${sufijo}`,
+      correo: correo('entrega'),
+      clave,
+      unidadPrincipalId: origen.id,
+    });
+    await crearUsuarioConClave(tx, {
+      nombre: `Recibe ${sufijo}`,
+      correo: correo('recibe'),
+      clave,
+      unidadPrincipalId: destino.id,
+    });
+    for (let numero = 1; numero <= 27; numero += 1) {
+      const tarjeta = await tx.tarjeta.create({
+        data: {
+          identificador: `E2E-${sufijo}-${String(numero).padStart(2, '0')}`,
+          ...adquisicion,
+          montoInicial: 50_000,
+          fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
+          fechaVencimiento: new Date('2028-12-31T00:00:00.000Z'),
+          estado: 'DISPONIBLE',
+          unidadCustodiaId: origen.id,
+        },
+        select: { id: true },
+      });
+      await tx.movimientoTarjeta.create({
+        data: {
+          tarjetaId: tarjeta.id,
+          tipo: 'REGISTRO',
+          estadoNuevo: 'DISPONIBLE',
+          unidadDestinoId: origen.id,
+          monto: 50_000,
+          fecha: new Date(),
+        },
+      });
+    }
+  });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
     return;
   }
   if (!correo) throw new Error('Falta el correo o el sufijo');
+
+  if (comando === 'traspaso') {
+    const [clave] = resto;
+    if (!clave) throw new Error('Falta la contraseña');
+    await prepararTraspaso(correo, clave);
+    return;
+  }
 
   if (comando === 'catalogos') {
     const sufijo = correo;

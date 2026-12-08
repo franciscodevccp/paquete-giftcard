@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { digitoVerificador, formatearRut } from '../../src/lib/rut';
 
@@ -15,7 +15,7 @@ import {
   prepararCargaDemo,
   simularAsignacionDePrueba,
 } from './utilidades/datos';
-import { elegir, ingresar, sufijoDePrueba } from './utilidades/plataforma';
+import { elegir, ingresar, sinDesbordeHorizontal, sufijoDePrueba } from './utilidades/plataforma';
 import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES, SIN_SESION } from './utilidades/sesion';
 
 /**
@@ -37,14 +37,6 @@ function rutDePrueba(): { correcto: string; equivocado: string } {
     correcto: formatearRut(`${cuerpo}-${digito}`),
     equivocado: formatearRut(`${cuerpo}-${digito === '0' ? '1' : '0'}`),
   };
-}
-
-/** Ninguna pantalla requiere desplazar la página completa de lado (O.7). */
-async function sinDesbordeHorizontal(page: Page): Promise<void> {
-  const desborde = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(desborde, page.url()).toBeLessThanOrEqual(0);
 }
 
 test.describe('C.1 registro individual de tarjetas', () => {

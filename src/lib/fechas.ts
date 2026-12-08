@@ -99,6 +99,19 @@ export function leerDia(texto: string): Dia | null {
 }
 
 /**
+ * Período de los filtros «Desde» y «Hasta» de un listado, con días escritos como «aaaa-mm-dd»: desde
+ * el inicio de `desde` hasta el fin de `hasta`, en hora de Chile. Un día que no existe no filtra.
+ */
+export function periodoEnChile(desde?: string, hasta?: string): { gte?: Date; lt?: Date } {
+  const inicio = desde ? leerDia(desde) : null;
+  const fin = hasta ? leerDia(hasta) : null;
+  return {
+    ...(inicio ? { gte: inicioDelDiaEnChile(inicio) } : {}),
+    ...(fin ? { lt: inicioDelDiaEnChile(diaSiguiente(fin)) } : {}),
+  };
+}
+
+/**
  * Instante con la hora de un reloj de Chile escrita como si fuera UTC. Sirve para entregar fechas a
  * Excel, que no conoce zonas horarias: así la planilla muestra la hora de Chile.
  */

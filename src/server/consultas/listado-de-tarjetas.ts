@@ -11,12 +11,13 @@ import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import { exigirPermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
 
 import { estadosDeTarjetaParaElegir, etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
+import { tarjetasVisibles } from './visibilidad-de-tarjetas';
 
 /**
  * Listado de tarjetas (C.8, J.10; docs/06-modulos-y-pantallas.md, `/tarjetas`): las tarjetas que
- * custodian las unidades del alcance de `tarjetas.ver`, con búsqueda por identificador, filtros,
- * orden y paginación en el servidor. El filtro de alcance va dentro de la consulta, y la exportación
- * a Excel usa la misma condición.
+ * custodian, o custodiaron antes (desde T3.1), las unidades del alcance de `tarjetas.ver`, con
+ * búsqueda por identificador, filtros, orden y paginación en el servidor. El filtro de alcance va
+ * dentro de la consulta, y la exportación a Excel usa la misma condición.
  */
 
 const PERMISO: ClaveDePermiso = 'tarjetas.ver';
@@ -58,7 +59,7 @@ export function condicionDeTarjetas(
   const origen = filtros.origen ? normalizarIdentificador(filtros.origen) : '';
   return {
     AND: [
-      { unidadCustodia: unidadesEnAlcance(usuario, PERMISO) },
+      tarjetasVisibles(usuario, PERMISO),
       identificador ? { identificador: { contains: identificador } } : {},
       filtros.estado ? { estado: filtros.estado as EstadoTarjeta } : {},
       filtros.proveedor ? { proveedorId: filtros.proveedor } : {},
