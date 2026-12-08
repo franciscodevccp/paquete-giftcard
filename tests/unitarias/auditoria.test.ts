@@ -118,6 +118,46 @@ describe('B.3 B.4 textos de la auditoría', () => {
     expect(cambiosDelEvento(['lista'], 'texto')).toEqual([]);
   });
 
+  test('B.4 cada dato que guardan los eventos se muestra con su nombre, no con su clave', () => {
+    // Las claves que guardan hoy los servicios en los datos anteriores y nuevos de un evento.
+    const claves = [
+      ...['nombre', 'codigo', 'tipo', 'superior', 'descripcion', 'permisos', 'activa', 'activo'],
+      ...['correo', 'cargo', 'unidad', 'estado', 'motivo', 'rol', 'alcance', 'usuario'],
+      ...['vigenteHasta', 'debeCambiarClave', 'bloqueadoHasta', 'filas', 'filtros', 'formato'],
+      ...['catalogo', 'orden', 'etiqueta', 'color', 'habilitada', 'exigeMotivo', 'valor'],
+      ...['unidadSuperior', 'regionCodigo', 'rut', 'razonSocial', 'nombreFantasia'],
+      ...['tipoDeOrigen', 'numero', 'fecha', 'montoTotal', 'subtitulo', 'item', 'asignacion'],
+      ...['denominacion', 'identificador', 'proveedor', 'origen', 'montoInicial', 'imputacion'],
+      ...['cuentaContable', 'fechaAdquisicion', 'fechaVencimiento', 'lote', 'archivo', 'sha256'],
+      ...['tarjetasAnuladas', 'subestado', 'detalle', 'folio', 'traspaso', 'unidadDeOrigen'],
+      ...['unidadDeDestino', 'entrega', 'recibe', 'observacion', 'unidadCustodia', 'tarjetas'],
+      ...['centroDeResponsabilidad', 'responsable', 'finalidad', 'beneficiarios', 'aCargoDe'],
+      ...['fechaDeEntrega', 'entregadoPor', 'recibidoPor', 'plazoDeRendicion'],
+      'recepcionConfirmada',
+    ];
+    const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});
+    expect(campos).toHaveLength(claves.length);
+    expect(campos.filter(({ campo }) => claves.includes(campo))).toEqual([]);
+    expect(
+      cambiosDelEvento(
+        { montoInicial: 50_000, unidadDeOrigen: 'R08 · Dirección Regional del Biobío' },
+        { montoInicial: 60_000, centroDeResponsabilidad: 'CR-041 · Residencia Familiar RF-041' },
+      ),
+    ).toEqual([
+      { campo: 'Monto asignado', antes: '50000', despues: '60000' },
+      {
+        campo: 'Unidad de origen',
+        antes: 'R08 · Dirección Regional del Biobío',
+        despues: '(vacío)',
+      },
+      {
+        campo: 'Centro de responsabilidad',
+        antes: '(vacío)',
+        despues: 'CR-041 · Residencia Familiar RF-041',
+      },
+    ]);
+  });
+
   test('B.4 RN-127 los filtros de una exportación se describen con las palabras de la pantalla', () => {
     expect(
       describirFiltrosDeLaBitacora({
