@@ -7,8 +7,9 @@ import {
   type CambioDeSubestado,
   type Desbloqueo,
   type RechazoDeTransicion,
+  type ReglaDeTransicion,
 } from '@/lib/estados-de-tarjeta';
-import { diaEnChile } from '@/lib/fechas';
+import { diaEnChileComoFecha } from '@/lib/fechas';
 import { formatearFechaCalendario } from '@/lib/formato';
 import { validarMotivo } from '@/lib/validaciones';
 import type {
@@ -114,6 +115,45 @@ function mensajeDeRechazo(
   }
 }
 
+/**
+ * La transición de `desde` a `hacia` que pide una persona, según la tabla `TransicionConfig`
+ * (docs/05, sección 1.2): debe existir, ser manual y estar habilitada. Si no, se rechaza con un
+ * mensaje para el usuario. Quien la pide exige después su permiso sobre la unidad que custodia cada
+ * tarjeta. La usan los cambios de una tarjeta y los de varias a la vez, como la asignación (RN-02) y
+ * su anulación (RN-08).
+ */
+export async function transicionDePersona(
+  tx: ClienteDeTransaccion,
+  pedido: { desde: EstadoTarjeta; hacia: EstadoTarjeta; verbo: string },
+  etiquetas: Map<string, string>,
+): Promise<ReglaDeTransicion> {
+  const reglas = await tx.transicionConfig.findMany({
+    where: { entidad: 'TARJETA' },
+    select: {
+      regla: true,
+      desde: true,
+      hacia: true,
+      accion: true,
+      permisoClave: true,
+      automatica: true,
+      activa: true,
+    },
+  });
+  const resultado = buscarTransicion(reglas, pedido.desde, pedido.hacia, 'PERSONA');
+  if (resultado.permitida) return resultado.transicion;
+  const accion = reglas.find(
+    (regla) => regla.desde === pedido.desde && regla.hacia === pedido.hacia,
+  )?.accion;
+  throw new ErrorDeNegocio(
+    mensajeDeRechazo(resultado.rechazo, {
+      desde: etiquetas.get(pedido.desde) ?? pedido.desde,
+      hacia: etiquetas.get(pedido.hacia) ?? pedido.hacia,
+      verbo: pedido.verbo,
+      accion: accion ?? null,
+    }),
+  );
+}
+
 /** Estado al que pertenece un subestado: `datos.estado` del valor de catálogo. */
 function estadoDelSubestado(datos: Prisma.JsonValue): string | null {
   if (datos === null || typeof datos !== 'object' || Array.isArray(datos)) return null;
@@ -150,7 +190,7 @@ async function subestadoDelEstado(
  * El motivo elegido de un catálogo de motivos. Con «Otro», el detalle escrito es obligatorio: de 10 a
  * 500 caracteres (supuesto de T2.2).
  */
-async function motivoDelCatalogo(
+export async function motivoDelCatalogo(
   tx: ClienteDeTransaccion,
   clave: ClaveDeCatalogo,
   id: string,
@@ -207,32 +247,13 @@ async function cambiarEstado(
   if (!hacia) {
     throw new ErrorDeNegocio(`Una tarjeta «${etiquetaDesde}» no se puede ${pedido.verbo}.`);
   }
-  const reglas = await ctx.tx.transicionConfig.findMany({
-    where: { entidad: 'TARJETA' },
-    select: {
-      regla: true,
-      desde: true,
-      hacia: true,
-      accion: true,
-      permisoClave: true,
-      automatica: true,
-      activa: true,
-    },
-  });
-  const resultado = buscarTransicion(reglas, desde, hacia, 'PERSONA');
-  if (!resultado.permitida) {
-    const accion = reglas.find((regla) => regla.desde === desde && regla.hacia === hacia)?.accion;
-    throw new ErrorDeNegocio(
-      mensajeDeRechazo(resultado.rechazo, {
-        desde: etiquetaDesde,
-        hacia: etiquetas.get(hacia) ?? hacia,
-        verbo: pedido.verbo,
-        accion: accion ?? null,
-      }),
-    );
-  }
+  const transicion = await transicionDePersona(
+    ctx.tx,
+    { desde, hacia, verbo: pedido.verbo },
+    etiquetas,
+  );
   // Cada transición manual exige su permiso sobre la unidad que custodia la tarjeta.
-  const permisoDeLaTransicion = resultado.transicion.permisoClave as ClaveDePermiso;
+  const permisoDeLaTransicion = transicion.permisoClave as ClaveDePermiso;
   exigirAlcance(ctx.usuario, permisoDeLaTransicion, tarjeta.unidadCustodia.ruta);
 
   const motivo =
@@ -404,12 +425,6 @@ export async function cambiarSubestadoDeTarjeta(
   return { id: tarjeta.id, estado: tarjeta.estado, version: tarjeta.version + 1 };
 }
 
-/** Hoy en Chile, como lo guarda una columna de fecha sin hora: medianoche UTC. */
-function hoyEnChile(ahora: Date): Date {
-  const { anio, mes, dia } = diaEnChile(ahora);
-  return new Date(Date.UTC(anio, mes - 1, dia));
-}
-
 /**
  * Vencimiento (RN-07): la plataforma pasa a Vencida las tarjetas cuyo vencimiento es anterior a hoy
  * en Chile, desde los estados de las transiciones automáticas hacia Vencida (Disponible, Asignada y
@@ -421,7 +436,7 @@ export async function vencerTarjetas(
   tx: ClienteDeTransaccion,
   ahora: Date,
 ): Promise<{ vencidas: number }> {
-  const hoy = hoyEnChile(ahora);
+  const hoy = diaEnChileComoFecha(ahora);
   const reglas = await tx.transicionConfig.findMany({
     where: { entidad: 'TARJETA', hacia: 'VENCIDA', automatica: true },
     select: { desde: true },

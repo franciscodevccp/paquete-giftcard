@@ -1,17 +1,15 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
 import { aplicarErroresDeCampos } from '@/components/comunes/errores-de-campos';
 import { BotonEnviar, CampoAreaDeTexto, CampoSeleccion } from '@/components/comunes/formulario';
-import { Button } from '@/components/ui/button';
-import { formatearEntero, formatearMonto } from '@/lib/formato';
+import { cantidadDeTarjetas } from '@/lib/asignaciones';
 import {
   esquemaDeTraspaso,
   LARGO_MAXIMO_DE_LA_OBSERVACION,
@@ -21,7 +19,7 @@ import {
 import { registrarTraspaso } from '@/server/acciones/asignaciones';
 import type { PersonaParaTraspasar, UnidadParaTraspasar } from '@/server/consultas/traspasos';
 
-import { useSeleccionDeTarjetas } from './seleccion-de-tarjetas';
+import { TarjetasElegidas, useSeleccionDeTarjetas } from './seleccion-de-tarjetas';
 
 type Datos = z.input<typeof esquemaDeTraspaso>;
 type Opcion = { valor: string; etiqueta: string };
@@ -33,9 +31,6 @@ const CAMPOS = [
   'recibidoPorId',
   'observacion',
 ] as const;
-
-const cantidadDeTarjetas = (cantidad: number) =>
-  cantidad === 1 ? '1 tarjeta' : `${formatearEntero(cantidad)} tarjetas`;
 
 /**
  * Datos del traspaso de custodia (D.6, RN-26): las tarjetas elegidas en la lista, la unidad de
@@ -54,8 +49,7 @@ export function FormularioDeTraspaso({
   personas: readonly PersonaParaTraspasar[];
 }) {
   const router = useRouter();
-  const idDelResumen = useId();
-  const { elegidas, quitar, vaciar } = useSeleccionDeTarjetas(origen.valor);
+  const { elegidas } = useSeleccionDeTarjetas(origen.valor);
   const formulario = useForm<Datos, unknown, TraspasoNuevo>({
     resolver: zodResolver(esquemaDeTraspaso),
     defaultValues: {
@@ -86,7 +80,6 @@ export function FormularioDeTraspaso({
     }
   }, [recibidoPorId, reciben, formulario]);
 
-  const montoTotal = elegidas.reduce((suma, tarjeta) => suma + tarjeta.montoInicial, 0);
   const errorDeTarjetas = formulario.formState.errors.tarjetaIds;
   // «Elija al menos una tarjeta» deja de valer en cuanto se elige una.
   const mensajeDeTarjetas =
@@ -119,53 +112,7 @@ export function FormularioDeTraspaso({
       noValidate
       className="max-w-2xl space-y-5"
     >
-      <section aria-labelledby={idDelResumen} className="space-y-3 rounded-lg border p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 id={idDelResumen} className="font-medium">
-            Tarjetas elegidas
-          </h3>
-          {elegidas.length > 0 && (
-            <Button type="button" variant="link" className="h-auto p-0" onClick={vaciar}>
-              Quitar todas
-            </Button>
-          )}
-        </div>
-        <p role="status" className="text-sm text-muted-foreground">
-          {elegidas.length === 0
-            ? 'Todavía no elige tarjetas. Márquelas en la lista.'
-            : `${cantidadDeTarjetas(elegidas.length)} de ${origen.etiqueta}, por un monto asignado total de ${formatearMonto(montoTotal)}.`}
-        </p>
-        {elegidas.length > 0 && (
-          <ul
-            aria-label="Tarjetas elegidas"
-            className="flex max-h-48 flex-wrap gap-2 overflow-y-auto"
-          >
-            {elegidas.map((tarjeta) => (
-              <li
-                key={tarjeta.id}
-                className="flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-sm"
-              >
-                <span className="break-all">{tarjeta.identificador}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 md:size-7"
-                  aria-label={`Quitar ${tarjeta.identificador}`}
-                  onClick={() => quitar(tarjeta.id)}
-                >
-                  <X aria-hidden />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {mensajeDeTarjetas && (
-          <p role="alert" className="text-sm text-destructive">
-            {mensajeDeTarjetas}
-          </p>
-        )}
-      </section>
+      <TarjetasElegidas origen={origen} mensajeDeError={mensajeDeTarjetas} />
 
       <CampoSeleccion
         control={formulario.control}

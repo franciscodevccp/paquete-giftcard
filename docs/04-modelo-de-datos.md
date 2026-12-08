@@ -10,7 +10,7 @@ Las reglas de comportamiento (transiciones, cálculos, validaciones) están en `
 |---|---|
 | Nombres | Modelos en singular y sin tildes (`Tarjeta`, `Rendicion`). Campos en `camelCase`. Tablas y columnas en `snake_case` con `@@map` y `@map` |
 | Identificadores | UUID versión 7: `String @id @default(uuid(7)) @db.Uuid` |
-| Folios visibles | Texto legible con secuencia de PostgreSQL: `ASG-2026-000123`. Nunca se muestra el UUID al usuario |
+| Folios visibles | Texto legible con secuencia de PostgreSQL: `ASG-2026-000123`. Nunca se muestra el UUID al usuario. Desde T3.2, el año es el de la fecha del propio registro en Chile (disparador `folio_con_el_anio_de_su_fecha`), y el correlativo no se reinicia cada año ni se corta después de 999.999: crece de largo |
 | Dinero | `Int`, pesos chilenos sin decimales. Nunca `Float` ni `Decimal` |
 | Fecha y hora | `DateTime @db.Timestamptz(3)`, guardada en UTC y mostrada en `America/Santiago` |
 | Fecha sin hora | `DateTime @db.Date` (fecha de adquisición, de utilización, de vencimiento) |
@@ -108,9 +108,11 @@ El RUN del funcionario **no se guarda**, salvo que la firma electrónica atendid
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `codigo` | texto único | Identificador interno, por ejemplo `NNA-000123` |
-| `unidadId` | FK | Residencia o programa |
+| `codigo` | texto único | Identificador interno, por ejemplo `NNA-000123`: de 2 a 10 letras, un guion y de 1 a 12 dígitos, en mayúsculas (`CHECK`, supuesto de T3.2). Así no admite un nombre ni un RUN |
+| `unidadId` | FK | Residencia o programa: la unidad de destino de la asignación que lo registró |
 | `activo` | booleano | |
+
+Lleva además la auditoría de fila. Se registra al asignar una tarjeta con un código nuevo (T3.2), y todavía no tiene pantalla propia.
 
 Por defecto **no se guardan nombres, RUN ni otros datos personales** de niños, niñas y adolescentes (supuesto S-02). El parámetro `beneficiario.modo` permite ampliar esto si el Servicio lo pide.
 
@@ -203,7 +205,7 @@ Requisitos C.2 y L.5.
 - `CHECK`: `montoInicial` mayor que cero (C.5) y `fechaVencimiento` no anterior a `fechaAdquisicion`.
 - `estadoPrevio`: solo en una tarjeta Bloqueada, con el estado al que vuelve al desbloquearla (Disponible o Asignada). `CHECK`.
 - `subestadoId`: un valor de `SUBESTADO_TARJETA` del estado de la tarjeta, o vacío. Un cambio de estado lo quita, salvo que se elija uno del estado nuevo (`docs/05-reglas-de-negocio.md`, sección 1.2).
-- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. T2.2 agrega `estadoPrevio` y `subestadoId`. Los demás llegan con la tarea que los usa: `loteCargaId` con la carga masiva (T2.3), la custodia, los hitos y la fecha límite con la asignación y la entrega (fase 3), los totales con la rendición (fase 4) y la reemisión con T6.3.
+- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. T2.2 agrega `estadoPrevio` y `subestadoId`. Los demás llegan con la tarea que los usa: `loteCargaId` con la carga masiva (T2.3), la custodia de la persona, los hitos y la fecha límite con la entrega (T3.3) y las tareas que los usan, los totales con la rendición (fase 4) y la reemisión con T6.3. La asignación (T3.2) no agrega campos: cambia el estado y la unidad que custodia, y la asignación vigente se lee de `AsignacionTarjeta`.
 
 **Regla de recálculo.** Los totales derivados no se suman ni se restan a mano. Una sola función, `recalcularTotalesTarjeta(tarjetaId)`, los vuelve a calcular desde las filas de `Gasto` y `MovimientoSaldo` dentro de la misma transacción que hizo el cambio. Una tarea diaria compara los totales guardados con el cálculo desde cero y avisa si difieren.
 
@@ -231,6 +233,7 @@ Historial de movimientos (C.9) y cadena de custodia (D.6). Solo se inserta.
 - El movimiento `REGISTRO` lleva la unidad que recibe la tarjeta en custodia (`unidadDestinoId`) y el monto asignado (`monto`).
 - El movimiento `AJUSTE_MONTO` lleva el monto asignado nuevo (`monto`) y el anterior (`montoAnterior`), mayores que cero y distintos. Lo dejan «Ajustar monto», con su motivo en `detalle`, y «Editar» cuando cambia el monto (T2.4). `CHECK`: `montoAnterior` existe solo en ese movimiento, y ese movimiento siempre lo tiene.
 - El movimiento `TRASPASO_CUSTODIA` (T3.1) lleva la unidad de origen y la de destino, quién entrega (`responsableOrigenId`) y quién recibe (`responsableDestinoId`), el estado Disponible antes y después, el subestado que la tarjeta conserva, el monto asignado al momento del traspaso (`monto`, que muestra el comprobante), la observación del traspaso en `detalle` y el traspaso como referencia (`referenciaTipo` `Traspaso`). `CHECK`: siempre tiene las dos unidades, distintas, y las dos personas. Un índice por `unidadOrigenId` sostiene la consulta de las tarjetas que una unidad custodió antes (docs/03, «Reglas de alcance»).
+- El movimiento `ASIGNACION` (T3.2) lleva la unidad de origen y la de destino, que pueden ser la misma, el responsable (`responsableDestinoId`), Disponible antes y Asignada después, el monto asignado de ese momento (`monto`), la finalidad (`motivoId`) y su detalle, y la asignación como referencia (`referenciaTipo` `Asignacion`). El movimiento `ANULACION_ASIGNACION` lleva la custodia de vuelta, de la unidad de destino a la de origen, el responsable que deja de serlo (`responsableOrigenId`), Asignada antes y Disponible después, el motivo de la anulación y su detalle, y la misma referencia. `CHECK`: los dos llevan siempre las dos unidades, la persona y el motivo.
 - T2.2 crea la tabla con todos sus campos, salvo `documentoId`, que llega con el almacén de documentos (T4.1), y `montoAnterior`, que agrega T2.4. Su migración crea el movimiento `REGISTRO` de las tarjetas registradas antes.
 
 ---
@@ -243,7 +246,7 @@ Mueve tarjetas disponibles entre unidades (por ejemplo, de la Dirección Naciona
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `folio` | texto único | `TRA-AAAA-NNNNNN`. Lo pone la base al insertar, con la función `folio_traspaso()` y la secuencia `folio_traspaso_seq`: el año es el de Chile en ese momento, y el correlativo no se reinicia cada año (supuesto de T3.1) |
+| `folio` | texto único | `TRA-AAAA-NNNNNN`. Lo pone la base al insertar, con la función `folio_traspaso()` y la secuencia `folio_traspaso_seq`. El año es el de su `fecha` en Chile, y el correlativo no se reinicia cada año (supuesto de T3.1) ni se corta después de 999.999 (T3.2) |
 | `unidadOrigenId`, `unidadDestinoId` | FK | La de origen es la que custodiaba las tarjetas. Distintas (`CHECK`) |
 | `entregadoPorId`, `recibidoPorId` | FK a `user` | Quién entrega y quién recibe. Distintos (`CHECK`) |
 | `fecha` | fecha y hora | La del registro del traspaso (supuesto de T3.1) |
@@ -256,25 +259,37 @@ Lleva además la auditoría de fila. La tabla `TraspasoTarjeta` (`traspasoId`, `
 
 ### Asignacion
 
+Destina tarjetas Disponibles a un centro de responsabilidad, con un responsable (RN-27 a RN-29).
+
 | Campo | Tipo | Notas |
 |---|---|---|
-| `folio` | texto único | `ASG-AAAA-NNNNNN` |
+| `folio` | texto único | `ASG-AAAA-NNNNNN`. Lo pone la base al insertar, con la función `folio_asignacion()` y la secuencia `folio_asignacion_seq`, como el traspaso: el año es el de su `fechaAsignacion` en Chile, y el correlativo no se reinicia cada año ni se corta después de 999.999 (supuesto de T3.2) |
 | `centroResponsabilidadId` | FK | D.1 |
-| `unidadOrigenId`, `unidadDestinoId` | FK | |
+| `unidadOrigenId`, `unidadDestinoId` | FK | La de origen custodiaba las tarjetas. La de destino es la del centro de responsabilidad: la misma o una que depende de ella (supuesto de T3.2) |
 | `responsableId` | FK a `user` | Usuario responsable. D.2 |
-| `finalidadId` | FK a catálogo | D.4 |
-| `finalidadDetalle` | texto | |
-| `estado` | enum | `EMITIDA`, `ENTREGADA`, `RECIBIDA`, `ANULADA` |
-| `fechaAsignacion` | fecha y hora | |
+| `finalidadId` | FK a catálogo | `FINALIDAD_ASIGNACION`. D.4 |
+| `finalidadDetalle` | texto | Opcional, hasta 500 caracteres (`CHECK`). Obligatorio con la finalidad «Otro» |
+| `estado` | enum | `EMITIDA`, `ENTREGADA`, `RECIBIDA`, `ANULADA`. Nace Emitida |
+| `fechaAsignacion` | fecha y hora | La de su registro |
 | `fechaEntrega` | fecha y hora | D.3 |
 | `entregadoPorId`, `recibidoPorId` | FK a `user` | D.3 |
 | `recepcionConfirmadaEn` | fecha y hora | |
 | `comprobanteDocumentoId`, `actaEntregaDocumentoId` | FK | D.5 |
-| `motivoAnulacionId`, `anuladaEn`, `anuladaPorId` | | |
+| `motivoAnulacionId`, `detalleAnulacion`, `anuladaEn`, `anuladaPorId` | | Motivo de `MOTIVO_ANULACION_ASIGNACION`, su detalle (hasta 500), cuándo y quién. Solo en una asignación Anulada, y en ella siempre, salvo el detalle (`CHECK`) |
+| `version` | entero | Control de concurrencia |
+
+Lleva además la auditoría de fila. T3.2 crea la tabla con el folio, el centro, las unidades, el responsable, la finalidad, el estado, la fecha de asignación, la anulación y la versión; la entrega y la recepción llegan con T3.3, y los documentos con T3.4. Índices por unidad de origen y fecha, por unidad de destino y fecha, por fecha, por centro y por responsable.
 
 ### AsignacionTarjeta
 
-`asignacionId`, `tarjetaId`, `beneficiarioId` (opcional, D.2), `activa`. Una tarjeta tiene como máximo una fila activa. Se asegura con un índice único parcial en SQL.
+| Campo | Tipo | Notas |
+|---|---|---|
+| `asignacionId`, `tarjetaId` | FK | Clave compuesta |
+| `beneficiarioId` | FK | Opcional. D.2 |
+| `monto` | entero | Monto asignado de la tarjeta al asignarla, mayor que cero (`CHECK`). Lo muestran el detalle y el listado (supuesto de T3.2) |
+| `activa` | booleano | Es la asignación vigente de la tarjeta. Pasa a falso al anular la asignación |
+
+Una tarjeta tiene como máximo una fila activa. Se asegura con un índice único parcial en SQL. La aplicación solo puede cambiar `activa`: las demás columnas no se modifican (privilegio por columna, T3.2). Índice por tarjeta.
 
 ---
 
@@ -523,6 +538,7 @@ Catálogos iniciales. Los valores salen de las bases donde las bases los nombran
 | `MOTIVO_DEVOLUCION` | Motivos de devolución de fondos | Gasto rechazado, Gasto sin respaldo, Otro |
 | `MOTIVO_REEMISION` | Motivos de reemisión | Extravío, Robo, Deterioro, Vencimiento, Otro |
 | `MOTIVO_ANULACION` | Motivos de anulación | Error de registro, Tarjeta defectuosa, Otro |
+| `MOTIVO_ANULACION_ASIGNACION` | Motivos de anulación de asignación | Error en la asignación, Cambio de responsable, Cambio de finalidad, Otro (T3.2) |
 | `MOTIVO_BLOQUEO` | Motivos de bloqueo | Extravío, Robo, Revisión administrativa, Otro |
 | `MEDIO_REINTEGRO` | Medios de reintegro | Depósito, Transferencia, Devolución de la tarjeta, Otro |
 | `TIPO_DOCUMENTAL` | Tipos de documento | Boleta, Factura, Comprobante, Otro antecedente (E.5); Acta y Archivo de carga, que usa la plataforma |
@@ -561,7 +577,9 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `proveedor` | Único en `rut`; `CHECK` del formato del RUT | C.4 |
 | `origen_adquisicion` | Único en (`tipo`, `numero`); (`proveedor_id`); `CHECK` del formato de `numero` y de `monto_total > 0` | C.3 |
 | `imputacion_presupuestaria`, `cuenta_contable` | Único en `codigo`; `CHECK` del formato de `codigo` y, en la imputación, de subtítulo, ítem y asignación | C.6 |
-| `asignacion_tarjeta` | Único parcial en `tarjeta_id` donde `activa` | Una asignación activa por tarjeta |
+| `asignacion` | Único en `folio`; (`unidad_origen_id`, `fecha_asignacion`), (`unidad_destino_id`, `fecha_asignacion`), (`fecha_asignacion`), (`centro_responsabilidad_id`), (`responsable_id`); `CHECK` del detalle de la finalidad y de la anulación | Listado y alcance (D.1) |
+| `asignacion_tarjeta` | Único parcial en `tarjeta_id` donde `activa`; (`tarjeta_id`); `CHECK (monto > 0)` | Una asignación activa por tarjeta |
+| `beneficiario` | Único en `codigo`; (`unidad_id`); `CHECK` del formato de `codigo` | D.2, S-02 |
 | `rendicion` | Único parcial en `tarjeta_id` donde el estado es abierto | Una rendición abierta por tarjeta |
 | `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes |
 | `gasto` | (`tarjeta_id`), (`rendicion_id`), (`rut_emisor`, `numero_documento`, `monto`) | Historial y duplicados |

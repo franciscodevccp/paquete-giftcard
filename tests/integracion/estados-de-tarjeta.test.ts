@@ -48,8 +48,9 @@ const CONFLICTO = {
   mensaje:
     'Otra persona modificó este registro mientras usted trabajaba. Recargue la página e intente de nuevo.',
 };
-// Desde T2.4 la ficha ofrece también «Editar» y «Ajustar monto» (C.5). Las personas de estas pruebas
-// no tienen sus permisos, así que nunca se ofrecen aquí: las prueban listado-y-ficha-de-tarjetas.
+// Desde T2.4 la ficha ofrece también «Editar» y «Ajustar monto» (C.5), y desde T3.2 «Asignar» (D.1).
+// Las personas de estas pruebas no tienen sus permisos, así que nunca se ofrecen aquí: las prueban
+// listado-y-ficha-de-tarjetas y asignaciones.
 const NINGUNA_ACCION = {
   bloquear: null,
   desbloquear: null,
@@ -57,6 +58,7 @@ const NINGUNA_ACCION = {
   cambiarSubestado: null,
   editar: false,
   ajustarMonto: null,
+  asignar: null,
 };
 const RECUPERADA = 'Se recuperó la tarjeta en la oficina regional.';
 

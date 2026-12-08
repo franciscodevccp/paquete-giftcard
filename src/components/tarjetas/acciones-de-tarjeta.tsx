@@ -422,9 +422,9 @@ function DialogoDeAjusteDeMonto({
 }
 
 /**
- * Botones de la ficha que cambian la tarjeta: «Editar» y «Ajustar monto» (C.5), y los cambios de
- * estado o de subestado (C.8, L.4). La ficha decide cuáles se muestran según el estado, las
- * transiciones habilitadas y el permiso; el servidor los vuelve a comprobar todos.
+ * Botones de la ficha que cambian la tarjeta: «Asignar» (D.1), «Editar» y «Ajustar monto» (C.5), y
+ * los cambios de estado o de subestado (C.8, L.4). La ficha decide cuáles se muestran según el
+ * estado, las transiciones habilitadas y el permiso; el servidor los vuelve a comprobar todos.
  */
 export function AccionesDeTarjeta({
   tarjeta,
@@ -437,6 +437,11 @@ export function AccionesDeTarjeta({
 }) {
   return (
     <div className="flex flex-wrap gap-2">
+      {acciones.asignar && (
+        <Button asChild>
+          <Link href={acciones.asignar}>Asignar</Link>
+        </Button>
+      )}
       {acciones.editar && (
         <Button asChild variant="outline">
           <Link href={`/tarjetas/${tarjeta.id}/editar`}>Editar</Link>

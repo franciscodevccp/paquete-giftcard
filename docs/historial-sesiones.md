@@ -2,6 +2,12 @@
 
 Entradas de la bitácora de sesiones que salieron de `PROGRESO.md`, que conserva solo las cinco últimas. La más reciente arriba, con el mismo formato.
 
+### 2026-12-07 · T2.1
+- Hecho: registro individual de tarjetas en `/tarjetas/nueva`, con identificador único sin distinguir mayúsculas ni espacios y sin campo para la clave, el PIN ni el código de canje. Proveedores y orígenes se crean en el momento desde el formulario. Proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables se administran en `/administracion/catalogos`, con historial. Las consultas de opciones comprueban el permiso de la pantalla.
+- Verificación: `pnpm verificar` con 307 pruebas (27 nuevas). Pruebas de extremo a extremo de tarjetas: 10 en tres perfiles. Las de configuración, administración, usuarios y roles siguen pasando: 22, más 6 omitidas que corren solo en escritorio.
+- Pendiente: C.5 se completa en T2.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
+- Siguiente paso: T2.2.
+
 ### 2026-12-07 · Revisión de T1.7 y despliegue de la fase 1
 - Hecho: revisión de T1.7 con contexto limpio (sin bloqueantes, un hallazgo importante y cuatro menores). Se corrigieron tres: toda transición manual exige motivo y la pantalla ya no permite quitarlo (C.8); la copia de la configuración corre en una transacción y deja en la bitácora lo que repone del administrador; y los servicios que corren en una transacción leen los parámetros con ella. Los otros dos quedaron como avisos para T2.1 y T15.4. Después, la fase 1 quedó desplegada en la DEMO, con la semilla automática en cada despliegue y la cuenta provisoria del administrador.
 - Verificación: `pnpm verificar` con 280 pruebas (3 nuevas). Pruebas de extremo a extremo de configuración y administración: 13 en tres perfiles, más 6 omitidas que corren solo en escritorio. Imagen de la aplicación y de la semilla probadas en el equipo. En la DEMO: 7 migraciones con respaldo previo, `/api/salud` sana, `app` y `worker` sanos, y 15 pruebas públicas en tres perfiles.

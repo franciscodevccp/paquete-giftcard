@@ -17,16 +17,21 @@ const CLAVES = {
   lote: parseAsString,
   q: parseAsString,
   pagina: parseAsString,
+  /** Tarjeta que llega elegida desde su ficha («Asignar»). */
+  tarjeta: parseAsString,
 };
 
 /**
- * «Unidad de origen» del traspaso (D.6): la que custodia las tarjetas. Va en la URL, como los filtros
- * de un listado, y al cambiarla se quitan la búsqueda, el lote y la página de la lista de tarjetas.
+ * «Unidad de origen» del traspaso (D.6) o de la asignación (D.1): la que custodia las tarjetas. Va en
+ * la URL, como los filtros de un listado, y al cambiarla se quitan la búsqueda, el lote, la página y
+ * la tarjeta que venía elegida.
  */
 export function SelectorDeOrigen({
   opciones,
+  descripcion = 'La unidad que custodia las tarjetas. Se ofrecen las unidades a su cargo con tarjetas disponibles.',
 }: {
   opciones: readonly { valor: string; etiqueta: string }[];
+  descripcion?: string;
 }) {
   const id = useId();
   const [, iniciarTransicion] = useTransition();
@@ -39,7 +44,9 @@ export function SelectorDeOrigen({
       <FieldLabel htmlFor={id}>Unidad de origen</FieldLabel>
       <Select
         value={valores.origen ?? ''}
-        onValueChange={(origen) => void cambiar({ origen, lote: null, q: null, pagina: null })}
+        onValueChange={(origen) =>
+          void cambiar({ origen, lote: null, q: null, pagina: null, tarjeta: null })
+        }
       >
         <SelectTrigger id={id} className="w-full">
           <SelectValue placeholder="Seleccione" />
@@ -52,10 +59,7 @@ export function SelectorDeOrigen({
           ))}
         </SelectContent>
       </Select>
-      <FieldDescription>
-        La unidad que custodia las tarjetas. Se ofrecen las unidades a su cargo con tarjetas
-        disponibles.
-      </FieldDescription>
+      <FieldDescription>{descripcion}</FieldDescription>
     </Field>
   );
 }

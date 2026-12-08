@@ -29,6 +29,7 @@ import { crearRegistro } from '@/server/registro';
 import { UNIDAD_NO_DISPONIBLE } from '@/server/servicios/carga-de-tarjetas';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
 
+import { anularAsignacionDePrueba, asignarDePrueba } from './utilidades/asignaciones';
 import { desconectarDueno, limpiarBase } from './utilidades/base';
 import { crearUsuarioDePrueba } from './utilidades/usuarios';
 
@@ -802,18 +803,8 @@ describe('C.2 anulación del lote', () => {
     const { loteId } = datos(await acciones.cargar({ archivo: archivoCsv(filas(2, 'GC-ASIG')) }));
     const [asignada] = await tarjetasDelLote(loteId);
     if (!asignada) throw new Error('Falta la tarjeta');
-    // La asignación llega con T3.2: aquí se deja su movimiento, como si la hubieran asignado y
-    // después anulado la asignación (la tarjeta volvió a Disponible).
-    await db.movimientoTarjeta.create({
-      data: {
-        tarjetaId: asignada.id,
-        tipo: 'ASIGNACION',
-        estadoAnterior: 'DISPONIBLE',
-        estadoNuevo: 'ASIGNADA',
-        usuarioId: gestion.id,
-        fecha: T0,
-      },
-    });
+    // Se asignó y después se anuló la asignación: la tarjeta volvió a Disponible.
+    await anularAsignacionDePrueba(gestion, await asignarDePrueba(gestion, [asignada.id]));
 
     const resultado = await acciones.anularLote({
       loteId,

@@ -51,6 +51,15 @@ export function diaEnChile(instante: Date): Dia {
   return { anio: reloj.getUTCFullYear(), mes: reloj.getUTCMonth() + 1, dia: reloj.getUTCDate() };
 }
 
+/**
+ * El día de Chile de un instante como lo guarda una columna de fecha sin hora: medianoche UTC. Sirve
+ * para comparar con un vencimiento (RN-02, RN-07).
+ */
+export function diaEnChileComoFecha(instante: Date): Date {
+  const { anio, mes, dia } = diaEnChile(instante);
+  return new Date(Date.UTC(anio, mes - 1, dia));
+}
+
 function mismoDia(a: Dia, b: Dia): boolean {
   return a.anio === b.anio && a.mes === b.mes && a.dia === b.dia;
 }

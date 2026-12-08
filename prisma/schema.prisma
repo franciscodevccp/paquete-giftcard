@@ -71,6 +71,13 @@ model User {
   traspasosRecibidos   Traspaso[] @relation("QuienRecibeElTraspaso")
   traspasosRegistrados Traspaso[] @relation("TraspasosRegistrados")
 
+  /// Asignaciones de las que es responsable, que registró o que anuló, y beneficiarios que
+  /// registró (T3.2).
+  asignacionesComoResponsable Asignacion[]   @relation("ResponsableDeLaAsignacion")
+  asignacionesRegistradas     Asignacion[]   @relation("AsignacionesRegistradas")
+  asignacionesAnuladas        Asignacion[]   @relation("AsignacionesAnuladas")
+  beneficiariosRegistrados    Beneficiario[] @relation("BeneficiariosRegistrados")
+
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
   /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
@@ -147,40 +154,44 @@ enum TipoUnidad {
 /// Unidad organizacional (J.9; docs/04, «UnidadOrganizacional»): Dirección Nacional, direcciones
 /// regionales y, bajo ellas, residencias y programas. No se borra: se desactiva.
 model UnidadOrganizacional {
-  id                   String                  @id @default(uuid(7)) @db.Uuid
-  tipo                 TipoUnidad
+  id                    String                  @id @default(uuid(7)) @db.Uuid
+  tipo                  TipoUnidad
   /// Código corto y único, en mayúsculas. Se usa en las cargas masivas y en la ruta.
-  codigo               String                  @unique
-  nombre               String
-  padreId              String?                 @map("padre_id") @db.Uuid
-  padre                UnidadOrganizacional?   @relation("ArbolDeUnidades", fields: [padreId], references: [id])
-  hijas                UnidadOrganizacional[]  @relation("ArbolDeUnidades")
+  codigo                String                  @unique
+  nombre                String
+  padreId               String?                 @map("padre_id") @db.Uuid
+  padre                 UnidadOrganizacional?   @relation("ArbolDeUnidades", fields: [padreId], references: [id])
+  hijas                 UnidadOrganizacional[]  @relation("ArbolDeUnidades")
   /// Código de una de las 16 regiones (src/lib/regiones.ts). Nulo solo en la Dirección Nacional.
-  regionCodigo         String?                 @map("region_codigo")
+  regionCodigo          String?                 @map("region_codigo")
   /// Ruta materializada del árbol, con los códigos en minúsculas: `/nac/r08/rf-012/`.
-  ruta                 String
-  activa               Boolean                 @default(true)
-  version              Int                     @default(0)
-  creadoEn             DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
-  creadoPorId          String?                 @map("creado_por_id") @db.Uuid
-  creadoPor            User?                   @relation("UnidadesCreadas", fields: [creadoPorId], references: [id])
-  actualizadoEn        DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
-  centros              CentroResponsabilidad[]
+  ruta                  String
+  activa                Boolean                 @default(true)
+  version               Int                     @default(0)
+  creadoEn              DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId           String?                 @map("creado_por_id") @db.Uuid
+  creadoPor             User?                   @relation("UnidadesCreadas", fields: [creadoPorId], references: [id])
+  actualizadoEn         DateTime                @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  centros               CentroResponsabilidad[]
   /// Roles asignados con alcance en esta unidad (T1.4).
-  asignaciones         UsuarioRol[]
+  asignaciones          UsuarioRol[]
   /// Usuarios que tienen esta unidad como principal (T1.5).
-  usuarios             User[]                  @relation("UnidadPrincipalDelUsuario")
+  usuarios              User[]                  @relation("UnidadPrincipalDelUsuario")
   /// Tarjetas que custodia hoy (T2.1).
-  tarjetas             Tarjeta[]
+  tarjetas              Tarjeta[]
   /// Movimientos de custodia desde y hacia esta unidad (T2.2).
-  movimientosDeOrigen  MovimientoTarjeta[]     @relation("UnidadDeOrigenDelMovimiento")
-  movimientosDeDestino MovimientoTarjeta[]     @relation("UnidadDeDestinoDelMovimiento")
+  movimientosDeOrigen   MovimientoTarjeta[]     @relation("UnidadDeOrigenDelMovimiento")
+  movimientosDeDestino  MovimientoTarjeta[]     @relation("UnidadDeDestinoDelMovimiento")
   /// Lotes de carga masiva y documentos cuyo alcance es esta unidad (T2.3).
-  lotesDeCarga         LoteCarga[]
-  documentos           Documento[]
+  lotesDeCarga          LoteCarga[]
+  documentos            Documento[]
   /// Traspasos de custodia desde y hacia esta unidad (T3.1).
-  traspasosDeOrigen    Traspaso[]              @relation("UnidadDeOrigenDelTraspaso")
-  traspasosDeDestino   Traspaso[]              @relation("UnidadDeDestinoDelTraspaso")
+  traspasosDeOrigen     Traspaso[]              @relation("UnidadDeOrigenDelTraspaso")
+  traspasosDeDestino    Traspaso[]              @relation("UnidadDeDestinoDelTraspaso")
+  /// Asignaciones desde y hacia esta unidad, y beneficiarios de la residencia o programa (T3.2).
+  asignacionesDeOrigen  Asignacion[]            @relation("UnidadDeOrigenDeLaAsignacion")
+  asignacionesDeDestino Asignacion[]            @relation("UnidadDeDestinoDeLaAsignacion")
+  beneficiarios         Beneficiario[]
 
   @@index([padreId])
   @@index([ruta])
@@ -201,6 +212,8 @@ model CentroResponsabilidad {
   creadoPorId   String?              @map("creado_por_id") @db.Uuid
   creadoPor     User?                @relation(fields: [creadoPorId], references: [id])
   actualizadoEn DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  /// Asignaciones a este centro (T3.2).
+  asignaciones  Asignacion[]
 
   @@index([unidadId])
   @@map("centro_responsabilidad")
@@ -424,6 +437,8 @@ model Tarjeta {
   movimientos      MovimientoTarjeta[]
   /// Traspasos de custodia en que se movió (T3.1).
   traspasos        TraspasoTarjeta[]
+  /// Asignaciones que la incluyen; a lo más una vigente (T3.2).
+  asignaciones     AsignacionTarjeta[]
 
   @@index([estado, unidadCustodiaId])
   @@index([proveedorId])
@@ -601,6 +616,103 @@ model TraspasoTarjeta {
   @@id([traspasoId, tarjetaId])
   @@index([tarjetaId])
   @@map("traspaso_tarjeta")
+}
+
+/// Estado de una asignación (docs/04, «Asignacion»). Nace Emitida; la entrega y la recepción llegan
+/// con T3.3. Sus etiquetas y colores se configuran en /administracion/estados (L.4).
+enum EstadoAsignacion {
+  EMITIDA
+  ENTREGADA
+  RECIBIDA
+  ANULADA
+}
+
+/// Asignación (D.1, D.2, D.4; RN-27 a RN-29): destina tarjetas Disponibles a un centro de
+/// responsabilidad, con un responsable y una finalidad. Su detalle es el comprobante hasta el PDF
+/// (T3.4).
+model Asignacion {
+  id                      String                @id @default(uuid(7)) @db.Uuid
+  /// `ASG-AAAA-NNNNNN`. Lo pone la base con `folio_asignacion()` y su secuencia (migración de T3.2).
+  folio                   String                @unique @default(dbgenerated("folio_asignacion()"))
+  centroResponsabilidadId String                @map("centro_responsabilidad_id") @db.Uuid
+  centroResponsabilidad   CentroResponsabilidad @relation(fields: [centroResponsabilidadId], references: [id])
+  /// La unidad que custodiaba las tarjetas, y la del centro de responsabilidad: la misma o una que
+  /// depende de ella.
+  unidadOrigenId          String                @map("unidad_origen_id") @db.Uuid
+  unidadOrigen            UnidadOrganizacional  @relation("UnidadDeOrigenDeLaAsignacion", fields: [unidadOrigenId], references: [id])
+  unidadDestinoId         String                @map("unidad_destino_id") @db.Uuid
+  unidadDestino           UnidadOrganizacional  @relation("UnidadDeDestinoDeLaAsignacion", fields: [unidadDestinoId], references: [id])
+  responsableId           String                @map("responsable_id") @db.Uuid
+  responsable             User                  @relation("ResponsableDeLaAsignacion", fields: [responsableId], references: [id])
+  /// Valor de `FINALIDAD_ASIGNACION` (D.4) y su detalle, hasta 500 caracteres (`CHECK`).
+  finalidadId             String                @map("finalidad_id") @db.Uuid
+  finalidad               ItemCatalogo          @relation("FinalidadDeLaAsignacion", fields: [finalidadId], references: [id])
+  finalidadDetalle        String?               @map("finalidad_detalle")
+  estado                  EstadoAsignacion      @default(EMITIDA)
+  /// Fecha y hora de la asignación: la de su registro.
+  fechaAsignacion         DateTime              @map("fecha_asignacion") @db.Timestamptz(3)
+  /// Anulación (RN-33): motivo de `MOTIVO_ANULACION_ASIGNACION`, su detalle, cuándo y quién. Solo en
+  /// una asignación Anulada (`CHECK`).
+  motivoAnulacionId       String?               @map("motivo_anulacion_id") @db.Uuid
+  motivoAnulacion         ItemCatalogo?         @relation("MotivoDeAnulacionDeLaAsignacion", fields: [motivoAnulacionId], references: [id])
+  detalleAnulacion        String?               @map("detalle_anulacion")
+  anuladaEn               DateTime?             @map("anulada_en") @db.Timestamptz(3)
+  anuladaPorId            String?               @map("anulada_por_id") @db.Uuid
+  anuladaPor              User?                 @relation("AsignacionesAnuladas", fields: [anuladaPorId], references: [id])
+  version                 Int                   @default(0)
+  creadoEn                DateTime              @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId             String?               @map("creado_por_id") @db.Uuid
+  creadoPor               User?                 @relation("AsignacionesRegistradas", fields: [creadoPorId], references: [id])
+  actualizadoEn           DateTime              @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  tarjetas                AsignacionTarjeta[]
+
+  @@index([unidadOrigenId, fechaAsignacion])
+  @@index([unidadDestinoId, fechaAsignacion])
+  @@index([fechaAsignacion])
+  @@index([centroResponsabilidadId])
+  @@index([responsableId])
+  @@map("asignacion")
+}
+
+/// Tarjetas de una asignación, con su beneficiario y su monto asignado de ese momento. Una tarjeta
+/// tiene a lo más una fila activa (índice único parcial), y la aplicación solo cambia `activa`
+/// (migración de T3.2).
+model AsignacionTarjeta {
+  asignacionId   String        @map("asignacion_id") @db.Uuid
+  asignacion     Asignacion    @relation(fields: [asignacionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tarjetaId      String        @map("tarjeta_id") @db.Uuid
+  tarjeta        Tarjeta       @relation(fields: [tarjetaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Beneficiario de la tarjeta, si corresponde (D.2).
+  beneficiarioId String?       @map("beneficiario_id") @db.Uuid
+  beneficiario   Beneficiario? @relation(fields: [beneficiarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Monto asignado de la tarjeta al asignarla, en pesos (`CHECK` mayor que cero).
+  monto          Int
+  /// Es la asignación vigente de la tarjeta. Pasa a falso al anular la asignación.
+  activa         Boolean       @default(true)
+
+  @@id([asignacionId, tarjetaId])
+  @@index([tarjetaId])
+  @@map("asignacion_tarjeta")
+}
+
+/// Beneficiario de una tarjeta (D.2; supuesto S-02): solo su código interno, sin nombre ni RUN. Se
+/// registra al asignar una tarjeta con un código nuevo (T3.2).
+model Beneficiario {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  /// `NNA-000123`: letras, un guion y dígitos, en mayúsculas (`CHECK`).
+  codigo        String               @unique
+  /// Residencia o programa: la unidad de destino de la asignación que lo registró.
+  unidadId      String               @map("unidad_id") @db.Uuid
+  unidad        UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  activo        Boolean              @default(true)
+  creadoEn      DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?              @map("creado_por_id") @db.Uuid
+  creadoPor     User?                @relation("BeneficiariosRegistrados", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  asignaciones  AsignacionTarjeta[]
+
+  @@index([unidadId])
+  @@map("beneficiario")
 }
 
 // 6. Documentos (T2.3; T4.1 completa la tabla)
@@ -790,12 +902,15 @@ model ItemCatalogo {
   actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   /// Tarjetas con este subestado, y movimientos que lo usan como subestado o como motivo (T2.2).
-  tarjetasConEsteSubestado    Tarjeta[]           @relation("SubestadoDeLaTarjeta")
-  movimientosConEsteSubestado MovimientoTarjeta[] @relation("SubestadoDelMovimiento")
-  movimientosConEsteMotivo    MovimientoTarjeta[] @relation("MotivoDelMovimiento")
+  tarjetasConEsteSubestado          Tarjeta[]           @relation("SubestadoDeLaTarjeta")
+  movimientosConEsteSubestado       MovimientoTarjeta[] @relation("SubestadoDelMovimiento")
+  movimientosConEsteMotivo          MovimientoTarjeta[] @relation("MotivoDelMovimiento")
   /// Documentos de este tipo y lotes de carga anulados con este motivo (T2.3).
-  documentosDeEsteTipo        Documento[]         @relation("TipoDelDocumento")
-  lotesAnuladosConEsteMotivo  LoteCarga[]         @relation("MotivoDeAnulacionDelLote")
+  documentosDeEsteTipo              Documento[]         @relation("TipoDelDocumento")
+  lotesAnuladosConEsteMotivo        LoteCarga[]         @relation("MotivoDeAnulacionDelLote")
+  /// Asignaciones con esta finalidad y asignaciones anuladas con este motivo (T3.2).
+  asignacionesConEstaFinalidad      Asignacion[]        @relation("FinalidadDeLaAsignacion")
+  asignacionesAnuladasConEsteMotivo Asignacion[]        @relation("MotivoDeAnulacionDeLaAsignacion")
 
   @@unique([catalogoId, codigo])
   @@map("item_catalogo")

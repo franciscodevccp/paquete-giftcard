@@ -131,6 +131,8 @@ export type TarjetaExportada = {
   estado: string;
   subestado: string | null;
   unidad: string;
+  /** Responsable de la asignación vigente (desde T3.2), o null si no está asignada. */
+  responsable: string | null;
   region: string | null;
   imputacion: string;
   cuentaContable: string;
@@ -140,6 +142,7 @@ export type TarjetaExportada = {
 
 /** Columnas propias de una tarjeta exportada. Sus relaciones se leen aparte. */
 const COLUMNAS_DE_LA_TARJETA_EXPORTADA = {
+  id: true,
   identificador: true,
   montoInicial: true,
   estado: true,
@@ -220,6 +223,18 @@ export async function exportarTarjetas(parametros: ParametrosDeTarjetas, ctx: Co
       select: { id: true, nombre: true },
     }),
   );
+  // El responsable de la asignación vigente: una relación por nivel, sin lecturas en paralelo.
+  const responsables = new Map(
+    (
+      await ctx.tx.asignacionTarjeta.findMany({
+        where: { activa: true, tarjeta: where },
+        select: {
+          tarjetaId: true,
+          asignacion: { select: { responsable: { select: { name: true } } } },
+        },
+      })
+    ).map((fila) => [fila.tarjetaId, fila.asignacion.responsable.name]),
+  );
   const etiquetas = await etiquetasDeEstados(ctx.tx);
   const etiquetaDelEstado = (codigo: string) => etiquetas.get(codigo) ?? codigo;
   const filas: TarjetaExportada[] = tarjetas.map((tarjeta) => {
@@ -234,6 +249,7 @@ export async function exportarTarjetas(parametros: ParametrosDeTarjetas, ctx: Co
       estado: etiquetaDelEstado(tarjeta.estado),
       subestado: tarjeta.subestadoId ? subestado(tarjeta.subestadoId).nombre : null,
       unidad: `${custodia.codigo} · ${custodia.nombre}`,
+      responsable: responsables.get(tarjeta.id) ?? null,
       region: REGIONES.find((region) => region.codigo === custodia.regionCodigo)?.nombre ?? null,
       imputacion: imputacion(tarjeta.imputacionId).codigo,
       cuentaContable: cuenta(tarjeta.cuentaContableId).codigo,

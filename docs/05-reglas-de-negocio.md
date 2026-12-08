@@ -132,6 +132,20 @@ Supuestos y decisiones de T3.1 (traspaso de custodia, RN-26):
 - El comprobante de traspaso es la ficha del traspaso, con su folio, que se puede imprimir. El PDF con código de verificación llega con el motor de PDF (T3.4, O.4), también para los traspasos ya registrados.
 - Después del traspaso, la unidad de origen sigue viendo la tarjeta, sin poder actuar sobre ella (`docs/03-roles-y-permisos.md`, «Reglas de alcance»).
 
+Supuestos y decisiones de T3.2 (asignación: RN-02, RN-08 y RN-27 a RN-29, RN-33):
+
+- Se asignan tarjetas Disponibles y sin vencer, todas de la misma unidad de origen: la que las custodia. Sin vencer quiere decir que su fecha de vencimiento no es anterior a hoy en Chile: una tarjeta que vence hoy todavía se asigna. Una asignación lleva de 1 a 500 tarjetas, como un traspaso.
+- Crearla exige `asignaciones.crear` sobre la unidad de origen y que la transición RN-02 esté habilitada.
+- El centro de responsabilidad (D.1) es uno activo, de una unidad activa: la de origen o una que depende de ella. Su unidad es la unidad de destino de la asignación. Para llevar tarjetas a otra rama del árbol de unidades, primero se traspasan (RN-26).
+- El responsable (D.2) es un usuario activo con su unidad principal en el alcance de `asignaciones.crear`, que pertenece a la unidad de destino o a una superior, como quien recibe un traspaso.
+- El beneficiario (D.2, S-02) es opcional y se indica por tarjeta, solo con su código interno: de 2 a 10 letras, un guion y de 1 a 12 dígitos, por ejemplo `NNA-000123`, que se guarda en mayúsculas. Así el campo no admite un nombre ni un RUN. Un código nuevo se registra en la unidad de destino; uno desactivado se rechaza.
+- La finalidad (D.4, RN-28) es un valor activo de «Finalidades de asignación» y es el motivo de RN-02. Su detalle es libre, hasta 500 caracteres, y obligatorio, de 10 a 500, si la finalidad es «Otro», como el detalle de un motivo (sección 1.2).
+- Al asignar, cada tarjeta pasa a Asignada sin subestado, queda en custodia de la unidad de destino y aumenta su versión. Si otra persona la cambió mientras tanto, la asignación completa se rechaza y se pide recargar. La unidad de origen sigue viendo la tarjeta, sin actuar sobre ella, como después de un traspaso.
+- La asignación nace «Emitida», con folio `ASG-AAAA-NNNNNN` y la fecha de su registro. Guarda, por tarjeta, el beneficiario y el monto asignado de ese momento, que muestran su detalle y el listado. Cada tarjeta deja su movimiento «Asignación» y su evento, y la asignación el suyo, en la misma transacción.
+- La custodia de la persona, la fecha de entrega y el plazo de rendición llegan con la entrega (T3.3, RN-30). El comprobante en PDF llega con T3.4: hasta entonces, el comprobante es el detalle de la asignación, con su folio, y se puede imprimir.
+- «Anular asignación» (RN-08, RN-33) exige `asignaciones.anular` sobre la unidad de origen, que la transición RN-08 esté habilitada y un motivo de «Motivos de anulación de asignación»; con «Otro», el detalle es obligatorio. Todas sus tarjetas deben estar Asignadas y en custodia de la unidad de destino: una Bloqueada se desbloquea antes. Cada tarjeta vuelve a Disponible, sin subestado y en custodia de la unidad de origen, con su movimiento «Anulación de la asignación». La asignación queda «Anulada» con el motivo, quién y cuándo, compara y aumenta su versión, y deja de ser la vigente de sus tarjetas, que se pueden volver a asignar. La condición «sin gastos» se comprueba desde que existen los gastos (T4.2).
+- Una tarjeta cuya asignación se anuló «fue asignada»: «Editar» no vuelve, y su monto cambia con «Ajustar monto» (RN-16, supuesto de T2.4).
+
 **Plazo de rendición (supuesto S-04).** `fechaLimiteRendicion` es la fecha de entrega más `rendicion.plazo_dias` días corridos. Las bases no fijan el plazo: es un parámetro.
 
 ## 3. Rendición de gastos

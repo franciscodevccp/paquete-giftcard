@@ -44,6 +44,7 @@ export const ACCIONES_DE_LA_BITACORA = {
   DESCARGAR_PLANTILLA: 'Descargar plantilla',
   AJUSTAR_MONTO: 'Ajustar monto',
   TRASPASAR: 'Traspasar custodia',
+  ASIGNAR: 'Asignar tarjetas',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -83,6 +84,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Tarjeta: { nombre: 'Tarjeta', ficha: '/tarjetas' },
   LoteCarga: { nombre: 'Lote de carga' },
   Traspaso: { nombre: 'Traspaso de custodia', ficha: '/asignaciones/traspasos' },
+  Asignacion: { nombre: 'Asignación', ficha: '/asignaciones' },
 };
 
 export const EVENTOS_DE_ACCESO = {

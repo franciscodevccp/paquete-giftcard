@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { NavegacionDeAsignaciones } from '@/components/asignaciones/navegacion-de-asignaciones';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { FiltrosDeListado } from '@/components/comunes/filtros-de-listado';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
@@ -114,6 +115,8 @@ export default async function TraspasosDeCustodia({
           </Button>
         )}
       </div>
+
+      <NavegacionDeAsignaciones actual={RUTA} />
 
       <FiltrosDeListado
         etiquetaDeBusqueda="Buscar por folio"

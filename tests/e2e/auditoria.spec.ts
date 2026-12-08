@@ -39,6 +39,9 @@ test.describe('B.4 J.13 bitácora de auditoría', () => {
     const credenciales = credencialesDePrueba();
     test.skip(!credenciales, 'Necesita la cuenta de prueba');
     if (!credenciales) return;
+    // Recorrido largo por la unidad, su historial, el evento y la bitácora con su exportación: en
+    // iPhone tarda de 17 a 24 s, y con el equipo cargado superaba el plazo de 30 s (T3.2).
+    test.slow();
     const sufijo = sufijoDePrueba(informacion.project.name);
     const codigo = `RF-${sufijo}`;
     const nombre = `Residencia Familiar El Roble ${sufijo}`;

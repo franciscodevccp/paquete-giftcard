@@ -79,6 +79,16 @@ const COLUMNAS: ColumnaDeTabla<FilaDeTarjeta, OrdenDeTarjetas>[] = [
     ),
   },
   {
+    clave: 'responsable',
+    titulo: 'Responsable',
+    celda: (fila) =>
+      fila.responsable ? (
+        <span className="block max-w-48 min-w-32 whitespace-normal">{fila.responsable}</span>
+      ) : (
+        SIN_DATO
+      ),
+  },
+  {
     clave: 'adquisicion',
     titulo: 'Adquisición',
     orden: 'adquisicion',
@@ -96,7 +106,7 @@ const COLUMNAS: ColumnaDeTabla<FilaDeTarjeta, OrdenDeTarjetas>[] = [
 /**
  * Listado de tarjetas (C.8, J.10): las que custodian las unidades del alcance del usuario, con
  * búsqueda por identificador, filtros en la URL, orden, paginación en el servidor y exportación a
- * Excel. La columna «Responsable» llega con la asignación (T3.2).
+ * Excel. La columna «Responsable» es el de la asignación vigente (desde T3.2).
  */
 export default async function Tarjetas({
   searchParams,

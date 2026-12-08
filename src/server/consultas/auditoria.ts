@@ -22,6 +22,7 @@ import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import { tieneAlcanceNacional, tienePermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
 import { TAREA_DE_VERIFICACION_DE_LA_CADENA } from '@/server/trabajos/verificar-cadena';
 
+import { buscarAsignacionVisible } from './asignaciones';
 import { obtenerValorDeCatalogo } from './catalogos';
 import {
   obtenerCuenta,
@@ -574,4 +575,19 @@ export async function historialDeTraspaso(
   if (!traspaso) return null;
   const eventos = await historialDe([{ tipo: 'Traspaso', ids: [traspaso.id] }], parametros);
   return { registro: traspaso, ...eventos };
+}
+
+/**
+ * Historial de una asignación que el usuario ve (`asignaciones.ver` sobre su unidad de origen o la
+ * de destino), o null.
+ */
+export async function historialDeAsignacion(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const asignacion = await buscarAsignacionVisible(usuario, id);
+  if (!asignacion) return null;
+  const eventos = await historialDe([{ tipo: 'Asignacion', ids: [asignacion.id] }], parametros);
+  return { registro: asignacion, ...eventos };
 }

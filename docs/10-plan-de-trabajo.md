@@ -468,7 +468,7 @@ Qué se construye:
 
 - Motor de PDF con plantilla común: encabezado, folio, código de verificación y QR.
 - Comprobante de asignación y acta de entrega, generados solos y guardados en el repositorio.
-- El comprobante de traspaso de T3.1 en PDF, generado solo, también para los traspasos ya registrados (O.4).
+- El comprobante de traspaso de T3.1 en PDF, generado solo, también para los traspasos ya registrados (O.4). Lo mismo para las asignaciones registradas desde T3.2.
 - Pantalla `/documentos/verificar`.
 
 Está terminada cuando:

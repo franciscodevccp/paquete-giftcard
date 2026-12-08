@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 3. Asignación y entrega. La fase 2 está cerrada en el equipo y falta desplegarla; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T3.2
+- **Próxima tarea:** T3.3
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -37,7 +37,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T2.4 Listado y ficha · A.2, C.5, C.8, C.9, J.10
 ### Fase 3. Asignación y entrega (dom 6/12)
 - [x] T3.1 Traspaso de custodia · D.6, A.2
-- [ ] T3.2 Asignación · D.1, D.2, D.4
+- [x] T3.2 Asignación · D.1, D.2, D.4
 - [ ] T3.3 Entrega y recepción · D.3
 - [ ] T3.4 Comprobante de asignación en PDF · D.5, O.4
 - [ ] T3.5 Cadena de custodia · D.6, A.2
@@ -318,6 +318,32 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T3.5: la pestaña «Cadena de custodia» lee los movimientos «Traspaso de custodia» (quién entrega y quién recibe, y el folio por `referenciaId`). D.6 sigue «Pendiente» hasta entonces, y A.2 hasta T6.4.
   - T14.3: el listado de tarjetas filtra ahora también por la unidad de origen de sus movimientos (`OR` con `movimientos some`, con el índice `movimiento_tarjeta_unidad_origen_id_idx`). La prueba J.10 sigue bajo 1,5 s; medirlo en la DEMO con el volumen. El formulario de traspaso carga todas las personas activas del alcance: con alcance nacional, medirlo y, si hace falta, buscar por nombre en el servidor.
   - Las pruebas de extremo a extremo del traspaso crean en la base local, por corrida y perfil, un usuario, dos unidades bajo el Biobío, dos personas, 27 tarjetas y un traspaso, y con `E2E_URL` se omiten.
+- 08/12 · Revisión de T3.1 con contexto limpio: sin bloqueantes, un hallazgo importante y tres menores. Se corrigieron en T3.2 el importante y uno de los menores, y los otros dos quedan para la tarea indicada:
+  - Importante, corregido: el año del folio salía del reloj real de PostgreSQL, y las pruebas, que fijan la fecha, habrían fallado desde el 01-01-2027. Ahora un disparador `BEFORE INSERT` (`folio_con_el_anio_de_su_fecha`) toma el año, en Chile, de la fecha del propio registro, y el correlativo ya no se corta después de 999.999. Lo prueban el cambio de año en Chile y un folio de siete cifras, en traspasos y asignaciones (`docs/04`, «Convenciones»).
+  - Menor, corregido: el traspaso comparaba el estado y la custodia de cada tarjeta, pero no su versión, como dice `docs/05`. Ahora la compara, con la prueba de un «Cambiar subestado» simultáneo.
+  - T15.4: el traspaso y la asignación leen si la unidad de destino está activa sin bloquear su fila, y la desactivación cuenta las tarjetas que custodia sin ver un traspaso o una asignación que aún no se confirma. Si corren a la vez, una unidad desactivada queda custodiando tarjetas. Es improbable, porque una unidad con usuarios activos no se desactiva. Tomar la fila del destino con un `updateMany` que exija `activa: true` y aumente su versión, o usar aislamiento serializable.
+  - T15.3 (360 px): `CasillaDeTarjeta` (`src/components/asignaciones/seleccion-de-tarjetas.tsx`) y la tabla del comprobante de traspaso dejan la primera columna fija con `whitespace-nowrap`. Con un identificador de 50 caracteres, la columna tapa el monto. Es el mismo hallazgo de T2.4 en `/tarjetas`, y alcanza también al paso 1 de la asignación. Darles `whitespace-normal` y un ancho máximo, como las tablas de confirmación y de detalle de la asignación.
+- 08/12 · Asignación (T3.2). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05`, `docs/06`, `docs/07` y `docs/10`:
+  - Se asignan tarjetas Disponibles y sin vencer de una sola unidad de origen, la que las custodia, de 1 a 500. Una tarjeta que vence hoy todavía se asigna. Exige `asignaciones.crear` sobre la unidad de origen y la transición RN-02 habilitada.
+  - El centro de responsabilidad (D.1) es uno activo de la unidad de origen o de una que depende de ella, y su unidad pasa a custodiar las tarjetas. El responsable (D.2) es una persona activa del alcance, de esa unidad o de una superior. Para llevar tarjetas a otra rama del árbol, primero se traspasan.
+  - El beneficiario (D.2, S-02) es opcional y va por tarjeta, solo con su código interno (`NNA-000123`: de 2 a 10 letras, un guion y de 1 a 12 dígitos, en mayúsculas, con `CHECK` en la base). Así el campo no admite un nombre ni un RUN. Un código nuevo se registra en la unidad de destino.
+  - La finalidad (D.4) es un valor activo de «Finalidades de asignación» y hace de motivo de RN-02. Con «Otro», el detalle es obligatorio, de 10 a 500 caracteres.
+  - La asignación nace «Emitida», con folio `ASG-AAAA-NNNNNN` que pone la base, y guarda por tarjeta el beneficiario y el monto asignado de ese momento. Cada tarjeta pasa a Asignada sin subestado, compara y aumenta su versión, y deja su movimiento «Asignación» y su evento. Si otra persona cambió una tarjeta mientras tanto, la asignación completa se rechaza.
+  - «Anular asignación» (RN-08, RN-33) exige `asignaciones.anular` sobre la unidad de origen y un motivo del catálogo nuevo «Motivos de anulación de asignación». Las tarjetas vuelven a Disponible en la unidad de origen, con su movimiento, y se pueden asignar de nuevo. Una tarjeta cuya asignación se anuló «fue asignada»: «Editar» no vuelve.
+  - La base sostiene una asignación vigente por tarjeta (índice único parcial), el monto positivo y los datos de la anulación. La aplicación solo puede cambiar la columna `activa` de `asignacion_tarjeta` (privilegio por columna).
+  - El asistente lleva el paso en la URL y guarda lo elegido y lo escrito en el `layout.tsx` de `/asignaciones/nueva`: recargar la página lo descarta. «Asignar» en la ficha abre el asistente con la tarjeta elegida. `/asignaciones` es ahora el listado de asignaciones, con las pestañas «Asignaciones» y «Traspasos de custodia». La ficha muestra la asignación vigente en «Resumen», y el listado y la exportación de tarjetas suman la columna «Responsable».
+  - Trampa nueva (`docs/07`): con el adaptador de Next.js, nuqs pierde un cambio de la URL pedido al montar una pantalla a la que se llegó con un enlace. La tarjeta elegida desde la ficha se quita de la URL con `router.replace` de Next.js. Lo detectó la prueba de extremo a extremo.
+  - Se cierran los avisos de T2.4 para T3.2: «Editar» deja de ofrecerse con el movimiento «Asignación», «Editar» y «Ajustar monto» tienen su prueba de dos cambios simultáneos, y las pruebas de extremo a extremo asignan con el servicio real (`asignarTarjetaDePrueba`).
+- 08/12 · Avisos para tareas siguientes, derivados de T3.2:
+  - T3.3: «Registrar entrega» y «Confirmar recepción» en `/asignaciones/[id]` (los estados «Entregada» y «Recibida» ya existen). Con la entrega llegan la custodia de la persona, la fecha de entrega y el plazo de rendición (RN-30, S-04). Decidir si una asignación Entregada o Recibida se anula: hoy `anularAsignacion` rechaza solo la ya anulada y revisa que sus tarjetas sigan Asignadas en la unidad de destino.
+  - T3.4: el comprobante de asignación en PDF, generado solo, también para las asignaciones registradas desde T3.2 (`docs/10`).
+  - T3.5: la cadena de custodia suma los movimientos «Asignación» y «Anulación de la asignación», y la custodia de la persona que llega con T3.3.
+  - T4.2: «Anular asignación» exige además que sus tarjetas no tengan gastos (RN-08, RN-33).
+  - T14.1: el caso C-03 (`GC-DEMO-0001` a `0010`, Disponibles en el Biobío) con un centro de responsabilidad del Biobío y su responsable, para asignarlas en el video. La prueba de integración de C-03 ya las asigna con el servicio real.
+  - T14.3: el asistente carga todas las personas activas del alcance para «Responsable» y todas las unidades con tarjetas disponibles para «Unidad de origen». Con alcance nacional, medirlo con el volumen de la prueba, igual que el listado de asignaciones.
+  - Pruebas de extremo a extremo: los avisos de éxito se cierran a los 4 s, y la primera vez el servidor de desarrollo puede tardar más en compilar la pantalla siguiente. Las pruebas de traspaso y asignación buscan el aviso apenas se confirma, antes de esperar la pantalla nueva. Las demás que esperan un aviso después de navegar pueden fallar igual: corregirlas si fallan.
+  - Las pruebas de extremo a extremo de la asignación crean en la base local, por corrida y perfil, un usuario, una unidad bajo el Biobío con su centro de responsabilidad, una persona, tres tarjetas y una asignación anulada, y con `E2E_URL` se omiten.
+  - La base local acumula los datos de cada corrida (219 unidades al cerrar T3.2), y las pruebas largas se vuelven más lentas. La de la bitácora (T1.6) superaba su plazo de 30 s en iPhone con el equipo cargado y ahora usa `test.slow()`. Si otra vuelve a superarlo, revisar si conviene recrear la base local con la semilla (pedir autorización: borra datos).
 
 ## Bitácora de sesiones
 
@@ -332,6 +358,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-08 · T3.2
+- Hecho: asignación de tarjetas en `/asignaciones/nueva`, en tres pasos: las tarjetas Disponibles y sin vencer de una unidad, con búsqueda, filtro por lote y una selección que se conserva entre páginas; el centro de responsabilidad, el responsable, la finalidad con su detalle y el código del beneficiario de cada tarjeta; y la confirmación. Las tarjetas pasan a Asignada con su movimiento, y la asignación queda «Emitida» con folio `ASG-AAAA-NNNNNN`. Detalle con «Imprimir», «Historial» y «Anular asignación»; listado con búsqueda por folio, filtros y orden; «Asignar» y la asignación vigente en la ficha de la tarjeta, y la columna «Responsable» en el listado de tarjetas. También se corrigieron dos hallazgos de la revisión de T3.1: el año del folio sale de la fecha del registro, y el traspaso compara la versión de cada tarjeta.
+- Verificación: `pnpm verificar` con 454 pruebas (24 nuevas: el caso C-03, las tarjetas vencidas, bloqueadas o fuera del alcance, la anulación, los folios de año nuevo y de siete cifras, y cambios simultáneos en la asignación, el traspaso, «Editar» y «Ajustar monto»). Pruebas de extremo a extremo: la nueva de la asignación pasa en tres perfiles y a 360 píxeles, y encontró un fallo real que se corrigió (la tarjeta elegida desde la ficha no salía de la URL). La suite completa dio 102 aprobadas y 1 fallida en iPhone, más 15 omitidas: la de la bitácora de T1.6, que superaba su plazo de 30 s con el equipo cargado; con `test.slow()` pasó 3 veces seguidas.
+- Pendiente: D.3 y D.5 siguen con T3.3 y T3.4, D.6 con T3.5 y A.2 con T6.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub, y las fases 2 y 3 faltan en la DEMO.
+- Siguiente paso: T3.3.
 
 ### 2026-12-08 · Revisión de T2.4 y T3.1
 - Hecho: revisión de T2.4 con contexto limpio (sin bloqueantes ni importantes; cinco menores anotados para T3.2, T9.3, T15.3 y T15.4). Traspaso de custodia en `/asignaciones/traspasos`: unidad de origen, sus tarjetas Disponibles con búsqueda, filtro por lote y una selección que se conserva entre páginas, unidad de destino, quién entrega, quién recibe y observación. Comprobante con folio `TRA-AAAA-NNNNNN`, «Imprimir» e «Historial», y listado con búsqueda por folio, filtros y orden. Cada tarjeta cambia de unidad, sigue Disponible y deja su movimiento; la unidad de origen la sigue viendo sin actuar sobre ella, y la trazabilidad muestra el paso «Custodia».
@@ -356,9 +388,3 @@ Formato:
 - Verificación: `pnpm verificar` con 370 pruebas (63 nuevas: una por cada una de las 23 transiciones permitidas, las prohibidas relevantes, y dos cambios simultáneos que no se pisan). Pruebas de extremo a extremo: 91 en tres perfiles (3 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.
 - Pendiente: C.8 y C.9 se completan en T2.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
 - Siguiente paso: T2.3.
-
-### 2026-12-07 · T2.1
-- Hecho: registro individual de tarjetas en `/tarjetas/nueva`, con identificador único sin distinguir mayúsculas ni espacios y sin campo para la clave, el PIN ni el código de canje. Proveedores y orígenes se crean en el momento desde el formulario. Proveedores, orígenes de adquisición, imputaciones presupuestarias y cuentas contables se administran en `/administracion/catalogos`, con historial. Las consultas de opciones comprueban el permiso de la pantalla.
-- Verificación: `pnpm verificar` con 307 pruebas (27 nuevas). Pruebas de extremo a extremo de tarjetas: 10 en tres perfiles. Las de configuración, administración, usuarios y roles siguen pasando: 22, más 6 omitidas que corren solo en escritorio.
-- Pendiente: C.5 se completa en T2.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub.
-- Siguiente paso: T2.2.

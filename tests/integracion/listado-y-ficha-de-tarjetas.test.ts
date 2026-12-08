@@ -12,6 +12,7 @@ import {
   crearClienteDeAcciones,
   transaccionDeLaAplicacion,
   type ContextoDeUsuario,
+  type DependenciasDelCliente,
 } from '@/server/acciones/cliente';
 import { accionesDeCatalogosDeAdquisicion } from '@/server/acciones/definiciones/catalogos-de-adquisicion';
 import { accionesDeTarjetas } from '@/server/acciones/definiciones/tarjetas';
@@ -40,7 +41,8 @@ import { crearRegistro } from '@/server/registro';
 import { vencerTarjetas } from '@/server/servicios/estados-de-tarjeta';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
 
-import { desconectarDueno, limpiarBase } from './utilidades/base';
+import { anularAsignacionDePrueba, asignarDePrueba } from './utilidades/asignaciones';
+import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
 import { crearUsuarioDePrueba } from './utilidades/usuarios';
 
 /**
@@ -172,13 +174,16 @@ function visorMetropolitano(): ContextoDeUsuario {
 }
 
 /** Las acciones ejecutadas como `usuario`, con la bitácora de la aplicación. */
-function accionesComo(usuario: ContextoDeUsuario) {
+function accionesComo(
+  usuario: ContextoDeUsuario,
+  enTransaccion: DependenciasDelCliente['enTransaccion'] = transaccionDeLaAplicacion,
+) {
   const definirAccion = crearClienteDeAcciones({
     obtenerSesion: () => Promise.resolve(usuario),
     obtenerOrigen: () =>
       Promise.resolve({ ip: '203.0.113.7', agenteUsuario: 'Navegador de prueba' }),
     bitacora: bitacoraDeLaAplicacion,
-    enTransaccion: transaccionDeLaAplicacion,
+    enTransaccion,
     registro: crearRegistro({ nivel: 'silent' }),
     exigirLimite: () => Promise.resolve(),
   });
@@ -305,24 +310,11 @@ async function edicion(tarjeta: Tarjeta, cambios: Record<string, unknown> = {}) 
 }
 
 /**
- * Simula la primera asignación, que llega con T3.2: la tarjeta pasa a Asignada y queda su movimiento
- * «Asignación», escritos directamente en la base.
+ * Asigna la tarjeta con el servicio real (T3.2), a un centro de prueba de la unidad que la custodia y
+ * con la gestión como responsable: pasa a Asignada y queda su movimiento «Asignación».
  */
-async function asignar(tarjeta: Tarjeta): Promise<void> {
-  await db.tarjeta.update({
-    where: { id: tarjeta.id },
-    data: { estado: 'ASIGNADA', version: { increment: 1 } },
-  });
-  await db.movimientoTarjeta.create({
-    data: {
-      tarjetaId: tarjeta.id,
-      tipo: 'ASIGNACION',
-      estadoAnterior: 'DISPONIBLE',
-      estadoNuevo: 'ASIGNADA',
-      usuarioId: gestion.id,
-      fecha: new Date(),
-    },
-  });
+function asignar(tarjeta: Tarjeta): Promise<{ id: string; folio: string; version: number }> {
+  return asignarDePrueba(gestion, [tarjeta.id]);
 }
 
 /** Bloquea la tarjeta por robo, sin subestado. */
@@ -431,6 +423,7 @@ describe('C.8 J.10 listado de tarjetas', () => {
       estado: { codigo: 'BLOQUEADA', etiqueta: 'Bloqueada', tono: expect.any(String) },
       subestado: null,
       unidad: 'R08 · Dirección Regional del Biobío',
+      responsable: null,
       fechaAdquisicion: new Date('2026-11-20T00:00:00.000Z'),
       fechaVencimiento: null,
     });
@@ -625,6 +618,7 @@ describe('C.8 exportación del listado', () => {
         estado: 'Disponible',
         subestado: null,
         unidad: 'R08 · Dirección Regional del Biobío',
+        responsable: null,
         region: 'Biobío',
         imputacion: '24.01.004',
         cuentaContable: '5310101',
@@ -672,6 +666,8 @@ describe('C.8 exportación del listado', () => {
       'Disponible',
       null,
       'R08 · Dirección Regional del Biobío',
+      // Responsable: la tarjeta no tiene una asignación vigente.
+      null,
       'Biobío',
       '24.01.004',
       '5310101',
@@ -978,7 +974,7 @@ describe('C.5 RN-16 ajustar monto', () => {
     });
 
     const asignada = await registrar('GC-0002');
-    await asignar(asignada);
+    const asignacion = await asignar(asignada);
     expect(
       rechazo(
         await acciones.ajustarMonto({
@@ -990,13 +986,19 @@ describe('C.5 RN-16 ajustar monto', () => {
       ).campos,
     ).toEqual({ montoNuevo: ['El monto asignado ya es $50.000. Escriba el monto nuevo.'] });
 
-    // Anulada llega con la anulación de la asignación (T3.2): se escribe en la base.
-    await db.tarjeta.update({
-      where: { id: asignada.id },
-      data: { estado: 'ANULADA', version: { increment: 1 } },
-    });
+    // Se anula la asignación (vuelve a Disponible) y después la tarjeta.
+    await anularAsignacionDePrueba(gestion, asignacion);
+    datos(
+      await acciones.anular({
+        tarjetaId: asignada.id,
+        version: 2,
+        motivoId: await valor('MOTIVO_ANULACION', 'ERROR_DE_REGISTRO'),
+        detalle: '',
+        subestadoId: '',
+      }),
+    );
     expect(
-      rechazo(await acciones.ajustarMonto({ tarjetaId: asignada.id, version: 2, ...ajuste })),
+      rechazo(await acciones.ajustarMonto({ tarjetaId: asignada.id, version: 3, ...ajuste })),
     ).toMatchObject({
       tipo: 'REGLA_DE_NEGOCIO',
       mensaje: 'El monto de una tarjeta «Anulada» ya no se ajusta.',
@@ -1004,6 +1006,8 @@ describe('C.5 RN-16 ajustar monto', () => {
     expect((await movimientosDe(asignada)).map((movimiento) => movimiento.tipo)).toEqual([
       'REGISTRO',
       'ASIGNACION',
+      'ANULACION_ASIGNACION',
+      'CAMBIO_ESTADO',
     ]);
   });
 
@@ -1081,6 +1085,7 @@ describe('A.2 C.5 C.8 C.9 ficha de la tarjeta', () => {
       lote: null,
       registradaEn: expect.any(Date),
       registradaPor: gestion.nombre,
+      asignacionVigente: null,
     });
     expect(await obtenerResumenDeTarjeta(visorMetropolitano(), tarjeta.id)).toBe(null);
 
@@ -1188,8 +1193,14 @@ describe('A.2 C.5 C.8 C.9 ficha de la tarjeta', () => {
         fecha: minuto(3),
         etapa: 'Asignación',
         titulo: 'Asignación',
-        descripcion: ['Pasó de «Disponible» a «Asignada».'],
-        motivo: null,
+        descripcion: [
+          'Pasó de «Disponible» a «Asignada».',
+          'Custodia: R08 · Dirección Regional del Biobío.',
+          `Responsable: ${gestion.nombre}.`,
+          'Asignación ASG-2026-000001.',
+          'Monto: $50.000.',
+        ],
+        motivo: 'Alimentación',
         estado: estado('Asignada'),
         usuario: gestion.nombre,
       },
@@ -1223,5 +1234,111 @@ describe('A.2 C.5 C.8 C.9 ficha de la tarjeta', () => {
 
     // Fuera del alcance, la tarjeta no existe.
     expect(await lineaDeTrazabilidad(visorMetropolitano(), tarjeta.id, movimientos())).toBe(null);
+  });
+});
+
+/**
+ * Una transacción que hace su trabajo y espera `puedeConfirmar` antes de confirmar: deja tomada la
+ * fila que cambió, para que otro cambio la espere.
+ */
+function transaccionQueEspera(): {
+  enTransaccion: DependenciasDelCliente['enTransaccion'];
+  confirmar: () => void;
+} {
+  let confirmar: () => void = () => undefined;
+  const puedeConfirmar = new Promise<void>((resolver) => {
+    confirmar = resolver;
+  });
+  return {
+    enTransaccion: (trabajo) =>
+      db.$transaction(async (tx) => {
+        const resultado = await trabajo(tx);
+        await puedeConfirmar;
+        return resultado;
+      }),
+    confirmar: () => confirmar(),
+  };
+}
+
+async function esperarA(condicion: () => Promise<boolean>): Promise<void> {
+  const limite = performance.now() + 5_000;
+  while (!(await condicion())) {
+    if (performance.now() > limite) throw new Error('La condición no se cumplió a tiempo.');
+    await new Promise((resolver) => setTimeout(resolver, 20));
+  }
+}
+
+/** Bloqueos de fila tomados sobre `tabla` por una transacción abierta. */
+async function leerBloqueos(tabla: string): Promise<number> {
+  const [fila] = await clienteDueno().$queryRaw<{ cantidad: bigint }[]>`
+    SELECT count(*) AS cantidad
+      FROM pg_locks l
+      JOIN pg_class c ON c.oid = l.relation
+     WHERE c.relname = ${tabla} AND l.mode = 'RowExclusiveLock' AND l.granted`;
+  return Number(fila?.cantidad ?? 0);
+}
+
+/** Sesiones que esperan una fila tomada por otra transacción. */
+async function esperandoUnaFila(): Promise<number> {
+  const [fila] = await clienteDueno().$queryRaw<{ cantidad: bigint }[]>`
+    SELECT count(*) AS cantidad FROM pg_locks WHERE NOT granted`;
+  return Number(fila?.cantidad ?? 0);
+}
+
+describe('C.5 cambios simultáneos', () => {
+  test('C.5 dos ediciones simultáneas de la misma tarjeta no se pisan: la primera se guarda y la segunda pide recargar', async () => {
+    const tarjeta = await registrar('GC-0001');
+    const primeraEdicion = await edicion(tarjeta, { montoInicial: '60.000' });
+    const segundaEdicion = await edicion(tarjeta, { montoInicial: '70.000' });
+
+    // La primera edición hace su cambio y espera antes de confirmar, con la fila tomada.
+    const { enTransaccion, confirmar } = transaccionQueEspera();
+    const primera = accionesComo(gestor(), enTransaccion).editar(primeraEdicion);
+    await esperarA(async () => (await leerBloqueos('tarjeta')) > 0);
+    // La segunda leyó la misma versión: espera la fila hasta que la primera confirma.
+    const segunda = accionesComo(gestorDelBiobio()).editar(segundaEdicion);
+    await esperarA(async () => (await esperandoUnaFila()) > 0);
+    confirmar();
+
+    expect(datos(await primera)).toEqual({ id: tarjeta.id, version: 1 });
+    expect(rechazo(await segunda)).toMatchObject(CONFLICTO);
+    expect(await db.tarjeta.findUniqueOrThrow({ where: { id: tarjeta.id } })).toMatchObject({
+      montoInicial: 60_000,
+      version: 1,
+    });
+    expect((await movimientosDe(tarjeta)).map(({ tipo }) => tipo)).toEqual([
+      'REGISTRO',
+      'AJUSTE_MONTO',
+    ]);
+  });
+
+  test('C.5 RN-16 dos ajustes de monto simultáneos de la misma tarjeta no se pisan: el primero se guarda y el segundo pide recargar', async () => {
+    const tarjeta = await registrar('GC-0001');
+    await asignar(tarjeta);
+    const ajuste = (montoNuevo: string) => ({
+      tarjetaId: tarjeta.id,
+      version: 1,
+      montoNuevo,
+      detalle: MOTIVO_DEL_AJUSTE,
+    });
+
+    const { enTransaccion, confirmar } = transaccionQueEspera();
+    const primero = accionesComo(gestor(), enTransaccion).ajustarMonto(ajuste('45.000'));
+    await esperarA(async () => (await leerBloqueos('tarjeta')) > 0);
+    const segundo = accionesComo(gestorDelBiobio()).ajustarMonto(ajuste('40.000'));
+    await esperarA(async () => (await esperandoUnaFila()) > 0);
+    confirmar();
+
+    expect(datos(await primero)).toEqual({ id: tarjeta.id, version: 2 });
+    expect(rechazo(await segundo)).toMatchObject(CONFLICTO);
+    expect(await db.tarjeta.findUniqueOrThrow({ where: { id: tarjeta.id } })).toMatchObject({
+      montoInicial: 45_000,
+      version: 2,
+    });
+    expect((await movimientosDe(tarjeta)).map(({ tipo }) => tipo)).toEqual([
+      'REGISTRO',
+      'ASIGNACION',
+      'AJUSTE_MONTO',
+    ]);
   });
 });

@@ -82,17 +82,18 @@ export function crearAdquisicionDePrueba(sufijo: string): { proveedor: string; o
 }
 
 /**
- * Simula la primera asignación de una tarjeta Disponible, a nombre de la cuenta `correo`: la deja
- * Asignada con su movimiento «Asignación». La asignación llega con T3.2.
+ * Asigna una tarjeta Disponible con el servicio de la plataforma (T3.2), a nombre de la cuenta
+ * `correo`, al centro de responsabilidad de prueba de la unidad que la custodia: queda Asignada, con
+ * su folio y su movimiento «Asignación». La cuenta necesita `asignaciones.crear` sobre esa unidad.
  */
-export function simularAsignacionDePrueba(identificador: string, correo: string): void {
+export function asignarTarjetaDePrueba(identificador: string, correo: string): void {
   preparar(['asignacion', identificador, correo]);
 }
 
 /**
  * Unidades de origen y de destino, una persona de cada una y 27 tarjetas Disponibles en la de
- * origen (más de una página de la lista), propias de la prueba del traspaso de custodia (T3.1). Devuelve cómo se ofrecen en el
- * formulario.
+ * origen (más de una página de la lista), propias de la prueba del traspaso de custodia (T3.1).
+ * Devuelve cómo se ofrecen en el formulario.
  */
 export function prepararTraspasoDePrueba(sufijo: string, clave: string) {
   preparar(['traspaso', sufijo, clave]);
@@ -104,5 +105,23 @@ export function prepararTraspasoDePrueba(sufijo: string, clave: string) {
     entrega: `Entrega ${sufijo} · ${origen}`,
     recibe: `Recibe ${sufijo} · ${destino}`,
     tarjeta: (numero: number) => `E2E-${sufijo}-${String(numero).padStart(2, '0')}`,
+  };
+}
+
+/**
+ * Unidad de origen con un centro de responsabilidad, una persona y tres tarjetas Disponibles, propias
+ * de la prueba del asistente de asignación (T3.2). Devuelve cómo se ofrecen en el asistente.
+ */
+export function prepararAsignacionDePrueba(sufijo: string, clave: string) {
+  preparar(['asistente', sufijo, clave]);
+  const unidad = `AO-${sufijo}`;
+  return {
+    origen: `${unidad} · Unidad de asignación ${sufijo}`,
+    centro: `CR-${sufijo} · Centro de prueba ${sufijo}`,
+    responsable: `Responsable ${sufijo} · ${unidad}`,
+    nombreDelResponsable: `Responsable ${sufijo}`,
+    codigoDeLaUnidad: unidad,
+    codigoDelCentro: `CR-${sufijo}`,
+    tarjeta: (numero: number) => `E2A-${sufijo}-${String(numero).padStart(2, '0')}`,
   };
 }

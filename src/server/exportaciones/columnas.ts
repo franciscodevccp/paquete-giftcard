@@ -113,6 +113,7 @@ export const COLUMNAS_DE_TARJETAS: readonly ColumnaDeExcel<TarjetaExportada>[] =
   { titulo: 'Estado', ancho: 14, valor: (tarjeta) => tarjeta.estado },
   { titulo: 'Subestado', ancho: 20, valor: (tarjeta) => tarjeta.subestado },
   { titulo: 'Unidad que custodia', ancho: 40, valor: (tarjeta) => tarjeta.unidad },
+  { titulo: 'Responsable', ancho: 30, valor: (tarjeta) => tarjeta.responsable },
   { titulo: 'Región', ancho: 24, valor: (tarjeta) => tarjeta.region },
   { titulo: 'Imputación presupuestaria', ancho: 16, valor: (tarjeta) => tarjeta.imputacion },
   { titulo: 'Cuenta contable', ancho: 16, valor: (tarjeta) => tarjeta.cuentaContable },

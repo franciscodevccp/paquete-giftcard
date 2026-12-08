@@ -6,6 +6,7 @@ import { digitoVerificador, formatearRut } from '../../src/lib/rut';
 
 import {
   asignarRolDePrueba,
+  asignarTarjetaDePrueba,
   correoDePrueba,
   crearAdquisicionDePrueba,
   crearCatalogosDePrueba,
@@ -13,7 +14,6 @@ import {
   hayBaseLocal,
   MOTIVO_SIN_BASE_LOCAL,
   prepararCargaDemo,
-  simularAsignacionDePrueba,
 } from './utilidades/datos';
 import { elegir, ingresar, sinDesbordeHorizontal, sufijoDePrueba } from './utilidades/plataforma';
 import { credencialesDePrueba, MOTIVO_SIN_CREDENCIALES, SIN_SESION } from './utilidades/sesion';
@@ -607,9 +607,10 @@ test.describe('A.2 C.5 C.8 C.9 listado y ficha de la tarjeta', () => {
         .toString('latin1'),
     ).toBe('PK');
 
-    // RN-16 Después de la primera asignación (llega con T3.2: aquí se simula), «Editar» ya no se
-    // ofrece y el monto cambia con «Ajustar monto», que exige un motivo.
-    simularAsignacionDePrueba(identificador, correo);
+    // RN-16 Después de la primera asignación, «Editar» ya no se ofrece y el monto cambia con
+    // «Ajustar monto», que exige un motivo. La asignación se prepara con el servicio de la
+    // plataforma: su asistente tiene su propia prueba (asignaciones.spec.ts).
+    asignarTarjetaDePrueba(identificador, correo);
     await filas.nth(1).getByRole('link', { name: identificador }).click();
     await expect(ficha).toBeVisible();
     await expect(principal.getByRole('link', { name: 'Editar', exact: true })).toHaveCount(0);
@@ -663,6 +664,9 @@ test.describe('A.2 C.5 C.8 C.9 listado y ficha de la tarjeta', () => {
       `Ajustó el monto de la tarjeta ${identificador} de $80.000 a $70.000`,
     );
     await expect(historial.getByRole('row').nth(2)).toContainText(
+      `Asignó la tarjeta ${identificador} con la asignación ASG-`,
+    );
+    await expect(historial.getByRole('row').nth(3)).toContainText(
       `Editó la tarjeta ${identificador}`,
     );
   });

@@ -14,6 +14,7 @@ import {
   type ReglaDeTransicion,
 } from '@/lib/estados-de-tarjeta';
 import type { TonoDeEstado } from '@/lib/estados';
+import { diaEnChileComoFecha } from '@/lib/fechas';
 import { formatearFechaCalendario, formatearMonto } from '@/lib/formato';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import { REGIONES } from '@/lib/regiones';
@@ -27,7 +28,12 @@ import { db } from '@/server/db';
 import type { ClaveDeCatalogo } from '@/server/configuracion/catalogos';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
-import { estaEnAlcance, exigirPermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
+import {
+  estaEnAlcance,
+  exigirPermiso,
+  tienePermiso,
+  unidadesEnAlcance,
+} from '@/server/permisos/verificar';
 
 import {
   opcionesDeProveedores,
@@ -48,6 +54,8 @@ const PERMISO_PARA_VER = 'tarjetas.ver';
 const PERMISO_PARA_CAMBIAR = 'tarjetas.cambiar_estado';
 const PERMISO_PARA_EDITAR: ClaveDePermiso = 'tarjetas.editar';
 const PERMISO_PARA_AJUSTAR: ClaveDePermiso = 'tarjetas.ajustar_monto';
+const PERMISO_PARA_ASIGNAR: ClaveDePermiso = 'asignaciones.crear';
+const PERMISO_PARA_VER_ASIGNACIONES: ClaveDePermiso = 'asignaciones.ver';
 
 /** El identificador llega desde la URL: si no es un UUID, la tarjeta no existe. */
 function esIdentificador(id: string): boolean {
@@ -97,6 +105,12 @@ export type AccionesDeTarjeta = AccionesDeEstado & {
    * usuario tiene `tarjetas.ajustar_monto` sobre la unidad que la custodia.
    */
   ajustarMonto: { montoActual: number } | null;
+  /**
+   * «Asignar» (D.1, RN-02; desde T3.2): la tarjeta está Disponible y sin vencer, la transición está
+   * habilitada y el usuario tiene `asignaciones.crear` sobre la unidad que la custodia. Es el enlace al
+   * asistente de asignación, con la tarjeta elegida.
+   */
+  asignar: string | null;
 };
 
 export type FichaDeTarjeta = {
@@ -229,6 +243,43 @@ async function accionesPosibles(
   };
 }
 
+/**
+ * «Asignar» en la ficha (D.1, RN-02): el enlace al asistente de asignación con la tarjeta elegida, o
+ * null si no se puede asignar. El servidor lo vuelve a comprobar todo al confirmar la asignación.
+ */
+async function enlaceParaAsignar(
+  usuario: ContextoDeUsuario,
+  tarjeta: {
+    id: string;
+    estado: string;
+    fechaVencimiento: Date | null;
+    unidad: { id: string; ruta: string };
+  },
+  ahora: Date = new Date(),
+): Promise<string | null> {
+  if (tarjeta.estado !== 'DISPONIBLE') return null;
+  if (tarjeta.fechaVencimiento && tarjeta.fechaVencimiento < diaEnChileComoFecha(ahora)) {
+    return null;
+  }
+  if (!estaEnAlcance(usuario, PERMISO_PARA_ASIGNAR, tarjeta.unidad.ruta)) return null;
+  const reglas: ReglaDeTransicion[] = await db.transicionConfig.findMany({
+    where: { entidad: 'TARJETA', desde: 'DISPONIBLE', hacia: 'ASIGNADA' },
+    select: {
+      regla: true,
+      desde: true,
+      hacia: true,
+      accion: true,
+      permisoClave: true,
+      automatica: true,
+      activa: true,
+    },
+  });
+  const resultado = buscarTransicion(reglas, 'DISPONIBLE', 'ASIGNADA', 'PERSONA');
+  if (!resultado.permitida) return null;
+  const parametros = new URLSearchParams({ origen: tarjeta.unidad.id, tarjeta: tarjeta.id });
+  return `/asignaciones/nueva?${parametros.toString()}`;
+}
+
 /** La tarjeta fue asignada si tiene un movimiento «Asignación» (supuesto de T2.4). */
 async function fueAsignada(id: string): Promise<boolean> {
   const asignacion = await db.movimientoTarjeta.findFirst({
@@ -277,12 +328,12 @@ export async function obtenerFichaDeTarjeta(
       estado: true,
       estadoPrevio: true,
       subestado: { select: { id: true, nombre: true } },
-      unidadCustodia: { select: { codigo: true, nombre: true, ruta: true } },
+      unidadCustodia: { select: { id: true, codigo: true, nombre: true, ruta: true } },
     },
   });
   if (!tarjeta) return null;
   const etiquetas = await etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'TARJETA');
-  const [acciones, delMonto] = await Promise.all([
+  const [acciones, delMonto, asignar] = await Promise.all([
     accionesPosibles(
       usuario,
       {
@@ -299,6 +350,12 @@ export async function obtenerFichaDeTarjeta(
       montoInicial: tarjeta.montoInicial,
       ruta: tarjeta.unidadCustodia.ruta,
     }),
+    enlaceParaAsignar(usuario, {
+      id: tarjeta.id,
+      estado: tarjeta.estado,
+      fechaVencimiento: tarjeta.fechaVencimiento,
+      unidad: tarjeta.unidadCustodia,
+    }),
   ]);
   return {
     id: tarjeta.id,
@@ -313,7 +370,7 @@ export async function obtenerFichaDeTarjeta(
     },
     subestado: tarjeta.subestado,
     unidad: { codigo: tarjeta.unidadCustodia.codigo, nombre: tarjeta.unidadCustodia.nombre },
-    acciones: { ...acciones, ...delMonto },
+    acciones: { ...acciones, ...delMonto, asignar },
   };
 }
 
@@ -335,7 +392,65 @@ export type ResumenDeTarjeta = {
   registradaEn: Date;
   /** Quién la registró, o null si la registró la plataforma. */
   registradaPor: string | null;
+  /** La asignación vigente (D.1, D.2, D.4; desde T3.2), o null si la tarjeta no está asignada. */
+  asignacionVigente: AsignacionVigente | null;
 };
+
+export type AsignacionVigente = {
+  id: string;
+  folio: string;
+  fecha: Date;
+  centro: string;
+  responsable: string;
+  finalidad: string;
+  finalidadDetalle: string | null;
+  /** Código interno del beneficiario, o null si no corresponde. */
+  beneficiario: string | null;
+  /** El usuario abre el detalle de la asignación: la ve con `asignaciones.ver`. */
+  enlazar: boolean;
+};
+
+/** La asignación vigente de la tarjeta, con lo que muestra el resumen. */
+async function asignacionVigenteDe(
+  usuario: ContextoDeUsuario,
+  tarjetaId: string,
+): Promise<AsignacionVigente | null> {
+  const vigente = await db.asignacionTarjeta.findFirst({
+    where: { tarjetaId, activa: true },
+    select: {
+      beneficiario: { select: { codigo: true } },
+      asignacion: {
+        select: {
+          id: true,
+          folio: true,
+          fechaAsignacion: true,
+          finalidadDetalle: true,
+          centroResponsabilidad: { select: { codigo: true, nombre: true } },
+          responsable: { select: { name: true } },
+          finalidad: { select: { nombre: true } },
+          unidadOrigen: { select: { ruta: true } },
+          unidadDestino: { select: { ruta: true } },
+        },
+      },
+    },
+  });
+  if (!vigente) return null;
+  const { asignacion } = vigente;
+  return {
+    id: asignacion.id,
+    folio: asignacion.folio,
+    fecha: asignacion.fechaAsignacion,
+    centro: `${asignacion.centroResponsabilidad.codigo} · ${asignacion.centroResponsabilidad.nombre}`,
+    responsable: asignacion.responsable.name,
+    finalidad: asignacion.finalidad.nombre,
+    finalidadDetalle: asignacion.finalidadDetalle,
+    beneficiario: vigente.beneficiario?.codigo ?? null,
+    enlazar:
+      tienePermiso(usuario, PERMISO_PARA_VER_ASIGNACIONES) &&
+      (estaEnAlcance(usuario, PERMISO_PARA_VER_ASIGNACIONES, asignacion.unidadOrigen.ruta) ||
+        estaEnAlcance(usuario, PERMISO_PARA_VER_ASIGNACIONES, asignacion.unidadDestino.ruta)),
+  };
+}
 
 /** Resumen de una tarjeta que el usuario ve, o null si no existe o está fuera de su alcance. */
 export async function obtenerResumenDeTarjeta(
@@ -346,6 +461,7 @@ export async function obtenerResumenDeTarjeta(
   const tarjeta = await db.tarjeta.findFirst({
     where: tarjetaVisible(usuario, id),
     select: {
+      id: true,
       montoInicial: true,
       fechaAdquisicion: true,
       fechaVencimiento: true,
@@ -369,6 +485,7 @@ export async function obtenerResumenDeTarjeta(
   });
   if (!tarjeta) return null;
   const region = REGIONES.find((valor) => valor.codigo === tarjeta.unidadCustodia.regionCodigo);
+  const asignacionVigente = await asignacionVigenteDe(usuario, tarjeta.id);
   return {
     proveedor: etiquetaDeProveedor(tarjeta.proveedor),
     origen: etiquetaDeOrigen(tarjeta.origen),
@@ -389,6 +506,7 @@ export async function obtenerResumenDeTarjeta(
       : null,
     registradaEn: tarjeta.creadoEn,
     registradaPor: tarjeta.creadoPor?.name ?? null,
+    asignacionVigente,
   };
 }
 
@@ -721,10 +839,10 @@ function describirPaso(
   movimiento: MovimientoDelPaso,
   adquisicion: DatosDeLaAdquisicion,
   etiquetaDe: (codigo: string) => string,
-  folioDelTraspaso: (id: string | null) => string | null,
+  folioDe: (id: string | null) => string | null,
 ): string[] {
   if (movimiento.tipo === 'TRASPASO_CUSTODIA') {
-    return describirTraspaso(movimiento, folioDelTraspaso(movimiento.referenciaId));
+    return describirTraspaso(movimiento, folioDe(movimiento.referenciaId));
   }
   const frases: string[] = [];
   const origen = nombreDeUnidad(movimiento.unidadOrigen);
@@ -755,10 +873,23 @@ function describirPaso(
         : 'Quedó sin subestado.',
     );
   }
-  if (origen && destino) frases.push(`La custodia pasó de ${origen} a ${destino}.`);
-  else if (destino) frases.push(`Custodia: ${destino}.`);
+  if (origen && destino && origen !== destino) {
+    frases.push(`La custodia pasó de ${origen} a ${destino}.`);
+  } else if (destino) {
+    frases.push(`Custodia: ${destino}.`);
+  }
   if (movimiento.responsableDestino) {
     frases.push(`Responsable: ${movimiento.responsableDestino.name}.`);
+  }
+  // La asignación y su anulación nombran el folio de la asignación (D.1, RN-08).
+  const folio =
+    movimiento.referenciaTipo === 'Asignacion' ? folioDe(movimiento.referenciaId) : null;
+  if (folio && movimiento.tipo === 'ASIGNACION') frases.push(`Asignación ${folio}.`);
+  if (folio && movimiento.tipo === 'ANULACION_ASIGNACION') {
+    frases.push(`Se anuló la asignación ${folio}.`);
+    if (movimiento.responsableOrigen) {
+      frases.push(`Deja de ser responsable ${movimiento.responsableOrigen.name}.`);
+    }
   }
   if (movimiento.tipo === 'AJUSTE_MONTO' && movimiento.montoAnterior !== null) {
     frases.push(
@@ -820,23 +951,31 @@ export async function lineaDeTrazabilidad(
       : null,
   };
   const etiquetaDe = (codigo: string) => etiquetas.get(codigo)?.etiqueta ?? codigo;
-  // El folio del comprobante de cada traspaso de la página (D.6).
-  const idsDeTraspasos = movimientos.flatMap((movimiento) =>
-    movimiento.referenciaTipo === 'Traspaso' && movimiento.referenciaId
-      ? [movimiento.referenciaId]
-      : [],
-  );
-  const folios = new Map(
+  // El folio de cada traspaso (D.6) y de cada asignación (D.1) de la página.
+  const idsDe = (tipo: string) =>
+    movimientos.flatMap((movimiento) =>
+      movimiento.referenciaTipo === tipo && movimiento.referenciaId
+        ? [movimiento.referenciaId]
+        : [],
+    );
+  const [idsDeTraspasos, idsDeAsignaciones] = [idsDe('Traspaso'), idsDe('Asignacion')];
+  const [traspasos, asignaciones] = await Promise.all([
     idsDeTraspasos.length === 0
       ? []
-      : (
-          await db.traspaso.findMany({
-            where: { id: { in: idsDeTraspasos } },
-            select: { id: true, folio: true },
-          })
-        ).map((traspaso) => [traspaso.id, traspaso.folio]),
-  );
-  const folioDelTraspaso = (id: string | null) => (id ? (folios.get(id) ?? null) : null);
+      : db.traspaso.findMany({
+          where: { id: { in: idsDeTraspasos } },
+          select: { id: true, folio: true },
+        }),
+    idsDeAsignaciones.length === 0
+      ? []
+      : db.asignacion.findMany({
+          where: { id: { in: idsDeAsignaciones } },
+          select: { id: true, folio: true },
+        }),
+  ]);
+  // Los identificadores son UUID: no se repiten entre traspasos y asignaciones.
+  const folios = new Map([...traspasos, ...asignaciones].map(({ id, folio }) => [id, folio]));
+  const folioDe = (id: string | null) => (id ? (folios.get(id) ?? null) : null);
   return {
     total,
     pasos: movimientos.map((movimiento) => {
@@ -850,7 +989,7 @@ export async function lineaDeTrazabilidad(
         fecha: movimiento.fecha,
         etapa: ETAPAS[movimiento.tipo],
         titulo: TIPOS_DE_MOVIMIENTO[movimiento.tipo] ?? movimiento.tipo,
-        descripcion: describirPaso(movimiento, adquisicion, etiquetaDe, folioDelTraspaso),
+        descripcion: describirPaso(movimiento, adquisicion, etiquetaDe, folioDe),
         motivo: motivo === '' ? null : motivo,
         estado: movimiento.estadoNuevo
           ? (etiquetas.get(movimiento.estadoNuevo) ?? {

@@ -1,8 +1,11 @@
 'use client';
 
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { cantidadDeTarjetas } from '@/lib/asignaciones';
+import { formatearMonto } from '@/lib/formato';
 
 /**
  * Tarjetas elegidas para un traspaso (D.6) o, desde T3.2, para una asignación: la búsqueda, los
@@ -87,6 +90,72 @@ export function CasillaDeTarjeta({
       />
       <span className="break-all">{tarjeta.identificador}</span>
     </label>
+  );
+}
+
+/**
+ * «Tarjetas elegidas»: cuántas son, de qué unidad y por qué monto asignado total, con «Quitar» en
+ * cada una y «Quitar todas».
+ */
+export function TarjetasElegidas({
+  origen,
+  mensajeDeError,
+}: {
+  origen: { valor: string; etiqueta: string };
+  /** Error de la selección, como «Elija al menos una tarjeta». */
+  mensajeDeError?: string | null;
+}) {
+  const idDelResumen = useId();
+  const { elegidas, quitar, vaciar } = useSeleccionDeTarjetas(origen.valor);
+  const montoTotal = elegidas.reduce((suma, tarjeta) => suma + tarjeta.montoInicial, 0);
+  return (
+    <section aria-labelledby={idDelResumen} className="space-y-3 rounded-lg border p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id={idDelResumen} className="font-medium">
+          Tarjetas elegidas
+        </h3>
+        {elegidas.length > 0 && (
+          <Button type="button" variant="link" className="h-auto p-0" onClick={vaciar}>
+            Quitar todas
+          </Button>
+        )}
+      </div>
+      <p role="status" className="text-sm text-muted-foreground">
+        {elegidas.length === 0
+          ? 'Todavía no elige tarjetas. Márquelas en la lista.'
+          : `${cantidadDeTarjetas(elegidas.length)} de ${origen.etiqueta}, por un monto asignado total de ${formatearMonto(montoTotal)}.`}
+      </p>
+      {elegidas.length > 0 && (
+        <ul
+          aria-label="Tarjetas elegidas"
+          className="flex max-h-48 flex-wrap gap-2 overflow-y-auto"
+        >
+          {elegidas.map((tarjeta) => (
+            <li
+              key={tarjeta.id}
+              className="flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-sm"
+            >
+              <span className="break-all">{tarjeta.identificador}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-11 md:size-7"
+                aria-label={`Quitar ${tarjeta.identificador}`}
+                onClick={() => quitar(tarjeta.id)}
+              >
+                <X aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mensajeDeError && (
+        <p role="alert" className="text-sm text-destructive">
+          {mensajeDeError}
+        </p>
+      )}
+    </section>
   );
 }
 

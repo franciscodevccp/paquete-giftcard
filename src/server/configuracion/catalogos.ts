@@ -120,6 +120,17 @@ export const CATALOGOS = [
     ],
   },
   {
+    clave: 'MOTIVO_ANULACION_ASIGNACION',
+    nombre: 'Motivos de anulación de asignación',
+    descripcion: 'Motivos para anular una asignación sin gastos (RN-08, RN-33).',
+    valores: [
+      { codigo: 'ERROR_EN_LA_ASIGNACION', nombre: 'Error en la asignación' },
+      { codigo: 'CAMBIO_DE_RESPONSABLE', nombre: 'Cambio de responsable' },
+      { codigo: 'CAMBIO_DE_FINALIDAD', nombre: 'Cambio de finalidad' },
+      { codigo: 'OTRO', nombre: 'Otro' },
+    ],
+  },
+  {
     clave: 'MOTIVO_BLOQUEO',
     nombre: 'Motivos de bloqueo',
     descripcion: 'Motivos para bloquear una tarjeta (C.8).',

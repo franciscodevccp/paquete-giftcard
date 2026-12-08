@@ -23,7 +23,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | A. Requisitos generales | 3 | 1 | 2 | 0 |
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
-| D. Asignación y entrega | 6 | 6 | 0 | 0 |
+| D. Asignación y entrega | 6 | 3 | 3 | 0 |
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
@@ -32,7 +32,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **105** | **25** | **0** |
+| **Obligatorios** | **130** | **102** | **28** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -74,10 +74,10 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| D.1 | Asignación por centros de responsabilidad | Funcional | T1.3, T3.2 | 4 | Pendiente | | |
-| D.2 | Asignación de tarjetas a beneficiarios o usuarios responsables | Funcional | T3.2 | 4 | Pendiente | | |
+| D.1 | Asignación por centros de responsabilidad | Funcional | T1.3, T3.2 | 4 | Construido | `/asignaciones/nueva`, que asigna tarjetas Disponibles a un centro de responsabilidad y les da folio, y `/asignaciones` con el detalle de cada asignación (llegan a la DEMO al cerrar la fase 3) | |
+| D.2 | Asignación de tarjetas a beneficiarios o usuarios responsables | Funcional | T3.2 | 4 | Construido | «Responsable» y «Beneficiario de cada tarjeta», con su código interno, en `/asignaciones/nueva`, y la asignación vigente en la ficha de cada tarjeta (llegan a la DEMO al cerrar la fase 3) | |
 | D.3 | Registro de fecha y responsable de entrega | Funcional | T3.3 | 5 | Pendiente | | |
-| D.4 | Registro de finalidad o motivo de la asignación | Funcional | T3.2 | 4 | Pendiente | | |
+| D.4 | Registro de finalidad o motivo de la asignación | Funcional | T3.2 | 4 | Construido | «Finalidad» y «Detalle de la finalidad» en `/asignaciones/nueva`, del catálogo «Finalidades de asignación» de `/administracion/catalogos` (llegan a la DEMO al cerrar la fase 3) | |
 | D.5 | Generación de comprobantes de asignación | Funcional | T3.4 | 4 | Pendiente | | |
 | D.6 | Trazabilidad completa de la cadena de custodia | Funcional | T3.1, T3.5 | 5 | Pendiente | | |
 

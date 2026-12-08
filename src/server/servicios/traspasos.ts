@@ -45,6 +45,9 @@ async function tarjetasDelTraspaso(ctx: ContextoDeServicio, ids: readonly string
       id: true,
       identificador: true,
       estado: true,
+      subestadoId: true,
+      montoInicial: true,
+      version: true,
       unidadCustodia: { select: { id: true, codigo: true, nombre: true, ruta: true } },
     },
     orderBy: { identificador: 'asc' },
@@ -149,11 +152,12 @@ export async function registrarTraspaso(
   const recibe = await persona(ctx, entrada.recibidoPorId, destino, 'recibidoPorId');
   const observacion = entrada.observacion === '' ? null : entrada.observacion;
 
-  // Con el estado y la custodia leídos en la condición: si otra persona cambió una tarjeta mientras
-  // tanto, el traspaso completo se rechaza y no pisa su cambio.
+  // Con la versión, el estado y la custodia leídos en la condición: si otra persona cambió una
+  // tarjeta mientras tanto (también su subestado o su monto), el traspaso completo se rechaza y no
+  // pisa su cambio. Así, el movimiento guarda el monto y el subestado que se leyeron.
   const { count } = await ctx.tx.tarjeta.updateMany({
     where: {
-      id: { in: tarjetas.map((tarjeta) => tarjeta.id) },
+      OR: tarjetas.map(({ id, version }) => ({ id, version })),
       estado: ESTADO_QUE_SE_TRASPASA,
       unidadCustodiaId: origen.id,
     },
@@ -162,13 +166,6 @@ export async function registrarTraspaso(
   if (count !== tarjetas.length) {
     throw new ErrorDeConflicto(`Traspaso: ${count} de ${tarjetas.length} tarjetas sin cambios`);
   }
-  // Las filas ya están tomadas: el movimiento guarda el monto y el subestado vigentes, aunque otra
-  // persona los haya cambiado después de la primera lectura.
-  const vigentes = await ctx.tx.tarjeta.findMany({
-    where: { id: { in: tarjetas.map((tarjeta) => tarjeta.id) } },
-    select: { id: true, identificador: true, subestadoId: true, montoInicial: true },
-    orderBy: { identificador: 'asc' },
-  });
 
   // El folio lo pone la base (TRA-AAAA-NNNNNN, docs/04).
   const traspaso = await ctx.tx.traspaso.create({
@@ -184,12 +181,12 @@ export async function registrarTraspaso(
     select: { id: true, folio: true },
   });
   await ctx.tx.traspasoTarjeta.createMany({
-    data: vigentes.map((tarjeta) => ({ traspasoId: traspaso.id, tarjetaId: tarjeta.id })),
+    data: tarjetas.map((tarjeta) => ({ traspasoId: traspaso.id, tarjetaId: tarjeta.id })),
   });
 
   // El eslabón de la cadena de custodia de cada tarjeta (C.9, D.6).
   await ctx.tx.movimientoTarjeta.createMany({
-    data: vigentes.map((tarjeta): Prisma.MovimientoTarjetaCreateManyInput => ({
+    data: tarjetas.map((tarjeta): Prisma.MovimientoTarjetaCreateManyInput => ({
       tarjetaId: tarjeta.id,
       tipo: 'TRASPASO_CUSTODIA',
       estadoAnterior: ESTADO_QUE_SE_TRASPASA,
@@ -210,7 +207,7 @@ export async function registrarTraspaso(
   });
 
   ctx.anotarEvento({
-    descripcion: `Registró el traspaso de custodia ${traspaso.folio}: ${vigentes.length === 1 ? '1 tarjeta' : `${vigentes.length} tarjetas`} de ${origen.codigo} a ${destino.codigo}`,
+    descripcion: `Registró el traspaso de custodia ${traspaso.folio}: ${tarjetas.length === 1 ? '1 tarjeta' : `${tarjetas.length} tarjetas`} de ${origen.codigo} a ${destino.codigo}`,
     entidadTipo: 'Traspaso',
     entidadId: traspaso.id,
     entidadFolio: traspaso.folio,
@@ -220,11 +217,11 @@ export async function registrarTraspaso(
       unidadDeDestino: nombreDe(destino),
       entrega: entrega.nombre,
       recibe: recibe.nombre,
-      tarjetas: vigentes.map((tarjeta) => tarjeta.identificador),
+      tarjetas: tarjetas.map((tarjeta) => tarjeta.identificador),
       ...(observacion ? { observacion } : {}),
     },
   });
-  for (const tarjeta of vigentes) {
+  for (const tarjeta of tarjetas) {
     ctx.anotarEvento({
       descripcion: `Traspasó la custodia de la tarjeta ${tarjeta.identificador} con el traspaso ${traspaso.folio}`,
       entidadTipo: 'Tarjeta',
@@ -234,5 +231,5 @@ export async function registrarTraspaso(
       datosDespues: { unidadCustodia: nombreDe(destino), traspaso: traspaso.folio },
     });
   }
-  return { id: traspaso.id, folio: traspaso.folio, tarjetas: vigentes.length };
+  return { id: traspaso.id, folio: traspaso.folio, tarjetas: tarjetas.length };
 }

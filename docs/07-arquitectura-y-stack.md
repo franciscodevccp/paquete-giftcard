@@ -156,6 +156,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `sharp` | La versión precompilada no decodifica HEIC |
 | shadcn 4.23 | Los componentes de `src/components/ui/` se adaptaron: textos en español, controles de 44 píxeles en pantallas angostas, `SidebarInset` como `<div>`, `PaginationLink` con el `Link` de Next.js, `use-mobile` con `useSyncExternalStore` y `sonner` sin `next-themes`. No usar `shadcn add --overwrite` sobre ellos |
 | shadcn 4.23 | La CLI (solo desarrollo) arrastra `minimatch` con dos avisos moderados de `pnpm audit`. No entra en la imagen de producción |
+| nuqs 2.10 | Con el adaptador de Next.js, cada `pushState` que no hace nuqs vacía su cola de cambios. Si una pantalla a la que se llegó con un enlace cambia la URL con nuqs en su efecto de montaje, el cambio se pierde: Next.js registra la navegación en el historial después de ese efecto. En ese caso se usa `router.replace` de Next.js, como la tarjeta que llega elegida al asistente de asignación (T3.2) |
 | Node.js 26 | Instalar pnpm de forma explícita en el Dockerfile |
 
 **Antes de usar una API de Next.js 16, Prisma 7, Better Auth, pg-boss o FirmaGob, leer su documentación oficial vigente. No programar de memoria:** estas versiones cambiaron respecto de las anteriores.

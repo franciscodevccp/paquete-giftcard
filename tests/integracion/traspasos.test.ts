@@ -841,6 +841,72 @@ describe('D.6 registrar un traspaso de custodia', () => {
     });
     await sinTraspasos();
   });
+
+  test('D.6 si otra persona cambia el subestado de una de las tarjetas mientras se registra el traspaso, también se rechaza completo', async () => {
+    const primera = await registrar('GC-0001');
+    const segunda = await registrar('GC-0002');
+    const enTransito = await valor('SUBESTADO_TARJETA', 'EN_TRANSITO');
+
+    // El cambio de subestado deja la tarjeta Disponible y en su unidad: solo cambia su versión.
+    let confirmar: () => void = () => undefined;
+    const puedeConfirmar = new Promise<void>((resolver) => {
+      confirmar = resolver;
+    });
+    const esperaAntesDeConfirmar: DependenciasDelCliente['enTransaccion'] = (trabajo) =>
+      db.$transaction(async (tx) => {
+        const resultado = await trabajo(tx);
+        await puedeConfirmar;
+        return resultado;
+      });
+    const cambio = accionesComo(gestor(), esperaAntesDeConfirmar).cambiarSubestado({
+      tarjetaId: segunda.id,
+      version: 0,
+      subestadoId: enTransito,
+      detalle: 'Va camino a la residencia de Los Ángeles.',
+    });
+    await esperarA(async () => (await leerBloqueos('tarjeta')) > 0);
+
+    const traspaso = accionesComo(encargadoDelBiobio()).traspasar(
+      haciaLaResidencia([primera, segunda]),
+    );
+    await esperarA(async () => (await esperandoUnaFila()) > 0);
+    confirmar();
+
+    expect(datos(await cambio)).toMatchObject({ estado: 'DISPONIBLE', version: 1 });
+    expect(rechazo(await traspaso)).toMatchObject(CONFLICTO);
+    expect(await leer(primera)).toMatchObject({ unidadCustodiaId: r08.id, version: 0 });
+    expect(await leer(segunda)).toMatchObject({
+      estado: 'DISPONIBLE',
+      subestadoId: enTransito,
+      unidadCustodiaId: r08.id,
+      version: 1,
+    });
+    await sinTraspasos();
+  });
+});
+
+describe('D.6 folio del traspaso', () => {
+  test('D.6 el folio del traspaso lleva el año de su fecha en Chile, también en la noche de Año Nuevo, y no se corta al pasar de 999.999', async () => {
+    const primera = await registrar('GC-0001');
+    const segunda = await registrar('GC-0002');
+    const tercera = await registrar('GC-0003');
+    const acciones = accionesComo(encargadoDelBiobio());
+
+    // El 31-12-2026 a las 23:30 en Chile ya es 01-01-2027 en UTC.
+    vi.setSystemTime(new Date('2027-01-01T02:30:00.000Z'));
+    expect(datos(await acciones.traspasar(haciaLaResidencia([primera])))).toMatchObject({
+      folio: 'TRA-2026-000001',
+    });
+    // A las 00:30 del 01-01-2027 en Chile, el año nuevo. El correlativo no se reinicia.
+    vi.setSystemTime(new Date('2027-01-01T03:30:00.000Z'));
+    expect(datos(await acciones.traspasar(haciaLaResidencia([segunda])))).toMatchObject({
+      folio: 'TRA-2027-000002',
+    });
+    await clienteDueno().$executeRaw`SELECT setval('folio_traspaso_seq', 999999)`;
+    expect(datos(await acciones.traspasar(haciaLaResidencia([tercera])))).toMatchObject({
+      folio: 'TRA-2027-1000000',
+    });
+  });
 });
 
 describe('D.6 A.2 la tarjeta después del traspaso', () => {

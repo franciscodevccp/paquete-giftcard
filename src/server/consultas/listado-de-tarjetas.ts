@@ -112,6 +112,8 @@ export type FilaDeTarjeta = {
   estado: { codigo: string } & EtiquetaDeEstado;
   subestado: string | null;
   unidad: string;
+  /** Responsable de la asignación vigente (D.2; desde T3.2), o null si no está asignada. */
+  responsable: string | null;
   fechaAdquisicion: Date;
   fechaVencimiento: Date | null;
 };
@@ -127,6 +129,12 @@ const COLUMNAS_DE_LA_TARJETA = {
   subestado: { select: { nombre: true } },
   proveedor: { select: { rut: true, razonSocial: true, nombreFantasia: true } },
   unidadCustodia: { select: { codigo: true, nombre: true } },
+  // Una tarjeta tiene a lo más una asignación vigente (índice único de asignacion_tarjeta).
+  asignaciones: {
+    where: { activa: true },
+    take: 1,
+    select: { asignacion: { select: { responsable: { select: { name: true } } } } },
+  },
 } satisfies Prisma.TarjetaSelect;
 
 type TarjetaLeida = Prisma.TarjetaGetPayload<{ select: typeof COLUMNAS_DE_LA_TARJETA }>;
@@ -148,6 +156,7 @@ function aFilaDeTarjeta(
     },
     subestado: tarjeta.subestado?.nombre ?? null,
     unidad: `${tarjeta.unidadCustodia.codigo} · ${tarjeta.unidadCustodia.nombre}`,
+    responsable: tarjeta.asignaciones[0]?.asignacion.responsable.name ?? null,
     fechaAdquisicion: tarjeta.fechaAdquisicion,
     fechaVencimiento: tarjeta.fechaVencimiento,
   };
