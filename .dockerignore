@@ -16,6 +16,8 @@ test-results
 playwright-report
 blob-report
 almacen-local
+respaldos-local
+*.dump
 tsconfig.tsbuildinfo
 
 # Secretos y configuración local: nunca entran en la imagen.

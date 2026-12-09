@@ -65,7 +65,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
 - [ ] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
 - [ ] T8.2 Trazabilidad documental · I.8
-- [ ] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
+- [~] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
 ### Fase 9. Reportes (sáb 12/12)
 - [ ] T9.1 Motor de reportes · H.8, H.9, H.10
 - [ ] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
@@ -405,6 +405,20 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Supuesto: solo el carril 1 integra las ramas en `main`, en el equipo y sin subirlas, con la autorización de la persona.
   - A pedido de la persona, el mismo 08/12 se sumaron los carriles 4 (Alertas: T7.1 a T7.3) y 5 (Respaldo y propuesta: T8.3 y el borrador de T16.2). Las opcionales que no van integradas a su módulo siguen esperando el Hito 1 (regla 2), y lo que depende de las fases 4 a 6 queda `[~]` (`.claude/rules/trabajo-en-paralelo.md`).
   - Windows no borra con Git una copia de trabajo con `node_modules` (rutas largas). La copia temporal se vació con `robocopy` y una carpeta vacía (`/MIR`).
+- 09/12 · Carril 5 · Respaldo y recuperación (T8.3). Decisiones y supuestos, ya pasados a `docs/07` y a `docs/operacion/` (`respaldo.md` y `recuperacion.md`, nuevos, y `despliegue.md`):
+  - El respaldo diario lo dispara un temporizador de systemd del servidor a las 02:00 de Chile (`giftcard-respaldo.timer`), no pg-boss: `pg_dump` corre dentro del contenedor de la base, como superusuario y con su misma versión. El despliegue instala el temporizador después de quedar sano.
+  - `respaldar.sh` vuelca la base, la lee completa y se la pasa al servicio `respaldo` (`pnpm respaldo` en desarrollo), que la cifra con AES-256-GCM y una clave derivada de `RESPALDO_CLAVE`, la guarda, la vuelve a leer para comparar sus huellas SHA-256 y recién entonces escribe su ficha. Un respaldo que no se verifica se borra.
+  - Supuesto de retención, porque las bases solo piden respaldar durante el contrato: todos los de los últimos 35 días y el primero de cada mes de Chile durante 24 meses, el plazo inicial del contrato (`docs/00`). Se aplica al guardar cada respaldo (`RETENCION_DE_RESPALDOS`).
+  - El almacén de respaldos es una interfaz propia (`src/server/almacenamiento/respaldos.ts`), con el adaptador de disco, que nunca reemplaza un archivo. El de Google Cloud Storage rechaza hasta T4.1, y usará el bucket de los documentos, bajo `respaldos/`.
+  - `RESPALDO_CLAVE` la genera el despliegue en `/srv/giftcard/.env`, y fuera de desarrollo se rechaza la de `.env.example`. El servicio `respaldo` corre sin red y sin `aplicacion.env` mientras el almacén sea local.
+  - Antes de cada despliegue sigue el volcado sin cifrar de `respaldos/` y se suma un respaldo cifrado `manual`: si no se puede respaldar, no se despliega (K.18). `restaurar.sh` acepta un respaldo o uno de esos volcados, lo lee completo antes de tocar la base, respalda la actual y restaura con `pg_restore --create`, que trae también el dueño y los permisos de la base. Git y Docker ignoran los `*.dump`.
+  - Ensayo del 09/12/2026 en las bases del carril 5 (`recuperacion.md`, «Ensayos»): respaldo en 11 s y restauración en 43 s, más 485 s que `DROP DATABASE` esperó un punto de control de la base local compartida. La base restaurada quedó idéntica (mismo volcado en texto), con la cadena de la bitácora íntegra; `/api/salud` respondió y pasaron las 9 pruebas de acceso y auditoría.
+- 09/12 · Carril 5 · Avisos para tareas siguientes, derivados de T8.3:
+  - **Pendiente (persona):** desplegar T8.3, guardar `RESPALDO_CLAVE` en el gestor de secretos, crear el bucket con versionado y hacer el ensayo en el servidor (`docs/operacion/respaldo.md`, «Pasos de la persona»). I.9 y K.20 siguen «Pendiente» hasta que exista el bucket y su adaptador (T4.1): hasta entonces, ni los respaldos ni los documentos salen del servidor.
+  - T4.1: el adaptador de Google Cloud Storage de los respaldos. Con él, el servicio `respaldo` necesita red y la credencial del bucket (`docker/demo/compose.yml`).
+  - T10.3 o T14.4: si falla el respaldo diario, nadie se entera. Queda en `journalctl -u giftcard-respaldo` y sin «verificado» en el listado. Sumarlo al monitor o a `/api/salud`.
+  - T14.4: completar y ensayar `recuperacion.md`, «Servidor nuevo».
+  - Base local compartida: con varios carriles corriendo pruebas, un `DROP DATABASE` (también el de la base sombra de `prisma migrate dev`) puede esperar minutos un punto de control. El primer `pnpm verificar` de T8.3 se cortó cuando la base se detuvo a las 00:41, y pasó al repetirlo.
 
 ## Bitácora de sesiones
 

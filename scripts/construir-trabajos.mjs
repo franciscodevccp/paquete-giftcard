@@ -1,11 +1,15 @@
-// Empaqueta el proceso de trabajos (src/worker.ts) en un solo archivo, dist/trabajos.mjs, con todas
-// sus dependencias. La imagen lo ejecuta junto a la salida autónoma de Next.js:
-// node trabajos.mjs (docs/07-arquitectura-y-stack.md, «Tareas en segundo plano»).
+// Empaqueta los procesos que la imagen ejecuta junto a la salida autónoma de Next.js, cada uno en un
+// solo archivo con todas sus dependencias (docs/07-arquitectura-y-stack.md):
+// - src/worker.ts → dist/trabajos.mjs, el proceso de trabajos («Tareas en segundo plano»):
+//   node trabajos.mjs.
+// - src/respaldo.ts → dist/respaldo.mjs, el respaldo de la base («Respaldo y recuperación»):
+//   node respaldo.mjs <orden>.
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: ['src/worker.ts'],
-  outfile: 'dist/trabajos.mjs',
+  entryPoints: { trabajos: 'src/worker.ts', respaldo: 'src/respaldo.ts' },
+  outdir: 'dist',
+  outExtension: { '.js': '.mjs' },
   bundle: true,
   platform: 'node',
   target: 'node26',

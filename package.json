@@ -19,6 +19,7 @@
     "build": "next build",
     "trabajos": "tsx --env-file=.env src/worker.ts",
     "construir:trabajos": "node scripts/construir-trabajos.mjs",
+    "respaldo": "tsx src/respaldo.ts",
     "lint": "eslint . && prettier --check .",
     "tipos": "next typegen && tsc --noEmit",
     "test": "vitest run",
