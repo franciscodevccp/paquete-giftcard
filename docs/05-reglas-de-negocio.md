@@ -162,6 +162,16 @@ Supuestos y decisiones de T3.3 (entrega y recepción: RN-30 a RN-32 y S-04):
 
 **Plazo de rendición (supuesto S-04).** `fechaLimiteRendicion` es la fecha de entrega más `rendicion.plazo_dias` días corridos. Las bases no fijan el plazo: es un parámetro. Se calcula al registrar la entrega, con el valor vigente, y se guarda en la asignación y en cada tarjeta: un cambio posterior del parámetro no mueve las fechas ya calculadas (supuesto de T3.3).
 
+Supuestos y decisiones de T3.5 (cadena de custodia: D.6, RN-31 y RN-34):
+
+- Un eslabón es cada paso en que la tarjeta pasa de un custodio a otro. El custodio es una unidad o, desde la entrega, una unidad y la persona que tiene la tarjeta a su cargo. Son eslabones el registro (del proveedor a la unidad que recibe la tarjeta), el traspaso de custodia, la asignación (de la unidad de origen a la de destino, que puede ser la misma), la entrega (de la unidad a la persona que recibe), la anulación de la asignación (de vuelta a la unidad de origen; sale de la persona solo si hubo entrega) y la anulación de una tarjeta que estaba a cargo de una persona (RN-06 después de la entrega: la tarjeta queda en la unidad, sin persona a cargo).
+- Para que ese último eslabón exista, desde T3.5 el movimiento de la anulación registra la unidad y la persona de las que sale la tarjeta (`docs/04-modelo-de-datos.md`, `MovimientoTarjeta`). Las tarjetas anuladas antes de T3.5 en manos de una persona no existen: las fases 2 y 3 no están en la DEMO, y en el equipo solo las crean las pruebas.
+- La recepción (RN-31) no es un eslabón: la tarjeta ya está a cargo del responsable desde la entrega. Queda como evidencia en el eslabón de la entrega: «Confirmada el» con su fecha y hora, «Pendiente de confirmar» mientras la tarjeta siga en manos de quien la recibió, o «No se confirmó» si salió de ellas antes.
+- Bloquear, desbloquear, cambiar el subestado, editar, ajustar el monto y vencer no mueven la tarjeta: quedan en el historial de movimientos y en la trazabilidad, no en la cadena.
+- Sin vacíos (RN-34) quiere decir que el primer eslabón es el registro, y solo ese; que cada eslabón empieza en la unidad y en la persona en que terminó el anterior, y que el último termina en la unidad que hoy custodia la tarjeta y en la persona que hoy la tiene a su cargo. La pantalla lo comprueba sobre la cadena completa, aunque muestre una página, y si encuentra un vacío dice en qué eslabón y pide escribir a soporte.
+- Cada eslabón muestra su fecha y hora, quién lo registró («Sistema» si lo hizo la plataforma), desde y hacia, sus detalles y su comprobante. Los detalles son quién entregó y quién recibió, el responsable, la recepción, el motivo de una anulación y la observación de un traspaso. El comprobante es el origen de la adquisición en el registro; el traspaso o la asignación, con su folio y su PDF (O.4), en los demás, y el historial de la tarjeta en la anulación de la tarjeta. La anulación de una asignación no tiene un PDF propio: su comprobante es la asignación, con su folio.
+- La prueba de RN-34 recorre todas las tarjetas de la base de pruebas después de moverlas por cada camino posible, y confirma que ninguna cadena tiene vacíos. Cuando la semilla registre tarjetas (T14.1), la prueba recorrerá también las de la semilla.
+
 ## 3. Rendición de gastos
 
 ### 3.1 Estados de la rendición (E.9)

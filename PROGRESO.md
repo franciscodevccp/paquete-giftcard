@@ -4,9 +4,9 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 
 ## Estado
 
-- **Fase en curso:** 3. Asignación y entrega. La fase 2 está cerrada en el equipo y falta desplegarla; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T3.5
-- **Trabajo en paralelo:** desde el 08/12 avanzan cinco carriles: el 1 en esta copia (T3.5 y fases 4 a 6), el 2 con Soporte (fase 10 y T14.2), el 3 con Reportes (fase 9), el 4 con Alertas (fase 7) y el 5 con Respaldo y propuesta (T8.3 y el borrador de T16.2). Ver `.claude/rules/trabajo-en-paralelo.md`
+- **Fase en curso:** 4. Rendición de gastos. Las fases 2 y 3 están cerradas en el equipo y falta desplegarlas; la DEMO tiene la fase 1. Antes de T4.1 van la revisión de la fase 3 con contexto limpio (T3.4 y T3.5) y su suite completa. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
+- **Próxima tarea:** T4.1
+- **Trabajo en paralelo:** desde el 08/12 avanzan cinco carriles: el 1 en esta copia (fases 4 a 6), el 2 con Soporte (fase 10 y T14.2), el 3 con Reportes (fase 9), el 4 con Alertas (fase 7) y el 5 con Respaldo y propuesta (T8.3 y el borrador de T16.2). Ver `.claude/rules/trabajo-en-paralelo.md`
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -41,7 +41,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T3.2 Asignación · D.1, D.2, D.4
 - [x] T3.3 Entrega y recepción · D.3
 - [x] T3.4 Comprobante de asignación en PDF · D.5, O.4
-- [ ] T3.5 Cadena de custodia · D.6, A.2
+- [x] T3.5 Cadena de custodia · D.6, A.2
 ### Fase 4. Rendición de gastos (lun 7 y mar 8/12)
 - [ ] T4.1 Almacén de documentos · E.4, E.5, I.5, I.7
 - [ ] T4.2 Rendición y gastos · E.1, E.2, E.3
@@ -426,6 +426,15 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Fases 4 a 6: H.4 a H.7, H.11 y los resúmenes de H.8 a H.10 se escriben como definiciones en `src/server/reportes/` y se suman a `catalogo.ts`. H.3 toma como vigentes las asignaciones «Emitida», «Entregada» y «Recibida» con `activa: true` (`ESTADOS_VIGENTES` en `tarjetas-asignadas.ts`): si T6.2, T6.3 o T6.4 agregan un estado a la asignación o sacan tarjetas de ella, revisar ese filtro. H.2 toma el monto asignado como disponible, porque una Disponible no tiene gastos: si una tarjeta reintegrada o reemitida vuelve a Disponible con otro saldo, pasarlo a RN-69.
   - Las pruebas de extremo a extremo de los reportes crean en la base local, por corrida y perfil, un usuario con el rol «Auditor» sobre una unidad propia bajo el Biobío, con su centro, una encargada con el rol «Encargado regional», cuatro tarjetas y una asignación, y con `E2E_URL` se omiten.
   - **Para el carril 1 (pruebas de extremo a extremo con cinco carriles):** con el servidor que levanta Playwright, la preparación de la sesión (`tests/e2e/sesion.setup.ts`) falló dos veces seguidas: después de «Ingresar», el botón seguía en «Ingresando…» al vencer los 5 s de `toHaveURL(/\/inicio$/)`. La causa es la compilación en frío con el equipo cargado: la primera petición a `/ingresar` tardó 13,8 s. Con el servidor del carril ya levantado (`pnpm entorno pnpm dev`), que Playwright reutiliza, la preparación pasó en 5,2 s y la prueba de los reportes, en los tres perfiles y a 360 píxeles. `sesion.setup.ts` e `ingresar()` (`tests/e2e/utilidades/plataforma.ts`) son comunes y no se tocaron: conviene que esperen la dirección con `waitForURL`, como ya se hizo con las pestañas (aviso de T2.4).
+- 09/12 · Cadena de custodia (T3.5). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05` y `docs/06`:
+  - La pestaña «Cadena de custodia» (`/tarjetas/[id]/custodia`) muestra los eslabones en que la tarjeta pasa de un custodio a otro: registro, traspaso, asignación, entrega, anulación de la asignación y anulación de una tarjeta que estaba a cargo de una persona. La recepción queda como evidencia en el eslabón de la entrega. Cada eslabón trae desde y hacia, sus detalles y su comprobante: el folio siempre, y el enlace al registro y su PDF según el permiso.
+  - RN-34 se comprueba con una función pura (`vaciosDeLaCadena`, `src/lib/cadena-de-custodia.ts`) sobre la cadena completa: empieza con el registro, cada eslabón sale de donde llegó el anterior y el último llega a la unidad y a la persona que hoy tienen la tarjeta. La pantalla avisa si hay un vacío y en qué eslabón.
+  - Al diseñarla apareció un vacío real: una tarjeta anulada (RN-06) después de la entrega dejaba de estar a cargo de la persona sin un movimiento que lo dijera. Ahora el movimiento de la anulación lleva la unidad y la persona de las que sale, con un `CHECK` nuevo (`movimiento_tarjeta_cambio_de_estado`), y la trazabilidad dice «Deja de estar a cargo de …».
+  - La prueba de RN-34 mueve diez tarjetas por cada camino (traspaso, asignación, entrega, recepción, las dos anulaciones, reasignación, vencimiento antes de la entrega y asignación después de un traspaso) y recorre todas las tarjetas de la base de pruebas.
+- 09/12 · Avisos para tareas siguientes, derivados de T3.5:
+  - T6.2, T6.3 y T6.4: si un reintegro, una reemisión o el cierre cambian la unidad de la tarjeta o la sacan de las manos de una persona, su movimiento lleva la unidad y la persona de origen y de destino, y se suma a `TIPOS_DE_LA_CADENA` (`src/server/consultas/cadena-de-custodia.ts`) y a la prueba que recorre todas las tarjetas. La tarjeta nueva de una reemisión no tiene registro de proveedor: T6.3 decide con qué eslabón empieza su cadena y ajusta `vaciosDeLaCadena`.
+  - T14.1: la prueba de RN-34 recorre también las tarjetas de la semilla (`docs/05`): correr la semilla en la base de pruebas y revisar la cadena de cada tarjeta.
+  - T14.3: la cadena lee todos los movimientos de custodia de la tarjeta para buscar vacíos y pagina en memoria, en el servidor. Una tarjeta tiene pocos eslabones; medirla igual con el volumen.
 
 ## Bitácora de sesiones
 
@@ -440,6 +449,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-09 · Carriles y T3.5
+- Hecho: trabajo en paralelo con cinco carriles, cada uno con sus bases, su puerto y sus reglas (`.claude/rules/trabajo-en-paralelo.md`); las sesiones de los carriles 2 a 5 avanzan solas en sus ramas. Cadena de custodia en la ficha de la tarjeta (`/tarjetas/[id]/custodia`): cada eslabón, del registro a la custodia actual (traspaso, asignación, entrega y anulaciones), de quién a quién, cuándo y con su comprobante en PDF, y un aviso si la cadena tiene vacíos (RN-34). La anulación de una tarjeta en manos de una persona deja ahora el eslabón que faltaba.
+- Verificación: `pnpm verificar` con 522 pruebas (13 nuevas: 8 de integración, entre ellas la que mueve diez tarjetas por cada camino y recorre todas las tarjetas sin encontrar vacíos, y 5 unitarias de la comprobación de vacíos). Pruebas de extremo a extremo de asignaciones: 10 aprobadas en tres perfiles; el traspaso y la entrega abren ahora la cadena de custodia de la tarjeta.
+- Pendiente: la revisión de la fase 3 con contexto limpio (T3.4 y T3.5) y su suite completa. A.2 sigue con T6.4 y O.4 con T5.4, T6.2, T6.3 y T6.4. Integrar en `main` las ramas de los carriles a medida que terminen. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub, y las fases 2 y 3 faltan en la DEMO.
+- Siguiente paso: revisión de la fase 3 y T4.1.
 
 ### 2026-12-08 · T3.4
 - Hecho: motor de PDF con plantilla común (`pdfmake`): folio, fecha de emisión, usuario emisor, huella del contenido y código de verificación en texto y en QR, con la marca del ambiente de demostración en la DEMO. La plataforma genera sola el comprobante de asignación al asignar, el acta de entrega al registrar la entrega (con espacio para las dos firmas) y el comprobante de traspaso de custodia al traspasar. Si falla, el error queda en la bitácora y el documento se genera al iniciar el servidor, igual que los de los registros anteriores. El detalle de la asignación y el del traspaso los ofrecen en «Documentos», y `/documentos/verificar` confirma con el código que el documento es auténtico, muestra su contenido y el estado actual del registro, y compara en el navegador el PDF que se tenga.
@@ -464,9 +479,3 @@ Formato:
 - Verificación: `pnpm verificar` con 430 pruebas (12 nuevas, entre ellas un traspaso y un bloqueo simultáneos que no se pisan). Pruebas de extremo a extremo: la suite completa dio 100 aprobadas y 15 omitidas en tres perfiles (3 nuevas, del traspaso).
 - Pendiente: D.6 se completa con la cadena de custodia (T3.5) y A.2 con el cierre definitivo (T6.4). Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub, y las fases 2 y 3 faltan en la DEMO.
 - Siguiente paso: T3.2.
-
-### 2026-12-08 · T2.4
-- Hecho: listado de tarjetas en `/tarjetas` con búsqueda por identificador, filtros por estado, proveedor, número de origen, región, unidad, fechas y lote, orden y paginación en el servidor, y «Exportar a Excel» hasta 30.000 filas. Ficha con «Resumen», «Trazabilidad» (cada paso con su usuario, fecha y motivo), «Historial de movimientos» e «Historial». «Editar» antes de la primera asignación y «Ajustar monto» después, con motivo y su propio permiso. Al registrar se abre la ficha, y «Ver tarjetas» de un lote lleva al listado filtrado.
-- Verificación: `pnpm verificar` con 418 pruebas (19 nuevas): el listado, sus filtros y sus opciones responden bajo 1,5 s con 32.500 tarjetas (J.10). Se actualizaron dos pruebas anteriores que comparaban completos el catálogo de permisos (T1.4) y las acciones y los movimientos de la ficha (T2.2). Pruebas de extremo a extremo de tarjetas: 18 en tres perfiles (3 nuevas). La nueva falló una vez en escritorio, porque el servidor de desarrollo compilaba la pestaña «Trazabilidad», y pasa en los tres perfiles desde que espera la dirección de cada pestaña. La suite completa dio 96 aprobadas y 1 fallida en iPhone, más 15 omitidas: la de estados de T2.2, intermitente (ver los avisos de T2.4), que pasó 3 veces seguidas al repetirla.
-- Pendiente: A.2 sigue «Pendiente» hasta que la trazabilidad sume las etapas de las fases 3 a 6, y J.10 hasta la prueba de volumen (T14.3). Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub. La fase 2 está cerrada en el equipo y falta desplegarla en la DEMO.
-- Siguiente paso: revisar T2.4 con contexto limpio (`/revisar-tarea`), desplegar la fase 2 en la DEMO (`/desplegar-demo`) y seguir con T3.1.
