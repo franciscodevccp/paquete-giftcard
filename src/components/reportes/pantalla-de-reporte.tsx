@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { EnlaceDeRegreso } from '@/components/comunes/enlace-de-regreso';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { FiltrosDeListado, type FiltroDeListado } from '@/components/comunes/filtros-de-listado';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
@@ -120,6 +121,7 @@ export function PantallaDeReporte({
 
   return (
     <div className="space-y-6">
+      <EnlaceDeRegreso href="/reportes">Reportes</EnlaceDeRegreso>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">{reporte.titulo}</h1>

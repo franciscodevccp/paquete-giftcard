@@ -124,9 +124,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Pendiente | | |
-| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Pendiente | | |
-| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Pendiente | | |
+| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-adquiridas`, desde el índice `/reportes`: cantidad y monto por proveedor y orden de compra, con período, región, unidad, proveedor y tipo de origen, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-disponibles`: cantidad, monto y próximo vencimiento de las tarjetas Disponibles por unidad que las custodia, con enlace al listado de tarjetas y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-asignadas`: cada tarjeta asignada con su folio, responsable, centro de responsabilidad, estado de la asignación, fecha de entrega y monto, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
 | H.4 | Reporte de tarjetas rendidas | Funcional | T9.2 | 14 | Pendiente | | |
 | H.5 | Reporte de tarjetas pendientes de rendición | Funcional | T9.2 | 14 | Pendiente | | |
 | H.6 | Reporte de saldos no utilizados | Funcional | T9.2 | 14 | Pendiente | | |

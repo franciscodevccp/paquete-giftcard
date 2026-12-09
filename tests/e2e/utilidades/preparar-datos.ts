@@ -12,6 +12,7 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts traspaso <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts asistente <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts entrega <sufijo> <clave> <correo>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts reportes <sufijo> <correo>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -30,7 +31,10 @@
  * Biobío, una unidad propia de la prueba con un centro de responsabilidad, la persona que entrega, la
  * responsable, que ingresa con esa contraseña, y una asignación «Emitida» de dos tarjetas a su
  * cargo, registrada con el servicio real a nombre de la cuenta, para la entrega y la recepción
- * (T3.3). Escribe el folio de la asignación.
+ * (T3.3). Escribe el folio de la asignación. `reportes` crea, bajo la Dirección Regional del
+ * Biobío, una unidad propia de la prueba con un centro de responsabilidad, una encargada y cuatro
+ * tarjetas, dos de ellas asignadas con el servicio real, y le da a la cuenta el rol «Auditor» solo
+ * sobre esa unidad, para que los reportes (T9.2) cuenten solo lo de la prueba. Escribe el folio.
  */
 import { esquemaDeAsignacion } from '../../../src/lib/asignaciones';
 import { rutaHija } from '../../../src/lib/unidades';
@@ -403,6 +407,103 @@ async function prepararEntrega(sufijo: string, clave: string, correo: string): P
   return asignarComo(correo, { tarjetas, centroId, responsableId });
 }
 
+/**
+ * Las tarjetas de la prueba de los reportes: su monto, su fecha de adquisición y su vencimiento. La
+ * 3 y la 4 se asignan; la 1 y la 2 quedan Disponibles.
+ */
+const TARJETAS_DE_REPORTES = [
+  { monto: 10_000, adquisicion: '2026-10-15', vencimiento: '2028-12-31' },
+  { monto: 20_000, adquisicion: '2026-11-05', vencimiento: '2027-06-30' },
+  { monto: 30_000, adquisicion: '2026-11-20', vencimiento: '2028-12-31' },
+  { monto: 40_000, adquisicion: '2026-11-25', vencimiento: '2028-12-31' },
+] as const;
+
+/**
+ * Unidad, centro de responsabilidad, persona y tarjetas propias de la prueba de los reportes (T9.2):
+ * `RP-<sufijo>` bajo el Biobío, con el centro `CP-<sufijo>`, la encargada «Encargada reportes
+ * <sufijo>», que tiene el rol «Encargado regional» sobre la unidad, y las tarjetas `E2P-<sufijo>-01`
+ * a `-04`. La encargada asigna la 3 y la 4 a su cargo. La cuenta `correo` recibe el rol «Auditor»
+ * solo sobre la unidad. Devuelve el folio de la asignación.
+ */
+async function prepararReportes(sufijo: string, correo: string): Promise<string> {
+  const adquisicion = await adquisicionDemo();
+  const codigo = `RP-${sufijo}`;
+  const correoDeLaEncargada = `encargada-reportes-${sufijo.toLowerCase()}@ejemplo.cl`;
+  const { centroId, encargadaId, tarjetas } = await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true, ruta: true, regionCodigo: true },
+    });
+    const unidad = await tx.unidadOrganizacional.create({
+      data: {
+        tipo: 'RESIDENCIA_FAMILIAR',
+        codigo,
+        nombre: `Unidad de reportes ${sufijo}`,
+        padreId: biobio.id,
+        regionCodigo: biobio.regionCodigo,
+        ruta: rutaHija(biobio.ruta, codigo),
+      },
+      select: { id: true },
+    });
+    const centro = await tx.centroResponsabilidad.create({
+      data: { codigo: `CP-${sufijo}`, nombre: `Centro de reportes ${sufijo}`, unidadId: unidad.id },
+      select: { id: true },
+    });
+    const encargada = await crearUsuarioConClave(tx, {
+      nombre: `Encargada reportes ${sufijo}`,
+      correo: correoDeLaEncargada,
+      clave: `clave-de-la-encargada-${sufijo}`,
+      unidadPrincipalId: unidad.id,
+    });
+    await asignarRolDeSistema(tx, {
+      usuarioId: encargada.id,
+      nombreDeRol: 'Encargado regional',
+      unidadId: unidad.id,
+    });
+    const cuenta = await tx.user.findUniqueOrThrow({
+      where: { email: correo },
+      select: { id: true },
+    });
+    await asignarRolDeSistema(tx, {
+      usuarioId: cuenta.id,
+      nombreDeRol: 'Auditor',
+      unidadId: unidad.id,
+    });
+    const creadas: string[] = [];
+    for (const [indice, datos] of TARJETAS_DE_REPORTES.entries()) {
+      const tarjeta = await tx.tarjeta.create({
+        data: {
+          identificador: `E2P-${sufijo}-${String(indice + 1).padStart(2, '0')}`,
+          ...adquisicion,
+          montoInicial: datos.monto,
+          fechaAdquisicion: new Date(`${datos.adquisicion}T00:00:00.000Z`),
+          fechaVencimiento: new Date(`${datos.vencimiento}T00:00:00.000Z`),
+          estado: 'DISPONIBLE',
+          unidadCustodiaId: unidad.id,
+        },
+        select: { id: true },
+      });
+      await tx.movimientoTarjeta.create({
+        data: {
+          tarjetaId: tarjeta.id,
+          tipo: 'REGISTRO',
+          estadoNuevo: 'DISPONIBLE',
+          unidadDestinoId: unidad.id,
+          monto: datos.monto,
+          fecha: new Date(),
+        },
+      });
+      creadas.push(tarjeta.id);
+    }
+    return { centroId: centro.id, encargadaId: encargada.id, tarjetas: creadas };
+  });
+  return asignarComo(correoDeLaEncargada, {
+    tarjetas: tarjetas.slice(2),
+    centroId,
+    responsableId: encargadaId,
+  });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -520,6 +621,13 @@ async function principal([comando, correo, ...resto]: string[]) {
       orderBy: { createdAt: 'desc' },
     });
     process.stdout.write(enlace.identifier.slice('reset-password:'.length));
+    return;
+  }
+
+  if (comando === 'reportes') {
+    const [cuenta] = resto;
+    if (!cuenta) throw new Error('Falta el correo');
+    process.stdout.write(await prepararReportes(correo, cuenta));
     return;
   }
 

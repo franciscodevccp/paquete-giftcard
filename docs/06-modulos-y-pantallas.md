@@ -211,6 +211,13 @@ El motor de reportes (T9.1) arma esa estructura a partir de la definición de ca
 - Los reportes no tienen búsqueda libre: la reemplaza el panel de parámetros. Se ordenan por columna y se paginan en el servidor, como los listados, y la fila «Total», al pie de la tabla, suma todas las páginas (RN-126).
 - «Guardar parámetros» llega con los reportes paramétricos (O.12, T12.4).
 
+«Reportes», en el menú principal, lleva al índice, con una entrada por reporte, su nombre exacto y lo que muestra (RN-124). Los reportes de tarjetas (T9.2) cuentan cada tarjeta una sola vez, en su unidad de referencia. Supuestos de cada uno, porque las bases no los precisan:
+
+- «Reporte de tarjetas adquiridas» (H.1): una fila por proveedor y por orden de compra u otro origen, con la cantidad y el monto adquirido de las tarjetas registradas, en cualquier estado, que custodian las unidades elegidas. Filtros propios: «Proveedor» y «Tipo de origen». Con alcance nacional, cada fila da la misma cifra que el listado `/tarjetas` con ese proveedor, ese número de origen y esas fechas de adquisición (RN-129). Con un alcance menor, el listado suma además las tarjetas que la unidad custodió antes (`docs/03`, alcance de «Tarjeta»), y el reporte las cuenta en la unidad que hoy las custodia.
+- «Reporte de tarjetas disponibles» (H.2): una fila por unidad que custodia, con la cantidad, el monto disponible y el vencimiento más cercano de las tarjetas que hoy están Disponibles. Una tarjeta Disponible no tiene gastos ni reintegros: su monto disponible es su monto asignado. `docs/05` no le da fecha de referencia («Sin período»), pero todo reporte tiene período (RN-125): se aplica a la fecha de adquisición. La unidad lleva al listado de tarjetas con el estado Disponible, esa unidad y ese período, que muestra las mismas tarjetas.
+- «Reporte de tarjetas asignadas» (H.3): una fila por tarjeta de una asignación vigente, en la unidad de destino, con el folio, la fecha de asignación, el responsable, el centro de responsabilidad, el estado de la asignación, la fecha de entrega y el monto asignado. No cuenta las asignaciones anuladas ni las tarjetas que salieron de la suya al anularse (RN-06). Filtros propios: «Estado de la asignación» (Emitida, Entregada o Recibida) y «Centro de responsabilidad», con los centros del alcance. El identificador lleva a la ficha de la tarjeta, y el folio, al detalle de la asignación.
+- Los reportes de H.4 a H.11 se suman al índice cuando existan las rendiciones, los gastos y los saldos (fases 4 a 6).
+
 ## 11. Auditoría
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |

@@ -130,9 +130,10 @@ function texto(html: string): string {
 }
 
 describe('H.8 H.9 H.10 pantalla de reporte', () => {
-  test('H.8 muestra el título de las bases, la descripción y el panel de parámetros', () => {
+  test('H.8 muestra el título de las bases, la descripción, el panel de parámetros y el regreso al índice', () => {
     const html = pantalla();
 
+    expect(html).toMatch(/<a [^>]*href="\/reportes"[^>]*>.*Reportes<\/a>/);
     expect(html).toContain('<h1 class="text-2xl font-semibold">Reporte de prueba</h1>');
     expect(html).toContain('Las tarjetas de prueba, con su estado y su monto.');
     expect(html).toContain('aria-labelledby="parametros-reporte-de-prueba"');

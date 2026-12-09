@@ -68,7 +68,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
 ### Fase 9. Reportes (sáb 12/12)
 - [x] T9.1 Motor de reportes · H.8, H.9, H.10
-- [ ] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
+- [~] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
 - [ ] T9.3 Exportación a Excel y PDF · H.12, H.13
 ### Fase 10. Soporte, entrega de información y ayuda (dom 13/12)
 - [ ] T10.1 Plataforma de tickets · K.2, K.3, K.4, K.5, K.6, K.7, K.9
@@ -416,6 +416,16 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - H.8, H.9 y H.10 siguen «Pendiente»: todo reporte ya tiene los filtros de período, región y unidad, pero faltan los reportes de resumen `/reportes/por-periodo`, `/reportes/por-region` y `/reportes/por-residencia-o-programa`. Su resumen incluye las rendiciones (`docs/01`, H.8) y su fecha es «según el movimiento» (`docs/05`, sección 10), así que esperan a las fases 4 a 6, igual que H.4 a H.7 y H.11.
   - T9.3: la exportación de un reporte usa el mismo motor sin página (`ejecutar` con `pagina` nula) y el alcance de `reportes.exportar` junto con el de `reportes.ver`.
   - «Guardar parámetros» (`docs/06`, «10. Reportes», punto 5) es de O.12 y llega con T12.4.
+- 09/12 · Carril 3 · Los once reportes (T9.2), por ahora H.1, H.2 y H.3, que leen tarjetas y asignaciones. La tarea queda `[~]`: H.4 a H.7 y H.11 necesitan las rendiciones y los saldos de las fases 4 a 6, y H.8 a H.10, sus reportes de resumen, que suman las rendiciones. Decisiones y supuestos, ya pasados a `docs/06` («10. Reportes»):
+  - `/reportes` es el índice, con una entrada por reporte, su nombre exacto y su descripción (RN-124), y cada reporte tiene el enlace de regreso «Reportes». El menú sigue con la sola entrada «Reportes», que lleva al índice, como dice la tabla de `docs/06`.
+  - Cada reporte cuenta cada tarjeta una sola vez, en su unidad de referencia: H.1 y H.2, en la que hoy la custodia; H.3, en la unidad de destino de la asignación. Con alcance nacional, las cifras coinciden con el listado equivalente (RN-129); con un alcance menor, el listado de tarjetas muestra además las que la unidad custodió antes.
+  - H.1: una fila por proveedor y orden de compra u otro origen, con cantidad y monto, de las tarjetas en cualquier estado; filtros «Proveedor» y «Tipo de origen». H.2: una fila por unidad que custodia, con cantidad, monto y próximo vencimiento, y un enlace al listado de tarjetas Disponibles de esa unidad. H.3: una fila por tarjeta de una asignación vigente (sin anuladas ni tarjetas que salieron de la suya), con folio, fecha, responsable, centro, estado de la asignación, fecha de entrega y monto; filtros «Estado de la asignación» y «Centro de responsabilidad», y enlaces a la ficha y a la asignación.
+  - **Para el carril 1 (regla común):** `docs/05`, sección 10, dice «Sin período» para el reporte de tarjetas disponibles, pero RN-125 exige período en todos. Supuesto aplicado: el período se aplica a la fecha de adquisición. Si se confirma, anotarlo en esa tabla de `docs/05`.
+  - Volumen: `tests/integracion/reportes-de-tarjetas.test.ts` carga 32.500 tarjetas y 10.834 asignaciones, y cada reporte, con sus opciones, responde bajo 5 s con y sin filtros, en la primera página y en la 400.
+- 09/12 · Carril 3 · Avisos para tareas siguientes, derivados de T9.2:
+  - Fases 4 a 6: H.4 a H.7, H.11 y los resúmenes de H.8 a H.10 se escriben como definiciones en `src/server/reportes/` y se suman a `catalogo.ts`. H.3 toma como vigentes las asignaciones «Emitida», «Entregada» y «Recibida» con `activa: true` (`ESTADOS_VIGENTES` en `tarjetas-asignadas.ts`): si T6.2, T6.3 o T6.4 agregan un estado a la asignación o sacan tarjetas de ella, revisar ese filtro. H.2 toma el monto asignado como disponible, porque una Disponible no tiene gastos: si una tarjeta reintegrada o reemitida vuelve a Disponible con otro saldo, pasarlo a RN-69.
+  - Las pruebas de extremo a extremo de los reportes crean en la base local, por corrida y perfil, un usuario con el rol «Auditor» sobre una unidad propia bajo el Biobío, con su centro, una encargada con el rol «Encargado regional», cuatro tarjetas y una asignación, y con `E2E_URL` se omiten.
+  - **Para el carril 1 (pruebas de extremo a extremo con cinco carriles):** con el servidor que levanta Playwright, la preparación de la sesión (`tests/e2e/sesion.setup.ts`) falló dos veces seguidas: después de «Ingresar», el botón seguía en «Ingresando…» al vencer los 5 s de `toHaveURL(/\/inicio$/)`. La causa es la compilación en frío con el equipo cargado: la primera petición a `/ingresar` tardó 13,8 s. Con el servidor del carril ya levantado (`pnpm entorno pnpm dev`), que Playwright reutiliza, la preparación pasó en 5,2 s y la prueba de los reportes, en los tres perfiles y a 360 píxeles. `sesion.setup.ts` e `ingresar()` (`tests/e2e/utilidades/plataforma.ts`) son comunes y no se tocaron: conviene que esperen la dirección con `waitForURL`, como ya se hizo con las pestañas (aviso de T2.4).
 
 ## Bitácora de sesiones
 
