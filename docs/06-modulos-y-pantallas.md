@@ -204,6 +204,13 @@ Todas las pantallas de reporte tienen la misma estructura:
 4. Botones «Exportar a Excel» y «Exportar a PDF» (H.12, H.13).
 5. «Guardar parámetros».
 
+El motor de reportes (T9.1) arma esa estructura a partir de la definición de cada reporte, en `src/server/reportes/`: su nombre, la fecha a la que se aplica el período, sus filtros propios, sus columnas con sus totales y su consulta. Agregar un reporte es escribir su definición y sumarla a `src/server/reportes/catalogo.ts`; la dirección `/reportes/<clave>`, la pantalla, los parámetros, el alcance y los totales los pone el motor. Supuestos de los parámetros comunes, porque las bases no los precisan:
+
+- «Desde» y «Hasta» son días de Chile y se aplican a la fecha de referencia del reporte (`docs/05`, sección 10), con los dos días incluidos. Si «Desde» es posterior a «Hasta», el reporte no se calcula y la pantalla pide corregir el período.
+- «Región» ofrece las regiones de las unidades del alcance de `reportes.ver`, y «Unidad», esas unidades, también las desactivadas, que pueden tener historia. La unidad elegida incluye las que dependen de ella: una dirección regional suma sus residencias y programas. Una unidad fuera del alcance no devuelve nada.
+- Los reportes no tienen búsqueda libre: la reemplaza el panel de parámetros. Se ordenan por columna y se paginan en el servidor, como los listados, y la fila «Total», al pie de la tabla, suma todas las páginas (RN-126).
+- «Guardar parámetros» llega con los reportes paramétricos (O.12, T12.4).
+
 ## 11. Auditoría
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |

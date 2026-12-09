@@ -67,7 +67,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T8.2 Trazabilidad documental · I.8
 - [ ] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
 ### Fase 9. Reportes (sáb 12/12)
-- [ ] T9.1 Motor de reportes · H.8, H.9, H.10
+- [x] T9.1 Motor de reportes · H.8, H.9, H.10
 - [ ] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
 - [ ] T9.3 Exportación a Excel y PDF · H.12, H.13
 ### Fase 10. Soporte, entrega de información y ayuda (dom 13/12)
@@ -404,6 +404,17 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Las migraciones se crean con `pnpm entorno pnpm exec prisma migrate dev --create-only` y se aplican con `pnpm entorno pnpm db:migrar`: se comprobó que corren sin terminal interactiva. Cada carril trae `main` antes de crear una, y dos carriles no cambian las mismas tablas.
   - Supuesto: solo el carril 1 integra las ramas en `main`, en el equipo y sin subirlas, con la autorización de la persona.
   - Windows no borra con Git una copia de trabajo con `node_modules` (rutas largas). La copia temporal se vació con `robocopy` y una carpeta vacía (`/MIR`).
+- 09/12 · Carril 3 · Al preparar el carril, `pnpm verificar` fallaba en «BASE escribe y lee en la base de pruebas con el usuario de la aplicación», que esperaba `giftcard_pruebas` y en un carril recibe `giftcard_c3_pruebas`. Se corrigió en un commit aparte («Carril 3: la prueba de la base acepta la base de pruebas del carril») con el mismo cambio, byte a byte, que el carril 2 tenía en su copia: al integrar no debería chocar.
+- 09/12 · Carril 3 · Motor de reportes (T9.1). Decisiones y supuestos, ya pasados a `docs/06` («10. Reportes»):
+  - Cada reporte es una definición declarativa en `src/server/reportes/`: su nombre de las bases, la fecha a la que se aplica el período, sus filtros propios, sus columnas con sus totales y su consulta. Es de «detalle» (una fila por registro: su consulta ordena, pagina y suma en la base) o de «resumen» (una fila por grupo: el motor ordena, pagina y suma). `definirReporte` rechaza al cargarla una definición mal armada: sin totales (RN-126), con la primera columna totalizada, un total que no es cantidad ni monto, un orden por defecto no ordenable o un filtro con el nombre de un parámetro común.
+  - El motor pone el permiso y el alcance de `reportes.ver`, el período, la región, la unidad, el orden, la paginación, la fila «Total» y la pantalla común `/reportes/[reporte]` (`PantallaDeReporte`). Una clave que no está en `src/server/reportes/catalogo.ts` responde 404. Las celdas toman el formato de su tipo con los formateadores comunes (`src/lib/reportes.ts`), que usarán también las exportaciones de T9.3.
+  - Supuestos (regla 13): el período son días de Chile sobre la fecha de referencia, con los dos días incluidos, y si «Desde» es posterior a «Hasta» el reporte no se calcula; la unidad elegida incluye las que dependen de ella; las opciones de región y unidad son las del alcance, también las unidades desactivadas; sin búsqueda libre; la fila «Total» suma todas las páginas.
+  - El catálogo queda vacío hasta T9.2: T9.1 no tiene una pantalla a la que se llegue desde el menú ni prueba de extremo a extremo propia, que llega con los primeros reportes. Lo prueban dos reportes que existen solo en `tests/integracion/reportes.test.ts`, uno de detalle y otro de resumen, sin otro código.
+  - Piezas comunes: `TablaPaginada` acepta una fila de totales (`pie`), y `FiltrosDeListado` puede ir sin búsqueda (`conBusqueda`).
+- 09/12 · Carril 3 · Avisos para tareas siguientes, derivados de T9.1:
+  - H.8, H.9 y H.10 siguen «Pendiente»: todo reporte ya tiene los filtros de período, región y unidad, pero faltan los reportes de resumen `/reportes/por-periodo`, `/reportes/por-region` y `/reportes/por-residencia-o-programa`. Su resumen incluye las rendiciones (`docs/01`, H.8) y su fecha es «según el movimiento» (`docs/05`, sección 10), así que esperan a las fases 4 a 6, igual que H.4 a H.7 y H.11.
+  - T9.3: la exportación de un reporte usa el mismo motor sin página (`ejecutar` con `pagina` nula) y el alcance de `reportes.exportar` junto con el de `reportes.ver`.
+  - «Guardar parámetros» (`docs/06`, «10. Reportes», punto 5) es de O.12 y llega con T12.4.
 
 ## Bitácora de sesiones
 
