@@ -103,7 +103,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T15.5 Prueba de acceso externo · persona
 ### Fase 16. Oferta (dom 20 y lun 21/12)
 - [ ] T16.1 Video demostrativo · persona
-- [ ] T16.2 Propuesta técnica · J.6, J.7, J.8, J.11, K.1, K.17, L.7, L.10, L.11, L.12, L.13, L.14, L.15, L.16, L.17, L.18 · ambos
+- [~] T16.2 Propuesta técnica · J.6, J.7, J.8, J.11, K.1, K.17, L.7, L.10, L.11, L.12, L.13, L.14, L.15, L.16, L.17, L.18 · ambos
 - [ ] T16.3 Anexos · persona
 - [ ] T16.4 Documento de credenciales de la DEMO · ambos
 - [ ] T16.5 Envío de la oferta · persona
@@ -435,6 +435,13 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T10.3 o T14.4: si falla el respaldo diario, nadie se entera. Queda en `journalctl -u giftcard-respaldo` y sin «verificado» en el listado. Sumarlo al monitor o a `/api/salud`.
   - T14.4: completar y ensayar `recuperacion.md`, «Servidor nuevo».
   - Base local compartida: con varios carriles corriendo pruebas, un `DROP DATABASE` (también el de la base sombra de `prisma migrate dev`) puede esperar minutos un punto de control. El primer `pnpm verificar` de T8.3 se cortó cuando la base se detuvo a las 00:41, y pasó al repetirlo.
+- 09/12 · Carril 5 · Propuesta técnica (T16.2): borrador en `docs/oferta/propuesta-tecnica.md`, con la estructura de `docs/12`, sección 10, y la tabla de dónde se acredita cada requisito de las letras J, K y L. Supuestos y avisos:
+  - `docs/oferta/` es una carpeta nueva, para los documentos de la fase 16 (también el de credenciales de T16.4). Falta sumarla a la tabla de `CLAUDE.md` (carril 1).
+  - Cada uno de los 60 requisitos de tipo Servicio o Mixto (A.3, I.9 y las letras J, K y L) tiene su párrafo en el borrador. Las rutas de la DEMO de su sección 2.2 se comprueban en T15.1: varias son de módulos que todavía no existen.
+  - Los requisitos de T16.2 siguen «Pendiente» en la matriz, con la sección del borrador en «Evidencia». «Documentado» lo marca la persona al revisarlo.
+  - **Pendiente (persona):** revisar el borrador. Su sección final, «Notas para la revisión», lista lo que hay que decidir (K.14 y las mantenciones avisadas, la retención si el contrato se renueva, eliminar la información después de la entrega, el ambiente de las capacitaciones, el OCR fuera de Chile y las respuestas del foro) y los datos que faltan, marcados `[PENDIENTE: …]` (oferente, casilla de soporte, video, equipo y minutos del video).
+  - Al final se agregan los resultados de la prueba de volumen (T14.3, anexo A), el ensayo de restauración en el servidor (anexo B) y la tabla de los requisitos A a I con los minutos del video (T16.1).
+  - Compromisos del borrador que la operación debe cumplir: respaldos fuera del servidor y uno mensual durante todo el plazo contractual (hoy 24 meses: si el contrato se renueva, ampliar `RETENCION_DE_RESPALDOS`); puesta en producción planificada para el día hábil 25, con el máximo de 30; capacitaciones a PP + 2 y PP + 4, y su presentación y grabación a más tardar dos días hábiles después de cada sesión.
 
 ## Bitácora de sesiones
 
