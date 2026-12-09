@@ -20,6 +20,7 @@ export const MODULOS_DE_LA_BITACORA = {
   asignaciones: 'Asignación y entrega',
   documentos: 'Documentos',
   alertas: 'Alertas',
+  correos: 'Correos',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -54,6 +55,8 @@ export const ACCIONES_DE_LA_BITACORA = {
   VERIFICAR: 'Verificar documento',
   MARCAR_LEIDA: 'Marcar notificación como leída',
   MARCAR_TODAS_LEIDAS: 'Marcar todas las notificaciones como leídas',
+  GUARDAR_PREFERENCIAS: 'Guardar preferencias de notificación',
+  ENVIAR_ALERTA_DE_PRUEBA: 'Enviar alerta de prueba',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -98,6 +101,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Documento: { nombre: 'Documento' },
   ReglaAlerta: { nombre: 'Regla de alerta', ficha: '/administracion/alertas' },
   Notificacion: { nombre: 'Notificación' },
+  CorreoEnviado: { nombre: 'Correo enviado' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -268,6 +272,8 @@ const CAMPOS: Record<string, string> = {
   alResponsable: 'Avisar al responsable',
   rolesDestinatarios: 'Roles destinatarios',
   notificaciones: 'Notificaciones',
+  preferencias: 'Preferencias de notificación',
+  destinatario: 'Destinatario',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

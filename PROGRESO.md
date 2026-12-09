@@ -61,7 +61,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 ### Fase 7. Alertas y notificaciones (vie 11/12)
 - [~] T7.1 Motor de alertas · F.6, F.7, I.1, I.2, I.3, I.4
 - [x] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
-- [ ] T7.3 Alertas por correo · O.14, K.2
+- [~] T7.3 Alertas por correo · O.14, K.2
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
 - [ ] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
 - [ ] T8.2 Trazabilidad documental · I.8
@@ -442,6 +442,21 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Carril 1: `/inicio` suma la sección «Alertas activas». Los pendientes y los accesos directos se agregan sin quitarla.
   - Carril 2, T10.1: una notificación de ticket (fila de `notificacion` con `url` interna y sin `alertaId`) aparece sola en la campana y en `/notificaciones`, y se marca como leída con las mismas acciones (`src/server/acciones/alertas.ts`).
   - T14.3: medir `/alertas`, sus contadores y la campana con el volumen de la prueba. Filtran por la ruta de la unidad con `startsWith`, como el resto de los listados, y usan los índices (`estado`, `unidad_id`) y (`tipo`, `estado`) de `alerta`.
+- 09/12 · Carril 4 · Alertas por correo (T7.3). Decisiones y supuestos, ya pasados a `docs/02`, `docs/04`, `docs/05`, `docs/06`, `docs/07` y `docs/08`:
+  - Bandeja de salida `correo_enviado` (migración `20261209112404_correo_y_preferencias`). Cada correo se guarda en la transacción de la alerta o de la acción que lo pide, y se envía apenas se confirma (`despues` de la tarea y de la acción). La tarea `correo.enviar` envía cada cinco minutos lo que quedó en cola. Un error pasajero se reintenta con al menos un minuto de espera, hasta 3 intentos; uno definitivo deja «Error». La clave de idempotencia de Resend es el identificador del correo, y un solo proceso toma cada envío (`updateMany` que compara los intentos).
+  - Preferencias por persona y tipo de alerta en `/mi-cuenta/notificaciones` (`preferencia_notificacion`): en la plataforma, por correo, y el correo al momento o en el resumen diario de las 08:00 (`correo.resumen_diario`). Sin elegir, rige: en la plataforma y por correo, al momento (supuesto). La regla manda sobre la preferencia, y «Bitácora alterada» siempre llega en la plataforma (`CHECK`).
+  - `/administracion/correos`: la bandeja y «Enviar alerta de prueba a mi correo», con `admin.correos` nacional y hasta 10 por hora (supuesto).
+  - DEMO: dominios permitidos exactos y tope por día de Chile, revisados al dejar el correo en la bandeja. Lo que excede queda «Bloqueado en la DEMO», sin intentos. Supuesto: con operaciones simultáneas, el tope puede pasarse por pocos correos.
+  - Recuperación de acceso (aviso de T1.2): pasa por la bandeja sin guardar el contenido y se envía en segundo plano (`src/server/segundo-plano.ts`), sin que la respuesta lo espere. No se reintenta: si falla, o si sigue en cola a los 10 minutos, queda con «Error». Se cierra el aviso de T1.2 para T7.3.
+  - El adaptador de consola, fuera de desarrollo, ya no da por enviado un correo: responde un error definitivo, y la bandeja muestra que no salió.
+  - `resend` 6.41.0, que ya estaba en `docs/07`, entra a `package.json`. Las pruebas usan el adaptador en memoria, y la del adaptador de Resend reemplaza la biblioteca con `vi.mock`.
+  - T7.3 queda `[~]`: el envío real espera la clave de Resend y el dominio verificado (T0.7, persona). O.14 pasa a «Construido»; K.2 sigue «Pendiente» hasta T10.1.
+- 09/12 · Carril 4 · Avisos para tareas siguientes, derivados de T7.3:
+  - Carril 2, T10.1 (K.2): un correo de ticket se deja en la bandeja con `encolarCorreos` dentro de la transacción y se envía en el `despues` de la acción con `enviarCorreoDeLaBandeja`, como la alerta de prueba (`src/server/acciones/definiciones/correos.ts`). Su plantilla nueva se agrega a `PlantillaCorreo` con `ALTER TYPE "PlantillaCorreo" ADD VALUE` en su propia migración.
+  - T0.7 (persona) y despliegue: `CORREO_PROVEEDOR=resend`, `RESEND_API_KEY` y `CORREO_REMITENTE` con el dominio verificado, en la aplicación y en el contenedor `worker`, que envía los correos de las alertas y los resúmenes. En la DEMO, `DEMO_DOMINIOS_CORREO_PERMITIDOS` con `servicioproteccion.gob.cl` y el nuestro, y `DEMO_TOPE_CORREOS_DIA`.
+  - T14.2: el reinicio diario de la DEMO también vacía la bandeja de salida y las preferencias.
+  - T14.3: medir `correo.resumen_diario` y la bandeja con el volumen de la prueba.
+  - Pruebas de extremo a extremo: la de reglas (RN-95) deja siempre encendido el correo de «Tarjeta por vencer»; una corrida fallida anterior lo había dejado apagado en la base del carril. Las de correos crean en la base local, por corrida y perfil, los datos de la prueba de alertas y un administrador, y con `E2E_URL` se omiten. En el equipo el proceso de trabajos no corre, así que el correo de una alerta queda «En cola».
 
 ## Bitácora de sesiones
 

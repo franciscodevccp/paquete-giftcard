@@ -175,7 +175,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
 | K.1 | Servicio formal de soporte técnico durante toda la vigencia contractual | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | | |
+| K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | El canal de correo existe desde T7.3: la bandeja de salida de `/administracion/correos`. Los correos de los tickets llegan con T10.1 | |
 | K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Pendiente | | |
 | K.4 | Registro de incidencias | Mixto | T10.1 | 21 | Pendiente | | |
 | K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Pendiente | | |
@@ -242,7 +242,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | O.11 | Gráficos de uso y ejecución | 4 | T12.2 | 20 | Pendiente | | |
 | O.12 | Reportes paramétricos | 6 | T12.4 | 15 | Pendiente | | |
 | O.13 | Reportes personalizados | 6 | T12.5 | 15 | Pendiente | | |
-| O.14 | Alertas automáticas por correo electrónico | 4 | T0.7, T7.3 | 17 | Pendiente | | |
+| O.14 | Alertas automáticas por correo electrónico | 4 | T0.7, T7.3 | 17 | Construido | Cada alerta llega también por correo, con su tipo, registro, unidad, plazo y enlace directo, apenas la genera la tarea de cada hora; cada persona elige en `/mi-cuenta/notificaciones` si la recibe en la plataforma, por correo, al momento o en el resumen diario de las 08:00; `/administracion/correos` muestra la bandeja de salida con su estado y «Enviar alerta de prueba a mi correo», y en la DEMO limita los dominios y el total diario. El envío real espera la clave de Resend (T0.7). Llega a la DEMO al cerrar la fase 7 | |
 | O.15 | Gestión documental avanzada | 7 | T11.2 | 19 | Pendiente | | |
 | O.16 | Búsqueda avanzada de documentos | 7 | T11.3 | 19 | Pendiente | | |
 

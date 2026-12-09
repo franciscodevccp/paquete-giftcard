@@ -5,9 +5,12 @@ import {
   ANTIGUEDADES_DE_ALERTA,
   enlaceDeAlerta,
   LECTURAS_DE_NOTIFICACION,
+  PREFERENCIA_INICIAL,
   SEVERIDADES_DE_ALERTA,
+  SIEMPRE_EN_LA_PLATAFORMA,
   TIPOS_DE_ALERTA,
   TONO_DE_SEVERIDAD,
+  type PreferenciaDeNotificacion,
   type ResumenDeLaCampana,
 } from '@/lib/alertas';
 import type { TonoDeEstado } from '@/lib/estados';
@@ -17,7 +20,7 @@ import { DEFINICIONES_DE_ALERTA, PARAMETROS_DE_LAS_ALERTAS } from '@/server/aler
 import { db } from '@/server/db';
 import { leerParametros } from '@/server/parametros';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
-import type { ContextoDeUsuario } from '@/server/permisos/contexto';
+import { vigentesEn, type ContextoDeUsuario } from '@/server/permisos/contexto';
 import {
   exigirPermiso,
   exigirPermisoNacional,
@@ -33,6 +36,7 @@ import {
  * - El centro de alertas muestra las de las unidades en el alcance de `alertas.ver` (RN-96).
  * - Las notificaciones son de cada persona: cada una ve solo las suyas, con `alertas.ver`.
  * - Las reglas valen para toda la institución: se ven y se editan con `alertas.configurar` nacional.
+ * - Las preferencias de notificación son de cada persona, con `alertas.ver` (T7.3, O.14).
  */
 
 const PERMISO_PARA_VER: ClaveDePermiso = 'alertas.ver';
@@ -516,4 +520,79 @@ export async function rolesParaDestinatarios(usuario: ContextoDeUsuario): Promis
     select: { id: true, nombre: true },
   });
   return roles.map(({ id, nombre }) => ({ valor: id, etiqueta: nombre }));
+}
+
+// Preferencias de notificación (T7.3, O.14)
+
+/** La preferencia de la persona para un tipo de alerta, con lo que su regla dice del tipo. */
+export type PreferenciaDelTipo = PreferenciaDeNotificacion & {
+  tipo: TipoAlerta;
+  nombre: string;
+  descripcion: string;
+  /** Si la persona la eligió; si no, rige la inicial. */
+  guardada: boolean;
+  /** La regla del tipo (RN-95): si se genera y por qué canales avisa. */
+  regla: { activa: boolean; canalPlataforma: boolean; canalCorreo: boolean };
+  /** «Bitácora alterada» siempre llega en la plataforma: es un control de seguridad. */
+  plataformaObligatoria: boolean;
+};
+
+/**
+ * Las preferencias de notificación del usuario, por tipo de alerta, en el orden de docs/05, sección
+ * 6. Muestra los tipos que le pueden llegar: los que avisan al responsable del registro y los que
+ * tienen como destinatario uno de sus roles vigentes y activos. También los que ya eligió, aunque hoy
+ * no le lleguen.
+ */
+export async function preferenciasDeNotificacion(
+  usuario: ContextoDeUsuario,
+): Promise<PreferenciaDelTipo[]> {
+  exigirPermiso(usuario, PERMISO_PARA_VER);
+  const [reglas, roles, guardadas] = await Promise.all([
+    db.reglaAlerta.findMany({
+      select: {
+        tipo: true,
+        activa: true,
+        canalPlataforma: true,
+        canalCorreo: true,
+        alResponsable: true,
+        roles: { select: { rolId: true } },
+      },
+    }),
+    db.usuarioRol.findMany({
+      where: { usuarioId: usuario.id, rol: { activo: true }, ...vigentesEn(new Date()) },
+      select: { rolId: true },
+    }),
+    db.preferenciaNotificacion.findMany({
+      where: { usuarioId: usuario.id },
+      select: { tipoAlerta: true, plataforma: true, correo: true, modoCorreo: true },
+    }),
+  ]);
+  const reglaDe = new Map(reglas.map((regla) => [regla.tipo, regla]));
+  const misRoles = new Set(roles.map(({ rolId }) => rolId));
+  const guardadaDe = new Map(
+    guardadas.map(({ tipoAlerta, ...preferencia }) => [tipoAlerta, preferencia]),
+  );
+
+  return TIPOS_DEFINIDOS.flatMap((tipo): PreferenciaDelTipo[] => {
+    const regla = reglaDe.get(tipo);
+    if (!regla) return [];
+    const guardada = guardadaDe.get(tipo);
+    const leLlega = regla.alResponsable || regla.roles.some(({ rolId }) => misRoles.has(rolId));
+    if (!leLlega && !guardada) return [];
+    return [
+      {
+        tipo,
+        nombre: TIPOS_DE_ALERTA[tipo].nombre,
+        descripcion: TIPOS_DE_ALERTA[tipo].descripcion,
+        ...(guardada ?? PREFERENCIA_INICIAL),
+        guardada: guardada !== undefined,
+        regla: {
+          activa: regla.activa,
+          canalPlataforma: regla.canalPlataforma,
+          canalCorreo: regla.canalCorreo,
+        },
+        plataformaObligatoria: tipo === SIEMPRE_EN_LA_PLATAFORMA,
+      },
+    ];
+  });
 }

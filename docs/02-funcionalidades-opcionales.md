@@ -371,6 +371,8 @@ Cada gráfico tiene filtros de período y unidad, la opción «Ver datos» con l
 
 **Cómo la comprueba la comisión.** Ve la bandeja de salida con el perfil administrador. Con «Enviar alerta de prueba a mi correo» recibe una alerta real en su casilla institucional.
 
+**Avance.** T7.3 construye la bandeja de salida, el adaptador de Resend, las plantillas, las preferencias en «Mi cuenta», el resumen diario de las 08:00, la alerta de prueba y los límites de la DEMO (`docs/05-reglas-de-negocio.md`, sección 6). Cada correo se envía apenas se confirma la alerta, y la tarea `correo.enviar` reintenta los que quedaron en cola. El envío real espera la clave de Resend y el dominio verificado (T0.7): sin ellos, la DEMO deja cada correo con «Error» en la bandeja.
+
 ---
 
 ## O.15 Gestión documental avanzada (7 puntos)

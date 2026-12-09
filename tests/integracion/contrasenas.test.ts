@@ -6,6 +6,7 @@ import { cambiarClave, restablecerClave, solicitarRecuperacion } from '@/server/
 import { reemplazarCorreo } from '@/server/correo';
 import { crearCorreoEnMemoria } from '@/server/correo/memoria';
 import { db } from '@/server/db';
+import { terminarSegundoPlano } from '@/server/segundo-plano';
 import {
   ErrorDeIngresoRechazado,
   ErrorDeNegocio,
@@ -57,8 +58,12 @@ async function ingresarConSesion(clave = CLAVE) {
 
 const correo = crearCorreoEnMemoria();
 
-/** Código del enlace del último correo: viaja después de `#token=`. */
-function codigoDelUltimoCorreo(): string {
+/**
+ * Código del enlace del último correo: viaja después de `#token=`. El correo sale en segundo plano
+ * (T7.3): antes espera que termine de enviarse.
+ */
+async function codigoDelUltimoCorreo(): Promise<string> {
+  await terminarSegundoPlano();
   const texto = correo.enviados.at(-1)?.texto ?? '';
   const codigo = /#token=([^\s]+)/.exec(texto)?.[1];
   if (!codigo) throw new Error('El correo no trae el enlace');
@@ -82,7 +87,9 @@ beforeEach(async () => {
   }));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Ningún correo en segundo plano queda corriendo para la prueba siguiente.
+  await terminarSegundoPlano();
   reemplazarCorreo(undefined);
 });
 
@@ -112,6 +119,7 @@ describe('B.7 recuperación de acceso', () => {
       'Si el correo corresponde a una cuenta, le enviamos un enlace para crear una nueva contraseña. El enlace vence en 30 minutos y sirve una sola vez.',
     );
     // Solo la cuenta activa recibe el enlace, y cada solicitud queda registrada.
+    await terminarSegundoPlano();
     expect(correo.enviados.map((mensaje) => mensaje.para)).toEqual([CORREO]);
     const solicitudes = await db.registroAcceso.findMany({
       where: { evento: 'RECUPERACION_SOLICITADA' },
@@ -128,21 +136,36 @@ describe('B.7 recuperación de acceso', () => {
   test('B.7 el enlace llega al correo de la cuenta y vence a los 30 minutos', async () => {
     await solicitarRecuperacion({ correo: CORREO }, contextoDeRecuperacion());
 
+    await terminarSegundoPlano();
     const [mensaje] = correo.enviados;
     expect(mensaje?.para).toBe(CORREO);
     expect(mensaje?.asunto).toMatch(/^Recuperación de acceso · /);
     expect(mensaje?.texto).toContain(`http://localhost:3000/restablecer-clave#token=`);
     expect(mensaje?.texto).toContain('dentro de los próximos 30 minutos');
+    // Pasa por la bandeja de salida sin guardar su contenido: el enlace vale como una contraseña.
+    expect(
+      await db.correoEnviado.findMany({
+        select: { plantilla: true, usuarioId: true, texto: true, html: true, estado: true },
+      }),
+    ).toEqual([
+      {
+        plantilla: 'RECUPERACION_DE_ACCESO',
+        usuarioId,
+        texto: null,
+        html: null,
+        estado: 'ENVIADO',
+      },
+    ]);
 
     const enlace = await db.verification.findFirstOrThrow();
-    expect(enlace.identifier).toBe(`reset-password:${codigoDelUltimoCorreo()}`);
+    expect(enlace.identifier).toBe(`reset-password:${await codigoDelUltimoCorreo()}`);
     const vigencia = enlace.expiresAt.getTime() - enlace.createdAt.getTime();
     expect(Math.abs(vigencia - 30 * 60 * 1000)).toBeLessThan(1000);
   });
 
   test('B.7 el enlace sirve una sola vez', async () => {
     await solicitarRecuperacion({ correo: CORREO }, contextoDeRecuperacion());
-    const token = codigoDelUltimoCorreo();
+    const token = await codigoDelUltimoCorreo();
 
     await restablecerClave({ token, clave: CLAVE_NUEVA }, { cabeceras: cabeceras(), ahora: T0 });
     expect(await db.verification.count()).toBe(0);
@@ -172,7 +195,7 @@ describe('B.7 recuperación de acceso', () => {
     await db.verification.updateMany({ data: { expiresAt: new Date('2026-01-01T00:00:00.000Z') } });
 
     const error = await restablecerClave(
-      { token: codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
+      { token: await codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
       { cabeceras: cabeceras(), ahora: T0 },
     ).catch((rechazo: unknown) => rechazo);
 
@@ -195,7 +218,7 @@ describe('B.7 recuperación de acceso', () => {
     await solicitarRecuperacion({ correo: CORREO }, contextoDeRecuperacion());
 
     await restablecerClave(
-      { token: codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
+      { token: await codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
       { cabeceras: cabeceras(), ahora: T0 },
     );
 
@@ -210,7 +233,7 @@ describe('B.7 recuperación de acceso', () => {
 
   test('B.7 la contraseña nueva cumple la política, y el enlace sigue sirviendo si no la cumple', async () => {
     await solicitarRecuperacion({ correo: CORREO }, contextoDeRecuperacion());
-    const token = codigoDelUltimoCorreo();
+    const token = await codigoDelUltimoCorreo();
     const restablecer = (clave: string) =>
       restablecerClave({ token, clave }, { cabeceras: cabeceras(), ahora: T0 });
 
@@ -231,6 +254,7 @@ describe('B.7 recuperación de acceso', () => {
     await expect(solicitarRecuperacion({ correo: CORREO }, limitado)).rejects.toThrow(
       ErrorLimiteExcedido,
     );
+    await terminarSegundoPlano();
     expect(correo.enviados).toHaveLength(0);
   });
 });

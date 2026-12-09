@@ -128,10 +128,11 @@
 | Exportaciones | 30 por usuario cada hora |
 | Verificación de documentos | 60 códigos por usuario cada hora (T3.4) |
 | OCR | 200 documentos por día en la DEMO |
-| Correo en la DEMO | Solo a dominios permitidos, con tope diario |
+| Correo en la DEMO | Solo a los dominios de `DEMO_DOMINIOS_CORREO_PERMITIDOS`, exactos, y hasta `DEMO_TOPE_CORREOS_DIA` correos por día de Chile. Lo que excede queda «Bloqueado en la DEMO» en la bandeja de salida (T7.3) |
+| Alerta de prueba por correo | 10 por usuario cada hora (T7.3) |
 | Búsqueda y reportes personalizados | Tiempo máximo de consulta y límite de filas |
 
-Los límites de ingreso, recuperación, subida, exportación y verificación están en `src/server/limites.ts`. Se cuentan en la memoria del proceso: sirven para un servidor con un solo proceso de aplicación, como la DEMO, y vuelven a cero al reiniciarlo.
+Los límites de ingreso, recuperación, subida, exportación, verificación y alerta de prueba están en `src/server/limites.ts`; los del correo en la DEMO, en `src/server/correo/limites.ts`. Se cuentan en la memoria del proceso: sirven para un servidor con un solo proceso de aplicación, como la DEMO, y vuelven a cero al reiniciarlo.
 
 ## 10. Dependencias y cadena de suministro
 
@@ -173,7 +174,7 @@ La DEMO debe seguir operativa desde el 21/12 hasta la adjudicación, aunque algu
 | Alguien borra o estropea los datos | No hay borrado físico. Además, los datos ficticios se restauran cada noche |
 | Alguien quita permisos al rol de demostración | Los roles de sistema se restauran en el reinicio nocturno |
 | Alguien cambia la contraseña del usuario de prueba de Entra | El reinicio nocturno la restablece, o un control diario avisa si el ingreso falla |
-| Uso de la DEMO para enviar correo no deseado | Destinatarios limitados a dominios permitidos y tope diario |
+| Uso de la DEMO para enviar correo no deseado | Destinatarios limitados a dominios permitidos y tope diario. El intento bloqueado queda registrado en la bandeja de salida (T7.3) |
 | Agotar la cuota de OCR o llenar el almacén | Topes diarios de OCR y de subidas. Limpieza en el reinicio |
 | Caída del servidor | Monitor externo cada minuto con aviso inmediato al teléfono. Reinicio automático de los contenedores |
 | Ataque de fuerza bruta o de carga | Límites de peticiones y protección de Cloudflare |

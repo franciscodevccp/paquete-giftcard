@@ -137,6 +137,7 @@ describe('B.3 B.4 textos de la auditoría', () => {
       'verificacion',
       ...['canalPlataforma', 'canalCorreo', 'alResponsable', 'rolesDestinatarios'],
       'notificaciones',
+      ...['preferencias', 'destinatario'],
     ];
     const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});
     expect(campos).toHaveLength(claves.length);

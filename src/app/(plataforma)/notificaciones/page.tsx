@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import {
   BotonMarcarLeida,
@@ -87,6 +88,12 @@ export default async function MisNotificaciones({
                 ? 'Tiene 1 notificación sin leer.'
                 : `Tiene ${formatearEntero(noLeidas)} notificaciones sin leer.`}
           </p>
+          <Link
+            href="/mi-cuenta/notificaciones"
+            className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline md:min-h-9"
+          >
+            Elegir cómo recibo las alertas
+          </Link>
         </div>
         {noLeidas > 0 && <BotonMarcarTodas />}
       </div>

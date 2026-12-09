@@ -76,6 +76,13 @@ const SECCIONES: readonly {
     permiso: 'alertas.configurar',
     nacional: true,
   },
+  {
+    titulo: 'Correos enviados',
+    descripcion: 'Bandeja de salida con el estado de cada correo, y envío de una alerta de prueba.',
+    ruta: '/administracion/correos',
+    permiso: 'admin.correos',
+    nacional: true,
+  },
 ];
 
 /** Administración: entrada a las secciones que permite el perfil del usuario. */

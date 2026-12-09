@@ -31,6 +31,12 @@ export type TareaProgramada = {
   tiempoMaximo?: number;
   /** Trabajo de la tarea. Devuelve un detalle breve para el registro, sin datos personales. */
   ejecutar: (contexto: ContextoDeTarea) => Promise<Prisma.InputJsonObject | null>;
+  /**
+   * Lo que sigue a la transacción ya confirmada, fuera de ella, como enviar los correos que la tarea
+   * dejó en la bandeja de salida (T7.3). Corre también si la franja ya se había ejecutado, así un
+   * reintento completa lo que quedó pendiente: debe poder repetirse sin duplicar efectos.
+   */
+  despues?: () => Promise<void>;
 };
 
 /**

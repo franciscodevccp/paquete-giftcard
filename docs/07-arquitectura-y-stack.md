@@ -281,7 +281,7 @@ Cada servicio externo tiene una interfaz y dos implementaciones: la real y una l
 |---|---|---|
 | Almacenamiento | Google Cloud Storage. Llega con T4.1 | Carpeta en disco. Desde T2.3 existe la interfaz con este adaptador (`src/server/almacenamiento/`), que usa también la DEMO, con el volumen del contenedor `app` |
 | OCR | Google Cloud Vision | Tesseract, o ninguno |
-| Correo | Resend | Consola y tabla `CorreoEnviado`. Desde T1.2 existe la interfaz con el adaptador de consola: en desarrollo escribe el correo completo; en otro ambiente solo deja constancia, sin el contenido, porque los enlaces de recuperación valen como una contraseña. Resend llega con T7.3 |
+| Correo | Resend | Consola y tabla `CorreoEnviado`. Desde T1.2 existe la interfaz con el adaptador de consola: en desarrollo escribe el correo completo; en otro ambiente solo deja constancia, sin el contenido, porque los enlaces de recuperación valen como una contraseña. Desde T7.3, el adaptador de Resend (`CORREO_PROVEEDOR=resend`) y la bandeja de salida; las pruebas usan el adaptador en memoria |
 | Firma | FirmaGob | Simulada (solo en pruebas; **nunca** en la DEMO) |
 
 ## Tareas en segundo plano
@@ -304,7 +304,7 @@ Cómo funciona (T0.6):
 | `sesiones.cerrar_vencidas` | Cada 15 minutos | Cierra y registra las sesiones vencidas por inactividad o por su vida máxima que nadie volvió a usar (B.3) |
 | `alertas.evaluar` | Cada hora | Genera, recuerda y resuelve alertas |
 | `tarjetas.vencer` | Diaria, 00:10 | Pasa a Vencida las tarjetas Disponibles, Asignadas o Bloqueadas cuyo vencimiento es anterior a hoy, con su movimiento y su evento en la bitácora a nombre de la plataforma (T2.2, RN-07) |
-| `correo.enviar` | Cola | Envía un correo y actualiza su estado |
+| `correo.enviar` | Cada 5 minutos | Envía los correos que quedaron en cola en la bandeja de salida y actualiza su estado. Los nuevos salen apenas se confirma su operación (T7.3) |
 | `correo.resumen_diario` | Diaria, 08:00 | Envía el resumen de alertas a quien lo eligió |
 | `ocr.procesar` | Cola | Lee un documento y guarda el texto y los datos |
 | `totales.verificar` | Diaria, 01:00 | Compara los totales guardados con el cálculo desde cero |
