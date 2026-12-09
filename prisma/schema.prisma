@@ -1187,6 +1187,7 @@ enum PlantillaCorreo {
   RESUMEN_DIARIO
   ALERTA_DE_PRUEBA
   RECUPERACION_DE_ACCESO
+  CAMBIO_DE_TICKET
 }
 
 /// Correo de la bandeja de salida (O.14; docs/04, «CorreoEnviado»): cada correo que la plataforma

@@ -177,7 +177,7 @@ La DEMO debe seguir operativa desde el 21/12 hasta la adjudicación, aunque algu
 | Alguien borra o estropea los datos | No hay borrado físico. Además, el reinicio de las 03:00 vuelve a armar la base con la semilla cada noche (`docs/09-datos-demo.md`, «Reinicio diario») |
 | Alguien quita permisos al rol de demostración | Los roles de sistema vuelven a la semilla con el reinicio nocturno |
 | Alguien cambia la contraseña del usuario de prueba de Entra | El reinicio nocturno la restablece, o un control diario avisa si el ingreso falla |
-| Uso de la DEMO para enviar correo no deseado | Destinatarios limitados a dominios permitidos y tope diario. El intento bloqueado queda registrado en la bandeja de salida (T7.3) |
+| Uso de la DEMO para enviar correo no deseado | Destinatarios limitados a dominios permitidos y tope diario. Todo correo de la plataforma pasa por la bandeja de salida, también los avisos de los tickets (K.2), y el intento bloqueado queda registrado en ella (T7.3) |
 | Agotar la cuota de OCR o llenar el almacén | Topes diarios de OCR (T11.1) y de subidas (sección 9). El reinicio borra los archivos que la base nueva no usa |
 | Caída del servidor | Monitor externo cada minuto con aviso inmediato al teléfono. Reinicio automático de los contenedores |
 | Ataque de fuerza bruta o de carga | Límites de peticiones y protección de Cloudflare. Con el proxy de Cloudflare activo, nginx toma la IP del usuario de `CF-Connecting-IP` solo si la petición llega desde las direcciones publicadas por Cloudflare, para que el límite por IP siga contando a cada persona |

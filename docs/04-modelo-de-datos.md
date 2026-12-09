@@ -457,7 +457,7 @@ T4.3 agrega `rendicionId`, `gastoId` y `ticketId` (este, para los adjuntos de un
 | `Alerta` | `tipo`, `severidad` (`INFORMATIVA`, `ADVERTENCIA`, `CRITICA`), `clave`, `estado` (`ACTIVA`, `RESUELTA`), `unidadId`, `tarjetaId` (opcional), `responsableId` (opcional), `titulo`, `detalle`, `generadaEn`, `ultimoRecordatorioEn`, `resueltaEn` |
 | `Notificacion` | `usuarioId`, `alertaId` (opcional), `titulo`, `cuerpo`, `url`, `leidaEn`, `creadaEn` |
 | `PreferenciaNotificacion` | `usuarioId`, `tipoAlerta` (únicos juntos), `plataforma`, `correo`, `modoCorreo` (`INMEDIATO`, `RESUMEN_DIARIO`), `actualizadoEn` |
-| `CorreoEnviado` | `destinatario`, `usuarioId` (opcional), `asunto`, `plantilla` (`ALERTA`, `RESUMEN_DIARIO`, `ALERTA_DE_PRUEBA`, `RECUPERACION_DE_ACCESO`), `texto`, `html`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `intentos`, `alertaId`, `creadoEn`, `ultimoIntentoEn`, `enviadoEn` |
+| `CorreoEnviado` | `destinatario`, `usuarioId` (opcional), `asunto`, `plantilla` (`ALERTA`, `RESUMEN_DIARIO`, `ALERTA_DE_PRUEBA`, `RECUPERACION_DE_ACCESO`, `CAMBIO_DE_TICKET`), `texto`, `html`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `intentos`, `alertaId`, `creadoEn`, `ultimoIntentoEn`, `enviadoEn` |
 
 Tipos de alerta: `RENDICION_PENDIENTE`, `PLAZO_POR_VENCER`, `PLAZO_VENCIDO`, `SALDO_POR_RECUPERAR`, `SALDO_PENDIENTE_DEVOLUCION`, `OBSERVACION_SIN_SUBSANAR`, `TARJETA_POR_VENCER`, `REVISION_PENDIENTE` y `BITACORA_ALTERADA` (adicional de T7.1: la verificación diaria encontró alterada la cadena de la bitácora).
 
@@ -552,6 +552,7 @@ Requisitos K.3 a K.18.
 - **Largos (supuestos):** título de 5 a 150 caracteres, descripción de 10 a 4.000, y comentarios, respuestas, soluciones y motivos hasta 4.000 (`CHECK`).
 - **Cambios:** la aplicación cambia solo la atención del ticket: estado, nivel, responsable, vencimientos, primera respuesta, solución, cierre, indicadores de cumplimiento y versión (privilegio por columna). Lo registrado (folio, quién, cuándo, unidad, título, descripción y categoría) no cambia. Cada cambio compara y aumenta `version`, salvo el comentario y la respuesta, que no deben perder lo escrito (`docs/05`, sección 9).
 - **Historial:** un `TicketEvento` por acción, solo de inserción (la aplicación no tiene `UPDATE` sobre la tabla). El comentario es de quien registró el ticket y la respuesta es de soporte. Si la acción cambió el estado, el evento guarda el anterior y el nuevo; la asignación guarda el nombre del responsable anterior y el del nuevo, la respuesta y la solución que toman un ticket sin responsable guardan el nombre de quien queda a cargo, y la reclasificación el código del nivel anterior y el del nuevo (`CHECK`). El comentario, la respuesta, la reclasificación, la solución y la reapertura llevan su texto (`CHECK`).
+- **Correos (K.2):** el aviso de cada cambio queda en `CorreoEnviado`, la bandeja de salida de T7.3, con la plantilla `CAMBIO_DE_TICKET` y la cuenta destinataria, sin `alertaId`.
 - **Adjuntos (K.4):** los documentos del ticket llegan con el almacén de documentos (T4.1), que agrega `ticketId` a `Documento`.
 
 ### Niveles de servicio y feriados (T10.2)

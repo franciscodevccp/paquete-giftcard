@@ -8,7 +8,10 @@ import {
   esquemaDeRespuesta,
   esquemaDeTicket,
 } from '@/lib/tickets';
-import { notificarCambioDeTicket } from '@/server/servicios/correos-de-tickets';
+import {
+  encolarCorreosDelCambio,
+  enviarCorreosDelCambio,
+} from '@/server/servicios/correos-de-tickets';
 import {
   asignarTicket,
   cerrarTicket,
@@ -29,7 +32,8 @@ import type { DefinicionDeAccion } from '../cliente';
  * servicio lo comprueba sobre la unidad del ticket. Las define este módulo y las publica
  * src/server/acciones/soporte.ts: así las pruebas las ejecutan con un usuario de prueba.
  *
- * Confirmado cada cambio, sale el correo a quien registró el ticket y a su responsable (K.2).
+ * Cada cambio deja en la bandeja de salida el correo a quien registró el ticket y a su responsable
+ * (K.2, O.14), en su misma transacción, y lo envía apenas se confirma.
  */
 
 function definicion<E, S>(def: DefinicionDeAccion<E, S>): DefinicionDeAccion<E, S> {
@@ -43,8 +47,9 @@ export const accionesDeSoporte = {
     descripcion: 'Registró un ticket',
     permiso: 'soporte.crear_ticket',
     esquema: esquemaDeTicket,
-    servicio: (entrada, ctx) => registrarTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await registrarTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
   comentarTicket: definicion({
     modulo: 'soporte',
@@ -52,8 +57,9 @@ export const accionesDeSoporte = {
     descripcion: 'Agregó un comentario a un ticket',
     permiso: 'soporte.crear_ticket',
     esquema: esquemaDeComentario,
-    servicio: (entrada, ctx) => comentarTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await comentarTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
   reabrirTicket: definicion({
     modulo: 'soporte',
@@ -61,8 +67,9 @@ export const accionesDeSoporte = {
     descripcion: 'Reabrió un ticket',
     permiso: 'soporte.crear_ticket',
     esquema: esquemaDeReapertura,
-    servicio: (entrada, ctx) => reabrirTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await reabrirTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
   asignarTicket: definicion({
     modulo: 'soporte',
@@ -70,8 +77,9 @@ export const accionesDeSoporte = {
     descripcion: 'Asignó el responsable de un ticket',
     permiso: 'soporte.gestionar',
     esquema: esquemaDeAsignacionDeTicket,
-    servicio: (entrada, ctx) => asignarTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await asignarTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
   responderTicket: definicion({
     modulo: 'soporte',
@@ -79,8 +87,9 @@ export const accionesDeSoporte = {
     descripcion: 'Respondió un ticket',
     permiso: 'soporte.gestionar',
     esquema: esquemaDeRespuesta,
-    servicio: (entrada, ctx) => responderTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await responderTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
   reclasificarTicket: definicion({
     modulo: 'soporte',
@@ -88,8 +97,9 @@ export const accionesDeSoporte = {
     descripcion: 'Reclasificó un ticket',
     permiso: 'soporte.gestionar',
     esquema: esquemaDeReclasificacion,
-    servicio: (entrada, ctx) => reclasificarTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await reclasificarTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
   resolverTicket: definicion({
     modulo: 'soporte',
@@ -97,8 +107,9 @@ export const accionesDeSoporte = {
     descripcion: 'Resolvió un ticket',
     permiso: 'soporte.gestionar',
     esquema: esquemaDeResolucion,
-    servicio: (entrada, ctx) => resolverTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await resolverTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
   cerrarTicket: definicion({
     modulo: 'soporte',
@@ -106,7 +117,8 @@ export const accionesDeSoporte = {
     descripcion: 'Cerró un ticket',
     permiso: 'soporte.gestionar',
     esquema: esquemaDeCierre,
-    servicio: (entrada, ctx) => cerrarTicket(entrada, ctx),
-    despues: notificarCambioDeTicket,
+    servicio: async (entrada, ctx) =>
+      encolarCorreosDelCambio(await cerrarTicket(entrada, ctx), ctx),
+    despues: enviarCorreosDelCambio,
   }),
 };

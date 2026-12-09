@@ -219,13 +219,14 @@ export const ESTADOS_DE_CORREO = {
 } as const satisfies Record<EstadoDeCorreo, { etiqueta: string; tono: TonoDeEstado }>;
 
 export type PlantillaDeCorreo =
-  'ALERTA' | 'RESUMEN_DIARIO' | 'ALERTA_DE_PRUEBA' | 'RECUPERACION_DE_ACCESO';
+  'ALERTA' | 'RESUMEN_DIARIO' | 'ALERTA_DE_PRUEBA' | 'RECUPERACION_DE_ACCESO' | 'CAMBIO_DE_TICKET';
 
 export const PLANTILLAS_DE_CORREO = {
   ALERTA: 'Alerta',
   RESUMEN_DIARIO: 'Resumen diario de alertas',
   ALERTA_DE_PRUEBA: 'Alerta de prueba',
   RECUPERACION_DE_ACCESO: 'Recuperación de acceso',
+  CAMBIO_DE_TICKET: 'Cambio de ticket',
 } as const satisfies Record<PlantillaDeCorreo, string>;
 
 export const esquemaDeAlertaDePrueba = z.object({
