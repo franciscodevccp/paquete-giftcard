@@ -11,7 +11,9 @@ export async function ingresar(page: Page, correo: string, clave: string): Promi
   await page.getByLabel('Correo').fill(correo);
   await page.getByLabel('Contraseña').fill(clave);
   await page.getByRole('button', { name: 'Ingresar' }).click();
-  await expect(page).toHaveURL(/\/inicio$/);
+  // Con varios carriles corriendo pruebas, el ingreso (que verifica la contraseña con argon2) y la
+  // primera carga de Inicio superaron los 5 s comunes (PROGRESO.md, notas de los carriles 2 y 3).
+  await expect(page).toHaveURL(/\/inicio$/, { timeout: 30_000 });
 }
 
 /** El menú principal, a la vista. En el teléfono se abre desde la barra superior. */

@@ -101,11 +101,11 @@ El responsable ve en `/asignaciones` las tarjetas que le asignaron y puede confi
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |
 |---|---|---|---|
-| `/rendiciones` | Listado | Folio, tarjeta, responsable, unidad, estado, total declarado, fecha de envío y nivel actual. Filtros por estado, incluidos «Aceptada», «Observada» y «Rechazada» | E.9 |
-| `/rendiciones/nueva` | Nueva rendición | Elige una tarjeta entregada a su cargo. Crea el borrador | E.1 |
-| `/rendiciones/[id]` | Detalle de la rendición | Resumen fijo: monto de la tarjeta, total de gastos, saldo disponible. Lista de gastos. Acciones en borrador: «Agregar gasto», «Enviar a revisión», «Anular» | E.1 a E.9 |
+| `/rendiciones` | Listado | Folio, tarjeta, responsable, unidad, estado, total declarado, fecha de envío y nivel actual. Filtros por estado, incluidos «Aceptada», «Observada» y «Rechazada». Desde T4.2: folio, tarjeta, responsable, unidad, estado, total declarado (los gastos no anulados) y «Creada el», hasta que el envío (T4.4) y los flujos (fase 5) traigan la fecha de envío y el nivel actual; búsqueda por folio o tarjeta, filtros por estado y «Responsable: A mi cargo», orden por fecha de creación y «Nueva rendición» para quien tiene `rendiciones.crear` | E.9 |
+| `/rendiciones/nueva` | Nueva rendición | Elige una tarjeta entregada a su cargo. Crea el borrador. Desde T4.2: las tarjetas entregadas a cargo del usuario, Asignadas, Bloqueadas o Vencidas, con monto asignado, estado, fecha de entrega y plazo de rendición, búsqueda por identificador y orden por plazo; «Crear rendición» crea el borrador y abre su detalle, y una tarjeta con una rendición abierta la enlaza en su lugar (RN-47) | E.1 |
+| `/rendiciones/[id]` | Detalle de la rendición | Resumen fijo: monto de la tarjeta, total de gastos, saldo disponible. Lista de gastos. Acciones en borrador: «Agregar gasto», «Enviar a revisión», «Anular». Desde T4.2: folio y estado; el monto de la tarjeta y el total de los gastos con su cantidad (el saldo disponible y «Enviar a revisión» llegan con T4.4); la tarjeta, la asignación, el responsable, la unidad y la fecha de creación; la anulación, si la hubo; y la lista de gastos con fecha de utilización, descripción, categoría, documento, monto y estado, con la fila «Total». En borrador, quien rinde tiene «Agregar gasto» y, en cada gasto registrado, «Editar» y «Quitar» con motivo; quien tiene `rendiciones.anular`, «Anular» con motivo. Un gasto quitado sigue en la lista, «Anulado» y con su motivo, y no suma. Pestañas «Gastos» e «Historial» (`/rendiciones/[id]/historial`), con los eventos de la rendición y de sus gastos | E.1 a E.9 |
 
-Formulario de gasto (panel lateral o pantalla completa en el teléfono):
+Formulario de gasto (panel lateral o pantalla completa en el teléfono). Desde T4.2 es un diálogo, «Agregar gasto» y «Editar», con la fecha de utilización (y el período que admite), la descripción, la categoría, el monto, el tipo de documento y su número; los errores del servidor aparecen junto a su campo. La validación de saldo en línea llega con T4.4, y los respaldos con T4.3:
 
 | Elemento | Detalle | Requisitos |
 |---|---|---|

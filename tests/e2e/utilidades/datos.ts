@@ -216,3 +216,16 @@ export function registrarTicketDePrueba(correo: string, titulo: string): string 
 export function prepararTicketDemo(): void {
   preparar(['ticket-demo']);
 }
+
+/**
+ * Prepara la prueba de la rendición de gastos (T4.2): una unidad bajo el Biobío con una tarjeta de
+ * $50.000 entregada hoy a la responsable, que ingresa con `clave` («Responsable de rendición»).
+ */
+export function prepararRendicionDePrueba(sufijo: string, clave: string) {
+  const tarjeta = preparar(['rendicion', sufijo, clave]).trim();
+  return {
+    tarjeta,
+    correoDeLaResponsable: `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`,
+    nombreDeLaResponsable: `Responsable de rendiciones ${sufijo}`,
+  };
+}

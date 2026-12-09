@@ -207,6 +207,16 @@ Las bases nombran tres estados: aceptada, observada y rechazada. Borrador y En r
 | RN-41 | Si el OCR leyó un monto distinto al declarado, se guarda la diferencia y el revisor la ve como advertencia. No bloquea |
 | RN-42 | Si ya existe otro gasto con el mismo RUT de emisor, número de documento y monto, o un respaldo con la misma huella, se muestra una advertencia de posible duplicado. No bloquea |
 
+Supuestos y decisiones de T4.2 (rendición y gastos: E.1 a E.3, RN-32, RN-35, RN-36, RN-40 y RN-47):
+
+- «Crear rendición» (E.1) la hace solo la persona a cargo de la tarjeta, la que la recibió en la entrega (T3.3), con `rendiciones.crear` sobre la unidad que la custodia. La tarjeta debe tener la entrega registrada (RN-32) y una asignación vigente, estar Asignada, Bloqueada o Vencida, y no tener otra rendición abierta (RN-47; si dos se crean a la vez, el índice único rechaza la segunda y se pide recargar). Una tarjeta Bloqueada o Vencida se rinde igual, porque sus gastos ya ocurrieron. La rendición nace «Borrador», con folio `REN-AAAA-NNNNNN`, de la unidad que custodia la tarjeta y con su asignación vigente, y no cambia la tarjeta.
+- El gasto (RN-35) lleva fecha de utilización, descripción de 3 a 500 caracteres, categoría (un valor activo de «Categorías de gasto»), monto en pesos mayor que cero, tipo de documento («Boleta» por omisión) y, opcional, su número, de hasta 30 caracteres en una línea. La descripción advierte que no se escriben nombres ni RUN de niños, niñas o adolescentes.
+- RN-36, con días de Chile: la fecha de utilización no es posterior a hoy ni al vencimiento de la tarjeta, ni anterior a su entrega. El servidor lo comprueba siempre, y el mensaje, junto al campo, dice la fecha que limita.
+- RN-40: los gastos los agregan, los editan y los quitan solo quien rinde y solo en borrador. «Editar» aplica las reglas de agregar, compara la versión del gasto y guarda solo si algo cambió; conserva la categoría que el gasto ya tenía aunque se haya desactivado. «Quitar» pide un motivo de 10 a 500 caracteres: el gasto queda «Anulado» en la lista, con su motivo, y deja de sumar. Cada gasto que se agrega, se edita o se quita aumenta la versión de la rendición, para que un envío o una anulación pedidos antes pidan recargar.
+- «Anular» un borrador exige `rendiciones.anular` sobre la unidad de la rendición y un motivo de 10 a 500 caracteres, y compara su versión. Sus gastos registrados quedan anulados con el mismo motivo, cada uno con su evento, y la tarjeta admite otra rendición (RN-47). Una rendición enviada no se anula.
+- RN-06 y RN-33: una tarjeta con gastos no anulados, en cualquier rendición, no se anula, ni se anula la asignación que la entregó; tampoco si tiene una rendición enviada. Una rendición en borrador sin gastos se anula sola en la misma transacción, con el motivo «Se anuló la tarjeta …» o «Se anuló la asignación …» y su evento, para que no quede abierta sobre una tarjeta que ya no está a cargo de esa persona.
+- El saldo disponible (RN-37, RN-38, RN-69) y su validación llegan con T4.4 (E.8). Hasta entonces, el detalle muestra el monto de la tarjeta y el total de los gastos no anulados, que se suma al leer, y un gasto no se limita por el saldo.
+
 ### 3.3 Envío
 
 | RN | Regla |

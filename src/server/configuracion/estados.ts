@@ -218,6 +218,9 @@ export const ESTADOS_DE_TARJETA = ESTADOS_INICIALES.TARJETA.map(({ codigo }) => 
 /** Códigos de los estados de la asignación, en orden (T3.2). */
 export const ESTADOS_DE_ASIGNACION = ESTADOS_INICIALES.ASIGNACION.map(({ codigo }) => codigo);
 
+/** Códigos de los estados de la rendición, en orden (T4.2). */
+export const ESTADOS_DE_RENDICION = ESTADOS_INICIALES.RENDICION.map(({ codigo }) => codigo);
+
 export type TransicionInicial = {
   /** Regla de docs/05, sección 1.2. */
   regla: string;
