@@ -1,23 +1,28 @@
 import { LogOut, UserRound } from 'lucide-react';
 import Link from 'next/link';
 
+import { CampanaDeNotificaciones } from '@/components/estructura/campana-de-notificaciones';
 import { Button } from '@/components/ui/button';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import type { ResumenDeLaCampana } from '@/lib/alertas';
 import { cerrarSesionDeLaPlataforma } from '@/server/acciones/acceso';
 
 /**
  * Barra superior (docs/06-modulos-y-pantallas.md, «Menú principal»): botón del menú, nombre de la
- * plataforma, usuario de la sesión con su unidad principal (T1.5) y el menú de la cuenta, con «Mi
- * cuenta» (T1.2) y «Cerrar sesión» (T1.1). La campana de notificaciones llega con T7.2.
+ * plataforma, usuario de la sesión con su unidad principal (T1.5), la campana de notificaciones
+ * (T7.2) y el menú de la cuenta, con «Mi cuenta» (T1.2) y «Cerrar sesión» (T1.1).
  */
 export function BarraSuperior({
   nombrePlataforma,
   nombreUsuario,
   unidadUsuario,
+  notificaciones,
 }: {
   nombrePlataforma: string;
   nombreUsuario: string;
   unidadUsuario: string;
+  /** Lo que muestra la campana. Sin `alertas.ver`, null: la campana no se muestra. */
+  notificaciones: ResumenDeLaCampana | null;
 }) {
   return (
     <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-2 md:px-4">
@@ -29,6 +34,7 @@ export function BarraSuperior({
         <p className="truncate text-sm">{nombreUsuario}</p>
         <p className="truncate text-xs text-muted-foreground">{unidadUsuario}</p>
       </div>
+      {notificaciones && <CampanaDeNotificaciones inicial={notificaciones} />}
       <Button asChild variant="ghost" size="sm">
         <Link href="/mi-cuenta" aria-label="Mi cuenta">
           <UserRound aria-hidden="true" />

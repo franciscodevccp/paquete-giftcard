@@ -373,6 +373,32 @@ Una tarea programada evalúa las reglas cada hora. No depende de que alguien ent
 | RN-95 | Las reglas, los umbrales, los canales y los roles destinatarios se editan en `/administracion/alertas` |
 | RN-96 | El centro de alertas muestra solo las alertas del alcance del usuario |
 
+Supuestos y decisiones de T7.1 (motor de alertas):
+
+- Los umbrales en días son los parámetros de la tabla (sección 11): hay una sola fuente, y un cambio rige desde la evaluación siguiente. La regla de cada tipo guarda si está activa, sus dos canales, si avisa al responsable y sus roles destinatarios (RN-95).
+- La tarea `alertas.evaluar` corre al comienzo de cada hora. Los días son días de Chile: «hace más de N días» es una entrega anterior a hoy menos N días; el plazo «por vencer» incluye el día de la fecha límite, que vence al terminar ese día, y una tarjeta «por vencer» incluye el día de su vencimiento.
+- Una tarjeta entregada es una Asignada, Bloqueada o Vencida con persona a cargo, fecha de entrega y fecha límite de rendición (T3.3). Hasta T4.4 ninguna tiene rendiciones, así que todas están «sin rendición enviada»: con el envío, «Rendición pendiente» excluye las que tienen una rendición enviada, y los dos plazos, las que tienen la rendición final enviada. «Tarjeta por vencer» considera las Disponibles, Asignadas y Bloqueadas, y hasta T4.2 y T6.1 toda tarjeta tiene saldo (el saldo disponible es el monto asignado); después se excluyen las de saldo cero.
+- Severidad (supuesto): crítica para «Plazo vencido» y «Bitácora alterada», y advertencia para las demás.
+- RN-91: cada alerta lleva una clave con su tipo, el registro, la unidad que lo custodia, la persona a cargo y la fecha que define el caso, y la base admite una sola alerta activa por clave. Si la tarjeta cambia de unidad o de persona, el caso es otro: la alerta anterior se resuelve y la nueva avisa a quienes ahora están a cargo.
+- RN-92: una alerta activa cuyo caso ya no se cumple se resuelve en la evaluación siguiente, también si se desactiva su regla. Una alerta resuelta no se reabre: si el caso vuelve, nace otra.
+- RN-93: el recordatorio se cuenta desde el último aviso (la generación o el recordatorio anterior), con el valor vigente del parámetro, y llega a los destinatarios de ese momento, con «Recordatorio:» antes del título.
+- RN-94: los destinatarios son el responsable del registro, si la regla lo pide, y las personas con un rol destinatario vigente que da `alertas.ver` en la unidad de la alerta o en una superior. Solo reciben avisos las cuentas activas. Sin el canal de la plataforma, la alerta se genera y se ve en el centro de alertas, pero no crea notificaciones. El correo llega con T7.3.
+- Al crearse, la regla de «Rendición pendiente», «Plazo vencido» y «Tarjeta por vencer» avisa al responsable y al rol «Encargado regional», y la de «Plazo por vencer», solo al responsable. Lo que cambie el administrador no se pisa al iniciar el servidor.
+- Generar, recordar y resolver alertas no deja eventos en la bitácora: la alerta guarda cuándo ocurrió cada cosa, y cada ejecución de la tarea queda en `ejecucion_tarea` con sus totales. Los cambios a las reglas, que hace una persona, sí quedan en la bitácora (T7.2).
+- Alerta adicional «Bitácora alterada» (aviso de T1.6, RN-110): de la Dirección Nacional, para los roles «Administrador de plataforma» y «Auditor». Se genera cuando la última verificación diaria encuentra alterada la cadena de huellas, y se resuelve cuando una posterior la encuentra íntegra. Su regla no se desactiva: es un control de seguridad.
+- Los tipos que dependen de las rendiciones, los gastos y los saldos («Saldo por recuperar», «Saldo pendiente de devolución», «Observación sin subsanar» y «Revisión pendiente») se definen, con su regla, cuando existan sus modelos (fases 4 a 6).
+
+Supuestos y decisiones de T7.2 (centro de alertas y notificaciones):
+
+- RN-96: el centro de alertas muestra las alertas de las unidades en el alcance de `alertas.ver` del usuario. Nadie cierra una alerta a mano: se resuelve sola cuando su caso deja de cumplirse (RN-92), y la pestaña «Resueltas» la muestra con la fecha de resolución.
+- Cada alerta enlaza a su registro: la de una tarjeta, a su ficha, y «Bitácora alterada», a la bitácora. La página de destino comprueba su propio permiso y su alcance.
+- Filtro «Antigüedad» (supuesto): generadas hoy (día de Chile), en los últimos 7 días, hace más de 7 días y hace más de 30 días.
+- Las notificaciones son personales: cada persona ve, en la campana y en «Mis notificaciones», solo las suyas, y las marca como leídas, una o todas. La de otra persona responde «no encontrado». Abrir una notificación sin leer la marca como leída antes de llevar a su registro. Marcarlas queda en la bitácora, como toda acción.
+- La campana muestra el contador de las no leídas y las seis últimas (supuesto). Se actualiza al navegar y al abrirla, con `GET /api/notificaciones`, que exige sesión y `alertas.ver` y responde sin guardarse en el navegador.
+- RN-95: editar una regla exige `alertas.configurar` con alcance nacional, porque vale para toda la institución. Compara y aumenta su versión: si otra persona la cambió, pide recargar. Los roles destinatarios deben estar activos y dar `alertas.ver`; uno sin ese permiso no recibiría avisos. «Bitácora alterada» no se desactiva. El cambio rige desde la evaluación siguiente y queda en la bitácora con los valores anteriores y los nuevos.
+- Los umbrales y el recordatorio son parámetros (sección 11): la regla y la lista de reglas los muestran, y quien tiene `admin.parametros` los cambia ahí mismo, con la acción de los parámetros y su historial. Un cambio rige desde la evaluación siguiente.
+- Inicio muestra las alertas activas por tipo a quien tiene `alertas.ver`, con el enlace al centro de alertas.
+
 ## 7. Documentos (I.5 a I.8)
 
 | RN | Regla |

@@ -59,7 +59,7 @@ La barra superior muestra el nombre de la plataforma, la unidad del usuario, la 
 | `/inicio` | Panel | Indicadores, gráficos y listas según el rol. «Personalizar panel». Indicador «Actualizado hace N segundos» | O.9, O.10, O.11 |
 | `/inicio/graficos` | Gráficos | Gráficos de uso y de ejecución, con filtros y «Ver datos» | O.11 |
 
-Hasta la fase 12, `/inicio` muestra un panel fijo simple: mis pendientes, alertas activas y accesos directos. Desde T1.1 saluda y muestra el ingreso anterior del usuario; los pendientes, las alertas y los accesos directos llegan con sus módulos.
+Hasta la fase 12, `/inicio` muestra un panel fijo simple: mis pendientes, alertas activas y accesos directos. Desde T1.1 saluda y muestra el ingreso anterior del usuario; los pendientes, las alertas y los accesos directos llegan con sus módulos. Desde T7.2 muestra las alertas activas por tipo a quien tiene `alertas.ver`, cada tipo con su total y el enlace al centro de alertas filtrado por él.
 
 ## 3. Tarjetas
 
@@ -162,10 +162,10 @@ La reemisión se registra desde la ficha de la tarjeta, con la acción «Registr
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |
 |---|---|---|---|
-| `/alertas` | Centro de alertas | Alertas activas agrupadas por tipo, con contador. Filtros por tipo, unidad y antigüedad. Cada alerta enlaza a su registro. Pestaña «Resueltas» | F.6, F.7, I.1 a I.4 |
-| `/notificaciones` | Mis notificaciones | Lista personal, con leídas y no leídas | I.1 |
-| Campana | Barra superior | Contador y últimas notificaciones | I.1 |
-| `/administracion/alertas` | Reglas de alerta | Activar o desactivar cada tipo, umbrales en días, recordatorios, canales y roles destinatarios | L.4, J.12 |
+| `/alertas` | Centro de alertas | Alertas activas agrupadas por tipo, con contador. Filtros por tipo, unidad y antigüedad. Cada alerta enlaza a su registro. Pestaña «Resueltas». Desde T7.2: las de las unidades del alcance de `alertas.ver` (RN-96); cada contador enlaza a la lista filtrada por su tipo; búsqueda por título; columnas «Alerta» (título y detalle, con el enlace a su registro), «Severidad», «Tipo», «Unidad», «Responsable», «Generada» y «Último aviso», que en `/alertas/resueltas` es «Resuelta»; orden por fecha de generación o por severidad | F.6, F.7, I.1 a I.4 |
+| `/notificaciones` | Mis notificaciones | Lista personal, con leídas y no leídas. Desde T7.2: búsqueda por título, filtro por estado, «Marcar como leída» en cada una y «Marcar todas como leídas»; abrir una la marca como leída y lleva a su registro | I.1 |
+| Campana | Barra superior | Contador y últimas notificaciones. Desde T7.2, a quien tiene `alertas.ver`: el contador de las no leídas, las seis últimas, «Marcar todas como leídas» y «Ver todas las notificaciones». Se actualiza al navegar y al abrirla | I.1 |
+| `/administracion/alertas` | Reglas de alerta | Activar o desactivar cada tipo, umbrales en días, recordatorios, canales y roles destinatarios. Desde T7.2, con `alertas.configurar` nacional: la lista muestra el estado, la severidad, el umbral, los canales y los destinatarios de cada regla, y cada cuántos días se recuerdan las alertas activas. La ficha `/administracion/alertas/[id]` edita si está activa, sus canales, si avisa al responsable y sus roles destinatarios, con «Historial». El umbral y el recordatorio son parámetros: los cambia ahí mismo quien tiene `admin.parametros` | L.4, J.12 |
 
 ## 9. Documentos
 

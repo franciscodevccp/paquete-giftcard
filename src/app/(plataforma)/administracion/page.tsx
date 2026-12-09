@@ -69,6 +69,13 @@ const SECCIONES: readonly {
     permiso: 'admin.parametros',
     nacional: true,
   },
+  {
+    titulo: 'Reglas de alerta',
+    descripcion: 'Qué alertas se generan, sus umbrales en días, sus canales y quién las recibe.',
+    ruta: '/administracion/alertas',
+    permiso: 'alertas.configurar',
+    nacional: true,
+  },
 ];
 
 /** Administración: entrada a las secciones que permite el perfil del usuario. */

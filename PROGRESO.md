@@ -59,8 +59,8 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T6.3 Reemisión · F.5, O.4
 - [ ] T6.4 Cierre definitivo · A.2, O.4
 ### Fase 7. Alertas y notificaciones (vie 11/12)
-- [ ] T7.1 Motor de alertas · F.6, F.7, I.1, I.2, I.3, I.4
-- [ ] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
+- [~] T7.1 Motor de alertas · F.6, F.7, I.1, I.2, I.3, I.4
+- [x] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
 - [ ] T7.3 Alertas por correo · O.14, K.2
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
 - [ ] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
@@ -496,6 +496,27 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - **Pendiente (persona):** revisar el borrador. Su sección final, «Notas para la revisión», lista lo que hay que decidir (K.14 y las mantenciones avisadas, la retención si el contrato se renueva, eliminar la información después de la entrega, el ambiente de las capacitaciones, el OCR fuera de Chile y las respuestas del foro) y los datos que faltan, marcados `[PENDIENTE: …]` (oferente, casilla de soporte, video, equipo y minutos del video).
   - Al final se agregan los resultados de la prueba de volumen (T14.3, anexo A), el ensayo de restauración en el servidor (anexo B) y la tabla de los requisitos A a I con los minutos del video (T16.1).
   - Compromisos del borrador que la operación debe cumplir: respaldos fuera del servidor y uno mensual durante todo el plazo contractual (hoy 24 meses: si el contrato se renueva, ampliar `RETENCION_DE_RESPALDOS`); puesta en producción planificada para el día hábil 25, con el máximo de 30; capacitaciones a PP + 2 y PP + 4, y su presentación y grabación a más tardar dos días hábiles después de cada sesión.
+- 09/12 · Carril 4 · Motor de alertas (T7.1). Decisiones y supuestos, ya pasados a `docs/04` y `docs/05`:
+  - Tablas nuevas `regla_alerta`, `regla_alerta_rol`, `alerta` y `notificacion` (migración `20261209032757_alertas_y_notificaciones`). Los umbrales siguen en los parámetros (`docs/05`, sección 11), no en la regla. La regla de cada tipo se crea al copiar la configuración, solo si falta (`src/server/alertas/reglas.ts`): la semilla y el inicio del servidor no pisan lo que cambie el administrador.
+  - La tarea `alertas.evaluar` corre al comienzo de cada hora (`src/server/trabajos/alertas.ts`) y llama al motor (`src/server/alertas/motor.ts`), que resuelve, genera, recuerda y notifica dentro de la transacción de la ejecución. No deja eventos en la bitácora: los totales quedan en `ejecucion_tarea`.
+  - Una sola alerta activa por clave (índice único parcial). La clave lleva el tipo, el registro, la unidad, la persona a cargo y la fecha: un cambio de custodia resuelve la alerta y genera otra para quienes quedan a cargo.
+  - Destinatarios (`src/server/alertas/destinatarios.ts`): el responsable, si la regla lo pide, y las cuentas activas con un rol destinatario vigente que da `alertas.ver` en la unidad de la alerta o en una superior. Los avisos son filas de `notificacion`; el correo llega con T7.3.
+  - Tipos definidos: «Rendición pendiente», «Plazo por vencer», «Plazo vencido», «Tarjeta por vencer» y la adicional «Bitácora alterada», que cierra el aviso de T1.6 para T7.1. T7.1 queda `[~]`: «Saldo por recuperar» (F.7), «Saldo pendiente de devolución» (I.3), «Observación sin subsanar» (I.4) y «Revisión pendiente» esperan los modelos de las fases 4 a 6. Las filas de la matriz siguen «Pendiente» hasta las pantallas de T7.2.
+- 09/12 · Carril 4 · Avisos para tareas siguientes, derivados de T7.1:
+  - Carril 1, T4.4: «Rendición pendiente» debe excluir las tarjetas con una rendición enviada, y los dos plazos, las que tienen la rendición final enviada (`tarjetasEntregadas`, en `src/server/alertas/definiciones.ts`). T4.2 y T6.1: «Tarjeta por vencer» debe excluir las de saldo disponible cero. Cuando esos modelos estén en `main`, el carril 4 define los cuatro tipos que faltan, con su regla y, si hace falta, `rendicion_id` en `alerta`.
+  - Carril 1, T14.3: `docs/04` pide un índice en `tarjeta.fecha_limite_rendicion` que el esquema no tiene, y las tres alertas de plazos filtran por esa columna. Agregarlo (la tabla es del carril 1) y medir `alertas.evaluar` con el volumen de la prueba (plazo de 5 minutos).
+  - Carril 2, T10.1: las notificaciones de tickets (K.2) pueden ser filas de `notificacion` sin `alertaId`, con un enlace interno, para que las muestre la campana de T7.2.
+  - T14.2: el reinicio diario de la DEMO también restaura las reglas de alerta y vacía las alertas y las notificaciones.
+- 09/12 · Carril 4 · Centro de alertas y notificaciones (T7.2). Decisiones y supuestos, ya pasados a `docs/03`, `docs/05` y `docs/06`:
+  - `/alertas` (activas, contadas por tipo) y `/alertas/resueltas` muestran las alertas de las unidades del alcance de `alertas.ver` (RN-96), con búsqueda por título, filtros por tipo, unidad y antigüedad (generadas hoy, últimos 7 días, más de 7 y más de 30, supuesto), orden y paginación en el servidor. Cada alerta enlaza a su registro (`enlaceDeAlerta`, `src/lib/alertas.ts`). Inicio muestra las activas por tipo (`ContadoresDeAlertas`).
+  - La campana de la barra superior, a quien tiene `alertas.ver`: el contador de las no leídas y las seis últimas (supuesto). Se actualiza al navegar y al abrirla con `GET /api/notificaciones`, que exige sesión y `alertas.ver` y responde sin caché. `/notificaciones` tiene búsqueda, filtro por estado, «Marcar como leída» y «Marcar todas como leídas». Abrir una notificación sin leer la marca antes de navegar, para que la campana no la vuelva a contar. Cada persona ve y marca solo las suyas: la de otra responde «no encontrado».
+  - `/administracion/alertas` y la ficha `/administracion/alertas/[id]`, con «Historial»: editar una regla exige `alertas.configurar` nacional, compara y aumenta su versión, acepta solo roles activos que dan `alertas.ver` y no desactiva «Bitácora alterada». El umbral y el recordatorio son parámetros: quien tiene `admin.parametros` los cambia ahí mismo, con `editarParametro`, y el cambio rige desde la evaluación siguiente.
+  - El panel de la campana es el `Popover` de shadcn/ui (`src/components/ui/popover.tsx`), sobre `radix-ui`, que ya estaba en `docs/07`: no se agregó ninguna dependencia.
+  - Matriz: I.2 pasa a «Construido». F.6 e I.1 siguen «Pendiente» aunque «Rendición pendiente» ya se genera cada hora y se ve en las pantallas: falta que excluya las tarjetas con una rendición enviada (T4.4). F.7, I.3 e I.4 esperan sus tipos de alerta (fases 4 a 6); las pantallas de T7.2 los mostrarán sin cambios cuando el motor los defina, con su enlace en `enlaceDeAlerta`.
+- 09/12 · Carril 4 · Avisos para tareas siguientes, derivados de T7.2:
+  - Carril 1: `/inicio` suma la sección «Alertas activas». Los pendientes y los accesos directos se agregan sin quitarla.
+  - Carril 2, T10.1: una notificación de ticket (fila de `notificacion` con `url` interna y sin `alertaId`) aparece sola en la campana y en `/notificaciones`, y se marca como leída con las mismas acciones (`src/server/acciones/alertas.ts`).
+  - T14.3: medir `/alertas`, sus contadores y la campana con el volumen de la prueba. Filtran por la ruta de la unidad con `startsWith`, como el resto de los listados, y usan los índices (`estado`, `unidad_id`) y (`tipo`, `estado`) de `alerta`.
 
 ## Bitácora de sesiones
 

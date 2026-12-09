@@ -437,13 +437,22 @@ T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `co
 
 | Entidad | Campos principales |
 |---|---|
-| `ReglaAlerta` | `tipo` único, `activa`, `diasUmbral`, `diasAnticipacion`, `recordatorioCadaDias`, `canalPlataforma`, `canalCorreo`, `rolesDestino` |
-| `Alerta` | `tipo`, `severidad`, `tarjetaId`, `rendicionId`, `unidadId`, `titulo`, `detalle`, `estado` (`ACTIVA`, `RESUELTA`), `clave` única para no duplicar, `generadaEn`, `resueltaEn`, `ultimoRecordatorioEn` |
+| `ReglaAlerta` | `tipo` único, `activa`, `canalPlataforma`, `canalCorreo`, `alResponsable`, `version`, `actualizadoPorId`, `actualizadoEn` |
+| `ReglaAlertaRol` | `reglaId`, `rolId` (clave compuesta): los roles destinatarios de la regla |
+| `Alerta` | `tipo`, `severidad` (`INFORMATIVA`, `ADVERTENCIA`, `CRITICA`), `clave`, `estado` (`ACTIVA`, `RESUELTA`), `unidadId`, `tarjetaId` (opcional), `responsableId` (opcional), `titulo`, `detalle`, `generadaEn`, `ultimoRecordatorioEn`, `resueltaEn` |
 | `Notificacion` | `usuarioId`, `alertaId` (opcional), `titulo`, `cuerpo`, `url`, `leidaEn`, `creadaEn` |
 | `PreferenciaNotificacion` | `usuarioId`, `tipoAlerta`, `plataforma`, `correo`, `modoCorreo` (`INMEDIATO`, `RESUMEN_DIARIO`) |
 | `CorreoEnviado` | `destinatario`, `asunto`, `plantilla`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `alertaId`, `creadoEn`, `enviadoEn` |
 
-Tipos de alerta: `RENDICION_PENDIENTE`, `PLAZO_POR_VENCER`, `PLAZO_VENCIDO`, `SALDO_POR_RECUPERAR`, `SALDO_PENDIENTE_DEVOLUCION`, `OBSERVACION_SIN_SUBSANAR`, `TARJETA_POR_VENCER`, `REVISION_PENDIENTE`.
+Tipos de alerta: `RENDICION_PENDIENTE`, `PLAZO_POR_VENCER`, `PLAZO_VENCIDO`, `SALDO_POR_RECUPERAR`, `SALDO_PENDIENTE_DEVOLUCION`, `OBSERVACION_SIN_SUBSANAR`, `TARJETA_POR_VENCER`, `REVISION_PENDIENTE` y `BITACORA_ALTERADA` (adicional de T7.1: la verificación diaria encontró alterada la cadena de la bitácora).
+
+T7.1 crea `ReglaAlerta`, `ReglaAlertaRol`, `Alerta` y `Notificacion`:
+
+- Los umbrales en días no están en la regla: son los parámetros de `docs/05-reglas-de-negocio.md`, sección 11, una sola fuente. La regla de un tipo se crea al copiar la configuración (al iniciar el servidor y en la semilla), solo si falta.
+- La `clave` de una alerta lleva su tipo, el registro, la unidad que lo custodia, la persona a cargo y la fecha que define el caso (`docs/05`, sección 6). Es única entre las alertas activas (índice único parcial): una alerta resuelta conserva la suya, y si el caso vuelve nace otra.
+- `responsableId` es la persona a cargo del registro cuando se generó la alerta. `rendicionId` se agrega con las alertas de las rendiciones (fase 4).
+- La base sostiene con `CHECK` que la clave empiece con su tipo, el largo de los textos, que una alerta de tarjeta traiga su tarjeta, la fecha de resolución según el estado y las fechas en orden; que la regla de la bitácora alterada siga activa, y que una notificación enlace dentro de la plataforma (una ruta que empieza con una sola `/` y no tiene `\`).
+- La aplicación solo cambia el estado, la resolución y el último recordatorio de una alerta, la fecha de lectura de una notificación y los campos editables de una regla (privilegios por columna). Un rol deja de ser destinatario de una regla borrando su fila de `ReglaAlertaRol`, como los permisos de un rol en `RolPermiso`.
 
 ---
 
@@ -600,7 +609,9 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `cadena_auditoria` | `CHECK (id = 1)` y `CHECK (eventos >= 0)` | Una sola punta de la cadena |
 | `registro_acceso` | (`fecha`), (`usuario_id`, `fecha`); disparador `solo_insercion` | Consulta del registro de accesos; inalterable |
 | `user` | Único en `email`; `CHECK` de correo en minúsculas y de `estado` válido | Ingreso (B.5) |
-| `alerta` | Único en `clave`; (`estado`, `unidad_id`) | Sin duplicados; centro de alertas |
+| `alerta` | Único parcial en `clave` donde `estado` = `ACTIVA`; (`estado`, `unidad_id`), (`tipo`, `estado`), (`tarjeta_id`), (`responsable_id`) | Sin duplicados (RN-91); centro de alertas |
+| `regla_alerta` | Único en `tipo`; `CHECK`: la regla de `BITACORA_ALTERADA` está activa | Una regla por tipo (RN-95) |
+| `notificacion` | (`usuario_id`, `creada_en`); parcial en (`usuario_id`) donde `leida_en` es nulo; (`alerta_id`); `CHECK` de enlace interno | Campana y notificaciones |
 | `unidad_organizacional` | (`ruta`) con intercalación `C`, para que la búsqueda por prefijo (`LIKE '/nac/r08/%'`) use el índice; (`padre_id`) | Alcance por descendientes |
 | `unidad_organizacional` | Único parcial: una sola `NACIONAL` y una `DIRECCION_REGIONAL` por `region_codigo`. `CHECK` del formato de `codigo` y `ruta`, de la región y del lugar en el árbol (solo la nacional sin superior ni región) | J.9 |
 | `centro_responsabilidad` | Único en `codigo`; (`unidad_id`); `CHECK` del formato de `codigo` | D.1 |
