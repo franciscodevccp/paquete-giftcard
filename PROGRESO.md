@@ -404,6 +404,7 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Las migraciones se crean con `pnpm entorno pnpm exec prisma migrate dev --create-only` y se aplican con `pnpm entorno pnpm db:migrar`: se comprobó que corren sin terminal interactiva. Cada carril trae `main` antes de crear una, y dos carriles no cambian las mismas tablas.
   - Supuesto: solo el carril 1 integra las ramas en `main`, en el equipo y sin subirlas, con la autorización de la persona.
   - Windows no borra con Git una copia de trabajo con `node_modules` (rutas largas). La copia temporal se vació con `robocopy` y una carpeta vacía (`/MIR`).
+- 08/12 · Carril 2 · `pnpm verificar` fallaba en todo carril: `tests/integracion/base-de-datos.test.ts` esperaba la base `giftcard_pruebas`, y en el carril 2 es `giftcard_c2_pruebas` (las otras 508 pruebas pasaban). Se corrigió solo esa prueba, en un commit aparte de la rama del carril 2: la base esperada sale de `carrilDeLaCopia()` (`tests/entorno-local.mts`). El carril 3 tiene la misma falla hasta que la corrección llegue a `main`.
 
 ## Bitácora de sesiones
 
