@@ -215,11 +215,13 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 │   │   ├── reportes/          Definición de cada reporte
 │   │   ├── alertas/           Reglas y motor
 │   │   ├── trabajos/          Colas y tareas programadas
+│   │   ├── respaldo/          Cifrado, verificación y retención de los respaldos de la base
 │   │   └── dias-habiles.ts    Cálculo de plazos hábiles
 │   ├── lib/                   Formato, validaciones compartidas, RUT, constantes
 │   ├── generated/prisma/      Cliente generado. No se edita
 │   ├── proxy.ts
-│   └── worker.ts              Punto de entrada del proceso de trabajos
+│   ├── worker.ts              Punto de entrada del proceso de trabajos
+│   └── respaldo.ts            Punto de entrada del respaldo de la base (T8.3)
 ├── tests/
 │   ├── unitarias/
 │   ├── integracion/
@@ -311,7 +313,7 @@ Cómo funciona (T0.6):
 | `ocr.procesar` | Cola | Lee un documento y guarda el texto y los datos |
 | `totales.verificar` | Diaria, 01:00 | Compara los totales guardados con el cálculo desde cero |
 | `auditoria.verificar_cadena` | Diaria, 01:30 | Verifica la cadena de huellas de la bitácora (T1.6). Deja el resultado en `ejecucion_tarea` y, si la cadena está alterada, un error en el registro |
-| `respaldo.diario` | Diaria, 02:00 | Respaldo de la base hacia el bucket |
+| `respaldo.diario` | Diaria, 02:00 | Respaldo cifrado de la base hacia el almacén de respaldos. No la corre este proceso: la lanza el temporizador del servidor, porque `pg_dump` corre en el contenedor de la base (T8.3, «Respaldo y recuperación») |
 | `disponibilidad.informe` | Día 1 de cada mes | Genera el informe mensual |
 | `demo.reiniciar` | Diaria, 03:00, solo en DEMO | Restaura los datos ficticios |
 
@@ -340,6 +342,7 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | `MONITOR_TOKEN` | Autoriza la consulta de salud detallada |
 | `SEMILLA_ADMINISTRADOR_CORREO`, `SEMILLA_ADMINISTRADOR_CLAVE` | Cuenta del administrador que crea la semilla (`pnpm db:sembrar`). Las lee solo la semilla. Fuera de desarrollo no acepta la contraseña de ejemplo |
 | `VERSION_DE_LA_APLICACION` | Commit desplegado. Lo fija el despliegue y lo informa `/api/salud` con `MONITOR_TOKEN`. Opcional |
+| `RESPALDO_CLAVE`, `RESPALDO_RUTA_LOCAL` | Respaldo de la base (T8.3): la clave con que se cifran los respaldos, de al menos 32 caracteres, y la carpeta del almacén de respaldos con `ALMACEN_PROVEEDOR=local`. Las recibe solo el servicio `respaldo`, que las valida al arrancar (`src/server/respaldo/entorno.ts`): la aplicación y el proceso de trabajos no las conocen. Fuera de desarrollo, la clave de `.env.example` se rechaza |
 
 ## Base de datos
 
@@ -364,6 +367,7 @@ Un solo archivo de Docker Compose describe todo. Sirve igual para la DEMO y para
 | `worker` | La misma imagen, con otro comando | Proceso de trabajos |
 | `db` | `postgres:18.7` | Volumen persistente. No expone puerto al exterior |
 | `proxy` | Proxy inverso con TLS | Único servicio con puertos públicos |
+| `respaldo` | La misma imagen de `app`, con otro comando | No queda corriendo: lo ejecutan los scripts de respaldo y de restauración (T8.3). Sin red y sin los secretos de la aplicación mientras el almacén de respaldos sea local |
 
 | Ambiente | Servidor | Datos | Estado |
 |---|---|---|---|
@@ -395,12 +399,22 @@ Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 
 | Qué | Cómo | Retención |
 |---|---|---|
-| Base de datos | Respaldo completo diario, cifrado, hacia el bucket | 35 diarios y 24 mensuales |
+| Base de datos | Respaldo completo diario, cifrado, hacia el bucket | 35 diarios y 24 mensuales: los respaldos de los últimos 35 días y el primero de cada mes durante 24 meses |
 | Documentos | Bucket con versionado de objetos | Todo el contrato |
 | Configuración | Repositorio de código y gestor de secretos | |
 
 - El procedimiento de restauración está escrito en `docs/operacion/recuperacion.md` y se ensaya al menos una vez antes del 21/12 (K.21).
-- Antes de cada despliegue se toma un respaldo (K.18).
+- Antes de cada despliegue se toma un respaldo cifrado y verificado, y un volcado sin cifrar para volver atrás rápido. Si no se puede respaldar, no se despliega (K.18).
+
+Cómo funciona (T8.3; el procedimiento está en `docs/operacion/respaldo.md`):
+
+- **Volcado.** Lo hace `pg_dump --format=custom` dentro del contenedor de la base, como superusuario y con la misma versión del servidor: trae los dueños y los permisos de cada objeto, y el esquema de las colas. La imagen de la aplicación no trae el cliente de PostgreSQL 18 (Debian 13 trae el 17, que no vuelca un servidor 18), y agregarlo sería una dependencia nueva. Por eso el respaldo no es una tarea de pg-boss: lo lanza un temporizador de systemd del servidor (`docker/demo/giftcard-respaldo.timer`, cada día a las 02:00 de Chile, y al encender el servidor si esa hora pasó con el servidor apagado), que ejecuta `docker/demo/respaldar.sh`. El despliegue instala el temporizador y lo actualiza.
+- **Comprobación del volcado.** `respaldar.sh` lee el volcado completo con `pg_restore` antes de entregarlo. Un volcado truncado no llega al almacén.
+- **Cifrado.** El servicio `respaldo` (`src/respaldo.ts`, empaquetado como `respaldo.mjs` en la imagen de la aplicación) cifra con AES-256-GCM y una llave que deriva de `RESPALDO_CLAVE` con scrypt, con sal y vector inicial aleatorios en cada archivo. Usa la biblioteca criptográfica de Node.js, sin dependencias nuevas. GCM autentica el archivo completo: uno alterado, truncado o leído con otra clave no se descifra.
+- **Almacén.** El de respaldos (`src/server/almacenamiento/respaldos.ts`) está separado del de documentos, porque los respaldos se listan y se borran al vencer su retención, y los documentos nunca se borran. Con `ALMACEN_PROVEEDOR=local` es una carpeta (`RESPALDO_RUTA_LOCAL`); con `gcs`, el bucket, cuyo adaptador de respaldos se agrega cuando T4.1 traiga el de documentos. Un archivo se escribe completo antes de publicarse con su nombre, y un nombre nunca se reemplaza.
+- **Verificación (K.22).** Cada respaldo se vuelve a leer del almacén y se descifra, y la huella SHA-256 del volcado descifrado se compara con la del volcado original. Solo entonces se guarda su ficha (`<nombre>.json`: fecha, tipo, tamaños y huellas) y se aplica la retención.
+- **Retención.** Se conservan los respaldos de los últimos 35 días y el primero de cada mes de Chile durante 24 meses, contando el mes en curso. El resto se borra después de cada respaldo verificado.
+- **Clave.** `RESPALDO_CLAVE` vive en el servidor y, además, en el gestor de secretos de la persona: sin ella ningún respaldo se puede leer, tampoco en otro servidor.
 - `scripts/exportar-todo.ts` genera la entrega de término de contrato: base en SQL y CSV, documentos con índice, reportes históricos y bitácoras (K.23 a K.27).
 
 ## Pruebas

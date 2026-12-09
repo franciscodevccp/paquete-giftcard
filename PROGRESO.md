@@ -65,7 +65,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
 - [ ] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
 - [ ] T8.2 Trazabilidad documental · I.8
-- [ ] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
+- [~] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
 ### Fase 9. Reportes (sáb 12/12)
 - [ ] T9.1 Motor de reportes · H.8, H.9, H.10
 - [ ] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
@@ -103,7 +103,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T15.5 Prueba de acceso externo · persona
 ### Fase 16. Oferta (dom 20 y lun 21/12)
 - [ ] T16.1 Video demostrativo · persona
-- [ ] T16.2 Propuesta técnica · J.6, J.7, J.8, J.11, K.1, K.17, L.7, L.10, L.11, L.12, L.13, L.14, L.15, L.16, L.17, L.18 · ambos
+- [~] T16.2 Propuesta técnica · J.6, J.7, J.8, J.11, K.1, K.17, L.7, L.10, L.11, L.12, L.13, L.14, L.15, L.16, L.17, L.18 · ambos
 - [ ] T16.3 Anexos · persona
 - [ ] T16.4 Documento de credenciales de la DEMO · ambos
 - [ ] T16.5 Envío de la oferta · persona
@@ -441,6 +441,27 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - E.4, E.5, I.5 e I.7 siguen «Pendiente» en la matriz: les faltan la pantalla de respaldos (T4.3) y el repositorio (T8.1).
   - Las pruebas de extremo a extremo de documentos crean en la base local, por corrida y perfil, dos usuarios, una tarjeta en el Biobío y tres documentos (uno de 10 MB en el almacén local), y con `E2E_URL` se omiten.
   - **Pendiente (persona):** para acelerar las pruebas con cinco carriles propuse desactivar `fsync` y `full_page_writes` en la base local de desarrollo (nunca en la DEMO), y el clasificador de permisos lo rechazó. Queda para que la persona lo decida.
+- 09/12 · Carril 5 · Respaldo y recuperación (T8.3). Decisiones y supuestos, ya pasados a `docs/07` y a `docs/operacion/` (`respaldo.md` y `recuperacion.md`, nuevos, y `despliegue.md`):
+  - El respaldo diario lo dispara un temporizador de systemd del servidor a las 02:00 de Chile (`giftcard-respaldo.timer`), no pg-boss: `pg_dump` corre dentro del contenedor de la base, como superusuario y con su misma versión. El despliegue instala el temporizador después de quedar sano.
+  - `respaldar.sh` vuelca la base, la lee completa y se la pasa al servicio `respaldo` (`pnpm respaldo` en desarrollo), que la cifra con AES-256-GCM y una clave derivada de `RESPALDO_CLAVE`, la guarda, la vuelve a leer para comparar sus huellas SHA-256 y recién entonces escribe su ficha. Un respaldo que no se verifica se borra.
+  - Supuesto de retención, porque las bases solo piden respaldar durante el contrato: todos los de los últimos 35 días y el primero de cada mes de Chile durante 24 meses, el plazo inicial del contrato (`docs/00`). Se aplica al guardar cada respaldo (`RETENCION_DE_RESPALDOS`).
+  - El almacén de respaldos es una interfaz propia (`src/server/almacenamiento/respaldos.ts`), con el adaptador de disco, que nunca reemplaza un archivo. El de Google Cloud Storage rechaza hasta T4.1, y usará el bucket de los documentos, bajo `respaldos/`.
+  - `RESPALDO_CLAVE` la genera el despliegue en `/srv/giftcard/.env`, y fuera de desarrollo se rechaza la de `.env.example`. El servicio `respaldo` corre sin red y sin `aplicacion.env` mientras el almacén sea local.
+  - Antes de cada despliegue sigue el volcado sin cifrar de `respaldos/` y se suma un respaldo cifrado `manual`: si no se puede respaldar, no se despliega (K.18). `restaurar.sh` acepta un respaldo o uno de esos volcados, lo lee completo antes de tocar la base, respalda la actual y restaura con `pg_restore --create`, que trae también el dueño y los permisos de la base. Git y Docker ignoran los `*.dump`.
+  - Ensayo del 09/12/2026 en las bases del carril 5 (`recuperacion.md`, «Ensayos»): respaldo en 11 s y restauración en 43 s, más 485 s que `DROP DATABASE` esperó un punto de control de la base local compartida. La base restaurada quedó idéntica (mismo volcado en texto), con la cadena de la bitácora íntegra; `/api/salud` respondió y pasaron las 9 pruebas de acceso y auditoría.
+- 09/12 · Carril 5 · Avisos para tareas siguientes, derivados de T8.3:
+  - **Pendiente (persona):** desplegar T8.3, guardar `RESPALDO_CLAVE` en el gestor de secretos, crear el bucket con versionado y hacer el ensayo en el servidor (`docs/operacion/respaldo.md`, «Pasos de la persona»). I.9 y K.20 siguen «Pendiente» hasta que exista el bucket y su adaptador (T4.1): hasta entonces, ni los respaldos ni los documentos salen del servidor.
+  - T4.1: el adaptador de Google Cloud Storage de los respaldos. Con él, el servicio `respaldo` necesita red y la credencial del bucket (`docker/demo/compose.yml`).
+  - T10.3 o T14.4: si falla el respaldo diario, nadie se entera. Queda en `journalctl -u giftcard-respaldo` y sin «verificado» en el listado. Sumarlo al monitor o a `/api/salud`.
+  - T14.4: completar y ensayar `recuperacion.md`, «Servidor nuevo».
+  - Base local compartida: con varios carriles corriendo pruebas, un `DROP DATABASE` (también el de la base sombra de `prisma migrate dev`) puede esperar minutos un punto de control. El primer `pnpm verificar` de T8.3 se cortó cuando la base se detuvo a las 00:41, y pasó al repetirlo.
+- 09/12 · Carril 5 · Propuesta técnica (T16.2): borrador en `docs/oferta/propuesta-tecnica.md`, con la estructura de `docs/12`, sección 10, y la tabla de dónde se acredita cada requisito de las letras J, K y L. Supuestos y avisos:
+  - `docs/oferta/` es una carpeta nueva, para los documentos de la fase 16 (también el de credenciales de T16.4). Falta sumarla a la tabla de `CLAUDE.md` (carril 1).
+  - Cada uno de los 60 requisitos de tipo Servicio o Mixto (A.3, I.9 y las letras J, K y L) tiene su párrafo en el borrador. Las rutas de la DEMO de su sección 2.2 se comprueban en T15.1: varias son de módulos que todavía no existen.
+  - Los requisitos de T16.2 siguen «Pendiente» en la matriz, con la sección del borrador en «Evidencia». «Documentado» lo marca la persona al revisarlo.
+  - **Pendiente (persona):** revisar el borrador. Su sección final, «Notas para la revisión», lista lo que hay que decidir (K.14 y las mantenciones avisadas, la retención si el contrato se renueva, eliminar la información después de la entrega, el ambiente de las capacitaciones, el OCR fuera de Chile y las respuestas del foro) y los datos que faltan, marcados `[PENDIENTE: …]` (oferente, casilla de soporte, video, equipo y minutos del video).
+  - Al final se agregan los resultados de la prueba de volumen (T14.3, anexo A), el ensayo de restauración en el servidor (anexo B) y la tabla de los requisitos A a I con los minutos del video (T16.1).
+  - Compromisos del borrador que la operación debe cumplir: respaldos fuera del servidor y uno mensual durante todo el plazo contractual (hoy 24 meses: si el contrato se renueva, ampliar `RETENCION_DE_RESPALDOS`); puesta en producción planificada para el día hábil 25, con el máximo de 30; capacitaciones a PP + 2 y PP + 4, y su presentación y grabación a más tardar dos días hábiles después de cada sesión.
 
 ## Bitácora de sesiones
 
