@@ -1,6 +1,6 @@
 # Trabajo en paralelo
 
-Por decisión de la persona (08/12), hasta tres sesiones avanzan a la vez, cada una en su **carril**, sin pedir decisiones: siguen `CLAUDE.md`, `docs/` y estas reglas, y ante una ambigüedad aplican la regla 13.
+Por decisión de la persona (08/12), hasta cinco sesiones avanzan a la vez, cada una en su **carril**, sin pedir decisiones: siguen `CLAUDE.md`, `docs/` y estas reglas, y ante una ambigüedad aplican la regla 13.
 
 ## Carriles y tareas
 
@@ -9,9 +9,13 @@ Por decisión de la persona (08/12), hasta tres sesiones avanzan a la vez, cada 
 | 1 | Ruta crítica y coordinación | La principal, en `main` | T3.5, fases 4, 5 y 6, e integración de los demás carriles |
 | 2 | Soporte | Su copia de trabajo y su rama | T10.1, T10.2, T10.3, T10.4 y T14.2 |
 | 3 | Reportes | Su copia de trabajo y su rama | T9.1, T9.2 (por ahora H.1, H.2 y H.3) y T9.3 |
+| 4 | Alertas | Su copia de trabajo y su rama | T7.1, T7.2 y T7.3 |
+| 5 | Respaldo y propuesta | Su copia de trabajo y su rama | T8.3 y T16.2 (borrador) |
 
 - Una tarea de otro carril o de la persona no se toma. Al terminar su lista, el carril se detiene e informa: el carril 1 le asigna más en esta tabla.
 - T9.2 queda `[~]` hasta que existan las rendiciones y los saldos: H.4 a H.7 y H.11 se agregan después de las fases 4 a 6.
+- T7.1 queda `[~]` con el motor, las reglas parametrizables y las alertas de plazos de rendición (I.2), que ya tienen sus datos (`fechaLimiteRendicion`). Las de rendiciones, gastos, observaciones y saldos (F.6, F.7, I.1, I.3 e I.4) se agregan cuando sus modelos estén en `main` (fases 4 a 6). En T7.3, el canal de correo es del carril 4 y las notificaciones de tickets (K.2) son de T10.1 (carril 2); el correo real espera la clave de Resend (T0.7, persona).
+- T8.3 queda `[~]` hasta que exista el bucket (persona): el respaldo se construye detrás de la interfaz del almacén, y el ensayo de restauración se hace en las bases del carril. T16.2 es un borrador: los resultados de la prueba de volumen (T14.3) y del ensayo en el servidor se agregan al final, y la persona lo revisa.
 
 ## Aislamiento
 

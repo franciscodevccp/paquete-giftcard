@@ -414,7 +414,7 @@ Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 - `pnpm requisitos` lista los ID que todavía no tienen prueba.
 - `pnpm verificar` ejecuta lint, tipos y pruebas unitarias y de integración. Debe pasar antes de cerrar cualquier tarea.
 - Las pruebas de integración usan la base `giftcard_pruebas` con el usuario de la aplicación. Antes de correr se le aplican las migraciones, y `limpiarBase()` la vacía entre pruebas. Necesitan la base local levantada (`pnpm db:levantar`).
-- En un carril de trabajo en paralelo, las pruebas de integración usan `giftcard_cN_pruebas`, y las de extremo a extremo levantan el servidor en el puerto 3000 + N con la base `giftcard_cN` y dos procesos (`tests/entorno-local.mts`). Una copia de trabajo sin carril no corre pruebas.
+- En un carril de trabajo en paralelo, las pruebas de integración usan `giftcard_cN_pruebas`, y las de extremo a extremo levantan el servidor en el puerto 3000 + N con la base `giftcard_cN` y un proceso (`tests/entorno-local.mts`), porque hasta cinco carriles comparten el equipo. Una copia de trabajo sin carril no corre pruebas.
 
 ## Metas de rendimiento
 

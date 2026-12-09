@@ -11,8 +11,8 @@ import {
  * Pruebas de extremo a extremo (tests/e2e/).
  *
  * Por defecto levantan `pnpm dev` con los valores falsos de `.env.example`, para que corran igual en
- * cualquier equipo. En un carril de trabajo en paralelo (docs/operacion/trabajo-en-paralelo.md), el
- * servidor usa las bases y el puerto del carril, y corren con dos procesos, porque los carriles
+ * cualquier equipo. En un carril de trabajo en paralelo (.claude/rules/trabajo-en-paralelo.md), el
+ * servidor usa las bases y el puerto del carril, y corren con un proceso, porque los carriles
  * comparten el equipo. Con `E2E_URL` se prueban contra un servidor ya levantado, por ejemplo la DEMO.
  * Corren en tres perfiles: escritorio, un teléfono Android y un iPhone (O.7). Antes, la preparación
  * (tests/e2e/sesion.setup.ts) ingresa con la cuenta de prueba y guarda la sesión que usan.
@@ -34,7 +34,7 @@ const cabecerasDelPerfil = (perfil: number): Record<string, string> =>
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
-  workers: carril ? 2 : undefined,
+  workers: carril ? 1 : undefined,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
