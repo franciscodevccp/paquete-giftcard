@@ -32,7 +32,8 @@ const texto = (valor: FormDataEntryValue | null) => (typeof valor === 'string' ?
 
 /**
  * `POST /api/documentos`: carga un documento (E.4, E.5, I.5). Recibe un formulario `multipart` con
- * `archivo`, `tipoDocumentalId`, `vinculo`, `vinculoId` y `origen` (`CARGA` o `CAMARA`), y responde
+ * `archivo`, `tipoDocumentalId`, `vinculo` (`TARJETA`, `RENDICION` o `GASTO`), `vinculoId`, `origen`
+ * (`CARGA` o `CAMARA`) y, para una foto, `giro` (0, 90, 180 o 270 grados; O.5), y responde
  * en JSON el resultado de la acción, con el estado HTTP de su error. Una petición sin largo, o más
  * grande que el máximo, se rechaza antes de leerla.
  */
@@ -65,6 +66,7 @@ export async function POST(peticion: Request): Promise<Response> {
     vinculoId: texto(formulario.get('vinculoId')),
     tipoDocumentalId: texto(formulario.get('tipoDocumentalId')),
     origen: texto(formulario.get('origen')) ?? 'CARGA',
+    giro: texto(formulario.get('giro')),
   });
   return resultadoEnJson(resultado, { exito: 201 });
 }

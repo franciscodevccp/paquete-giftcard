@@ -131,18 +131,26 @@ test.describe('I.1 alertas y notificaciones', () => {
       principal.getByRole('heading', { level: 1, name: 'Tarjeta por vencer' }),
     ).toBeVisible();
     const datosDeLaRegla = principal.getByRole('region', { name: 'Datos de la regla' });
+    const ficha = page.url();
 
-    // Cambia el canal de correo y lo deja como estaba.
+    // Apaga el canal de correo y lo vuelve a encender, que es como viene la regla: las alertas por
+    // correo (T7.3) lo usan. Si una corrida anterior lo dejó apagado, solo lo enciende.
     const casilla = principal.getByRole('checkbox', { name: 'Correo', exact: true });
-    await expect(page.getByRole('button', { name: 'Guardar regla' })).toBeEnabled();
-    const conCorreo = await casilla.isChecked();
-    const canales = (correoActivo: boolean) =>
-      correoActivo ? 'Plataforma y correo' : 'Plataforma';
-    for (const marcar of [!conCorreo, conCorreo]) {
-      await casilla.setChecked(marcar);
-      await page.getByRole('button', { name: 'Guardar regla' }).click();
-      await expect(page.getByText(/^Se guardó la regla\./)).toBeVisible();
-      await expect(datosDeLaRegla).toContainText(canales(marcar));
+    const guardarRegla = page.getByRole('button', { name: 'Guardar regla' });
+    const guardarCanal = async (conCorreo: boolean) => {
+      await casilla.setChecked(conCorreo);
+      await guardarRegla.click();
+      await expect(page.getByText(/^Se guardó la regla\./).first()).toBeVisible();
+      await expect(datosDeLaRegla).toContainText(conCorreo ? 'Plataforma y correo' : 'Plataforma');
+    };
+    await expect(guardarRegla).toBeEnabled();
+    try {
+      if (await casilla.isChecked()) await guardarCanal(false);
+    } finally {
+      // Lo vuelve a encender aunque algo falle.
+      await page.goto(ficha);
+      await expect(guardarRegla).toBeEnabled();
+      await guardarCanal(true);
     }
 
     // Cambia el umbral en días, que es un parámetro, y lo deja como estaba.

@@ -98,7 +98,9 @@ function leeme(datos: DatosDelLeeme): string {
   const cadena = datos.cadena.integra
     ? `íntegra: sus ${cantidad(datos.cadena.eventos, 'evento cuadra', 'eventos cuadran')} con su huella.`
     : `alterada desde el evento ${datos.cadena.primerEventoAlterado ?? 'final'} (ver «Problemas encontrados»).`;
-  const carpetas = VINCULOS_DEL_DOCUMENTO.map((vinculo) => vinculo.carpeta).join(', ');
+  const carpetas = VINCULOS_DEL_DOCUMENTO.flatMap((vinculo) =>
+    vinculo.carpeta === null ? [] : [vinculo.carpeta],
+  ).join(', ');
   return [
     'PLATAFORMA DE GESTIÓN DE TARJETAS GIFT CARD',
     'Entrega de información al término del contrato',

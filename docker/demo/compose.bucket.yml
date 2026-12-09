@@ -1,0 +1,18 @@
+# Almacén de respaldos en el bucket (docs/operacion/respaldo.md, «Pasos de la persona»).
+# respaldo.sh lo suma a compose.yml cuando existe /srv/giftcard/gcs-respaldos.json, la credencial
+# de la cuenta de servicio. Cambia solo el servicio `respaldo`, que guarda en la carpeta
+# `respaldos/` del bucket de RESPALDO_GCS_BUCKET (en .env). Recibe la red por omisión de Docker,
+# que sale a internet y no llega a la base, y la credencial como secreto. Sigue sin recibir los
+# secretos de la aplicación.
+services:
+  respaldo:
+    environment:
+      ALMACEN_PROVEEDOR: gcs
+      GCS_BUCKET: ${RESPALDO_GCS_BUCKET:?falta RESPALDO_GCS_BUCKET en .env}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcs-respaldos
+    network_mode: bridge
+    secrets: [gcs-respaldos]
+
+secrets:
+  gcs-respaldos:
+    file: /srv/giftcard/gcs-respaldos.json

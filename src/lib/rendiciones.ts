@@ -130,3 +130,9 @@ export function ultimoDiaDeUtilizacion({ hoy, vencimiento }: LimitesDeLaFecha): 
 export function cantidadDeGastos(cantidad: number): string {
   return cantidad === 1 ? '1 gasto' : `${formatearEntero(cantidad)} gastos`;
 }
+
+/** Respaldos de un gasto, en palabras: «Sin respaldos», «1 respaldo», «3 respaldos» (E.4). */
+export function cantidadDeRespaldos(cantidad: number): string {
+  if (cantidad === 0) return 'Sin respaldos';
+  return cantidad === 1 ? '1 respaldo' : `${formatearEntero(cantidad)} respaldos`;
+}

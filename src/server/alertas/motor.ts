@@ -2,8 +2,10 @@ import type { Prisma, SeveridadAlerta, TipoAlerta } from '@/generated/prisma/cli
 import { enlaceDeAlerta, PREFIJO_DEL_RECORDATORIO } from '@/lib/alertas';
 import { diaEnChileComoFecha } from '@/lib/fechas';
 import type { ClienteDeTransaccion } from '@/server/acciones/cliente';
+import { encolarCorreos } from '@/server/correo/bandeja';
 import { leerParametros } from '@/server/parametros';
 
+import { correosDeAlertas, leerPreferencias } from './correos';
 import {
   DEFINICIONES_DE_ALERTA,
   PARAMETROS_DE_LAS_ALERTAS,
@@ -22,8 +24,10 @@ import { leerReglas, prepararDestinatarios, type ReglaDeAlerta } from './destina
  *    desactivó.
  * 3. Genera una alerta por cada caso nuevo, una sola activa por clave (RN-91).
  * 4. Recuerda las activas cuyo último aviso tiene `alerta.recordatorio_cada_dias` días o más (RN-93).
- * 5. Crea las notificaciones de las alertas generadas y recordadas para sus destinatarios, si la regla
- *    tiene activo el canal de la plataforma (RN-94).
+ * 5. Avisa las alertas generadas y recordadas a sus destinatarios (RN-94), por cada canal activo en
+ *    su regla y en la preferencia de cada persona (O.14): una notificación en la plataforma y, si la
+ *    persona eligió recibirlo al momento, un correo en la bandeja de salida. Los correos se envían
+ *    apenas se confirma la transacción (src/server/trabajos/alertas.ts).
  *
  * Correrla dos veces no duplica nada: una alerta activa no se vuelve a generar ni a recordar antes de
  * su plazo, y la base rechaza una segunda alerta activa con la misma clave. Generar, recordar y
@@ -41,6 +45,8 @@ export type ResultadoDeLaEvaluacion = {
   resueltas: number;
   recordadas: number;
   notificaciones: number;
+  /** Correos que quedaron en la bandeja de salida, también los bloqueados en la DEMO. */
+  correos: number;
 };
 
 type Caso = CondicionDeAlerta & { tipo: TipoAlerta; severidad: SeveridadAlerta };
@@ -151,7 +157,7 @@ export async function evaluarAlertas(
     );
   }
 
-  const notificaciones = await notificar(tx, reglas, ahora, [
+  const { notificaciones, correos } = await avisar(tx, reglas, ahora, [
     ...generadas.map((alerta) => ({ alerta, recordatorio: false })),
     ...recordadas.map((alerta) => ({ alerta, recordatorio: true })),
   ]);
@@ -161,39 +167,72 @@ export async function evaluarAlertas(
     resueltas,
     recordadas: recordadas.length,
     notificaciones,
+    correos,
   };
 }
 
 /**
- * Crea una notificación por destinatario de cada alerta generada o recordada, si su regla tiene activo
- * el canal de la plataforma (RN-94). El recordatorio lleva «Recordatorio:» antes del título.
+ * Avisa cada alerta generada o recordada a sus destinatarios (RN-94, O.14). Por cada persona, según la
+ * regla del tipo y la preferencia de la persona:
+ *
+ * - Una notificación en la plataforma, si los dos tienen activo ese canal. El recordatorio lleva
+ *   «Recordatorio:» antes del título.
+ * - Un correo en la bandeja de salida, si los dos tienen activo el correo y la persona lo eligió al
+ *   momento. Quien eligió el resumen diario la recibe en el resumen de las 08:00.
  */
-async function notificar(
+async function avisar(
   tx: ClienteDeTransaccion,
   reglas: Map<TipoAlerta, ReglaDeAlerta>,
   ahora: Date,
   avisos: { alerta: AlertaParaAvisar; recordatorio: boolean }[],
-): Promise<number> {
-  const enLaPlataforma = avisos.filter(({ alerta }) => reglas.get(alerta.tipo)?.canalPlataforma);
+): Promise<{ notificaciones: number; correos: number }> {
+  const conCanal = avisos.filter(({ alerta }) => {
+    const regla = reglas.get(alerta.tipo);
+    return regla?.canalPlataforma || regla?.canalCorreo;
+  });
   const destinatariosDe = await prepararDestinatarios(
     tx,
     reglas,
-    enLaPlataforma.map(({ alerta }) => alerta),
+    conCanal.map(({ alerta }) => alerta),
     ahora,
   );
-  const filas = enLaPlataforma.flatMap(({ alerta, recordatorio }) =>
-    destinatariosDe(alerta).map((usuarioId): Prisma.NotificacionCreateManyInput => ({
-      usuarioId,
-      alertaId: alerta.id,
-      titulo: recordatorio ? `${PREFIJO_DEL_RECORDATORIO}${alerta.titulo}` : alerta.titulo,
-      cuerpo: alerta.detalle,
-      url: enlaceDeAlerta(alerta),
-      creadaEn: ahora,
-    })),
+  const porAviso = conCanal.map((aviso) => ({
+    ...aviso,
+    usuarioIds: destinatariosDe(aviso.alerta),
+  }));
+  const preferenciaDe = await leerPreferencias(tx, [
+    ...new Set(porAviso.flatMap(({ usuarioIds }) => usuarioIds)),
+  ]);
+
+  const filas = porAviso.flatMap(({ alerta, recordatorio, usuarioIds }) =>
+    reglas.get(alerta.tipo)?.canalPlataforma
+      ? usuarioIds
+          .filter((usuarioId) => preferenciaDe(usuarioId, alerta.tipo).plataforma)
+          .map((usuarioId): Prisma.NotificacionCreateManyInput => ({
+            usuarioId,
+            alertaId: alerta.id,
+            titulo: recordatorio ? `${PREFIJO_DEL_RECORDATORIO}${alerta.titulo}` : alerta.titulo,
+            cuerpo: alerta.detalle,
+            url: enlaceDeAlerta(alerta),
+            creadaEn: ahora,
+          }))
+      : [],
   );
-  let creadas = 0;
+  let notificaciones = 0;
   for (const lote of enLotes(filas)) {
-    creadas += (await tx.notificacion.createMany({ data: lote })).count;
+    notificaciones += (await tx.notificacion.createMany({ data: lote })).count;
   }
-  return creadas;
+
+  const porCorreo = porAviso.map(({ alerta, recordatorio, usuarioIds }) => ({
+    alerta,
+    recordatorio,
+    usuarioIds: reglas.get(alerta.tipo)?.canalCorreo
+      ? usuarioIds.filter((usuarioId) => {
+          const preferencia = preferenciaDe(usuarioId, alerta.tipo);
+          return preferencia.correo && preferencia.modoCorreo === 'INMEDIATO';
+        })
+      : [],
+  }));
+  const correos = await encolarCorreos(tx, await correosDeAlertas(tx, porCorreo));
+  return { notificaciones, correos: correos.length };
 }

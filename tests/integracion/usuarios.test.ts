@@ -28,6 +28,7 @@ import {
 import { reemplazarCorreo } from '@/server/correo';
 import { crearCorreoEnMemoria } from '@/server/correo/memoria';
 import { db } from '@/server/db';
+import { terminarSegundoPlano } from '@/server/segundo-plano';
 import { ErrorDeIngresoRechazado, type ResultadoDeAccion } from '@/server/errores';
 import { crearLimitador, crearLimitadorDeFallos, LIMITES } from '@/server/limites';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
@@ -85,7 +86,9 @@ beforeEach(async () => {
   administracion = await crearPersona('Administración de prueba', 'administracion@ejemplo.cl');
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Ningún correo en segundo plano queda corriendo para la prueba siguiente.
+  await terminarSegundoPlano();
   reemplazarCorreo(undefined);
   vi.useRealTimers();
 });
@@ -211,8 +214,12 @@ async function accesosDe(usuarioId: string) {
   return filas.map((fila) => ({ evento: fila.evento, detalle: fila.detalle }));
 }
 
-/** Código del enlace del último correo: viaja después de `#token=`. */
-function codigoDelUltimoCorreo(): string {
+/**
+ * Código del enlace del último correo: viaja después de `#token=`. El correo sale en segundo plano
+ * (T7.3): antes espera que termine de enviarse.
+ */
+async function codigoDelUltimoCorreo(): Promise<string> {
+  await terminarSegundoPlano();
   const texto = correo.enviados.at(-1)?.texto ?? '';
   const codigo = /#token=([^\s]+)/.exec(texto)?.[1];
   if (!codigo) throw new Error('El correo no trae el enlace');
@@ -656,9 +663,10 @@ describe('B.3 B.7 sesiones y contraseñas desde la administración', () => {
     const preparado = datos(await acciones.restablecerClave({ id: persona.id }));
     await enviarEnlaceDeRestablecimiento(preparado.correo);
 
+    await terminarSegundoPlano();
     expect(correo.enviados.map((mensaje) => mensaje.para)).toEqual([persona.correo]);
     await restablecerClave(
-      { token: codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
+      { token: await codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
       { cabeceras: cabeceras(), ahora: T0 },
     );
     await expect(ingresarComo(persona, EN_WINDOWS, CLAVE_NUEVA)).resolves.toMatchObject({
@@ -712,6 +720,7 @@ describe('B.1 B.8 cuentas de demostración', () => {
       version: 0,
     });
     expect(await validarSesion(cabeceras(cookies), T0)).not.toBeNull();
+    await terminarSegundoPlano();
     expect(correo.enviados).toEqual([]);
   });
 
@@ -729,6 +738,7 @@ describe('B.1 B.8 cuentas de demostración', () => {
       ),
     ).rejects.toThrow(CLAVE_DE_CUENTA_DEMO);
     await solicitarRecuperacion({ correo: demo.correo }, contextoDeRecuperacion());
+    await terminarSegundoPlano();
     expect(correo.enviados).toEqual([]);
     expect(await accesosDe(demo.id)).toContainEqual({
       evento: 'RECUPERACION_SOLICITADA',
@@ -1079,7 +1089,7 @@ describe('L.5 J.9 carga masiva de usuarios', () => {
     await expect(ingresarComo(felipe)).rejects.toThrow(ErrorDeIngresoRechazado);
     await solicitarRecuperacion({ correo: felipe.correo }, contextoDeRecuperacion());
     await restablecerClave(
-      { token: codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
+      { token: await codigoDelUltimoCorreo(), clave: CLAVE_NUEVA },
       { cabeceras: cabeceras(), ahora: T0 },
     );
 

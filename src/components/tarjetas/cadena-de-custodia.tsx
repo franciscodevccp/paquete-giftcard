@@ -91,8 +91,8 @@ function Comprobante({ comprobante }: { comprobante: ComprobanteDelEslabon }) {
       )}
       {documento && !documento.emitido && (
         <p className="text-muted-foreground">
-          El PDF está pendiente. La plataforma lo generará cuando se reinicie; si no aparece,
-          escriba a soporte.
+          El PDF está pendiente. La plataforma lo vuelve a intentar sola cada 10 minutos; si no
+          aparece en una hora, escriba a soporte.
         </p>
       )}
     </div>

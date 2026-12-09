@@ -183,6 +183,8 @@ Todos llevan folio, fecha y hora, usuario emisor, datos del registro, huella del
 
 Desde un computador, el formulario ofrece «Continuar en el teléfono»: muestra un código QR que abre ese mismo gasto en el teléfono para tomar la foto ahí.
 
+Desde T4.3, la captura está en la página de cada gasto (`/rendiciones/[id]/gastos/[gastoId]`), que se abre al guardar un gasto nuevo y desde «Respaldos» en la lista de gastos, porque el respaldo se vincula a un gasto ya registrado. El código QR lleva la dirección de esa página. La rendición admite además respaldos generales, en su pestaña «Documentos», con los mismos botones.
+
 **Reglas.** La imagen se valida por contenido, se recomprime y se le quitan los metadatos (incluida la ubicación) antes de guardarla. No requiere instalar nada.
 
 **Criterio de aceptación.**
@@ -370,6 +372,8 @@ Cada gráfico tiene filtros de período y unidad, la opción «Ver datos» con l
 4. En la DEMO, un destinatario fuera de la lista permitida no recibe nada y el intento queda registrado.
 
 **Cómo la comprueba la comisión.** Ve la bandeja de salida con el perfil administrador. Con «Enviar alerta de prueba a mi correo» recibe una alerta real en su casilla institucional.
+
+**Avance.** T7.3 construye la bandeja de salida, el adaptador de Resend, las plantillas, las preferencias en «Mi cuenta», el resumen diario de las 08:00, la alerta de prueba y los límites de la DEMO (`docs/05-reglas-de-negocio.md`, sección 6). Cada correo se envía apenas se confirma la alerta, y la tarea `correo.enviar` reintenta los que quedaron en cola. El envío real espera la clave de Resend y el dominio verificado (T0.7): sin ellos, la DEMO deja cada correo con «Error» en la bandeja.
 
 ---
 

@@ -54,15 +54,27 @@ export function nombreLimpio(nombre: string): string {
   return limpio.slice(0, LARGO_MAXIMO_DEL_NOMBRE - extension.length) + extension;
 }
 
-/** La imagen en su mismo formato, con la orientación aplicada y sin metadatos (RN-99). */
-async function recodificar(contenido: Uint8Array, mime: TipoDeArchivo): Promise<Uint8Array> {
+/** Giro de una foto, en grados y en el sentido del reloj (O.5). */
+export type GiroDeFoto = 0 | 90 | 180 | 270;
+
+/**
+ * La imagen en su mismo formato, con la orientación aplicada y sin metadatos (RN-99), y girada si la
+ * persona lo pidió al revisarla (O.5).
+ */
+async function recodificar(
+  contenido: Uint8Array,
+  mime: TipoDeArchivo,
+  giro: GiroDeFoto,
+): Promise<Uint8Array> {
   // sharp no copia los metadatos a la imagen nueva: ni la ubicación, ni la fecha, ni el teléfono.
   // `failOn: 'warning'` es el nivel que su documentación pide para archivos de terceros: rechaza
   // también una imagen con datos dañados.
-  const imagen = sharp(contenido, {
+  const orientada = sharp(contenido, {
     limitInputPixels: PIXELES_MAXIMOS,
     failOn: 'warning',
   }).autoOrient();
+  // sharp admite la orientación y, después, un solo giro con ángulo en la misma operación.
+  const imagen = giro === 0 ? orientada : orientada.rotate(giro);
   const salida =
     mime === 'image/jpeg'
       ? imagen.jpeg({ quality: 85 })
@@ -75,12 +87,12 @@ async function recodificar(contenido: Uint8Array, mime: TipoDeArchivo): Promise<
 /**
  * Valida y prepara el archivo: no vacío, hasta `maximoMb` megabytes (`documento.tamano_max_mb`),
  * una imagen JPEG, PNG o WebP o un PDF según su contenido. Si no cumple, el error va al campo
- * `campo` del formulario.
+ * `campo` del formulario. Una imagen se guarda con el giro pedido (O.5); un PDF no se gira.
  */
 export async function prepararArchivo(
   archivo: ArchivoRecibido,
   maximoMb: number,
-  campo = 'archivo',
+  { campo = 'archivo', giro = 0 }: { campo?: string; giro?: GiroDeFoto } = {},
 ): Promise<ArchivoPreparado> {
   const { contenido } = archivo;
   if (contenido.byteLength === 0) throw rechazo('El archivo está vacío. Elija otro.', campo);
@@ -104,7 +116,7 @@ export async function prepararArchivo(
   let guardado: Uint8Array;
   if (TIPOS_DE_ARCHIVO[mime].imagen) {
     try {
-      guardado = await recodificar(contenido, mime);
+      guardado = await recodificar(contenido, mime, giro);
     } catch (error) {
       const mensaje = error instanceof Error ? error.message : '';
       throw rechazo(
@@ -119,6 +131,8 @@ export async function prepararArchivo(
     if (new TextDecoder().decode(contenido.subarray(0, 5)) !== '%PDF-') {
       throw rechazo('El archivo debe ser una imagen JPEG, PNG o WebP, o un PDF.', campo);
     }
+    if (giro !== 0)
+      throw rechazo('Solo se giran las fotos: un PDF se guarda tal como llega.', 'giro');
     guardado = contenido;
   }
 

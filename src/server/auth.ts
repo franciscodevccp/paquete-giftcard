@@ -7,11 +7,12 @@ import { VIGENCIA_DEL_ENLACE_MINUTOS } from '@/lib/acceso';
 import { registrarAcceso } from './auditoria/registro-de-accesos';
 import { opcionesDeEsquemaDeAuth } from './auth-opciones';
 import { calcularHashDeClave, verificarClave } from './claves';
-import { correo } from './correo';
+import { enviarSinGuardarContenido } from './correo/bandeja';
 import { correoDeRecuperacion } from './correo/plantillas';
 import { db } from './db';
 import { entorno } from './entorno';
 import { registro } from './registro';
+import { enSegundoPlano } from './segundo-plano';
 
 /**
  * Better Auth (B.5, B.3; docs/08-seguridad.md, secciones 1 y 2).
@@ -19,7 +20,9 @@ import { registro } from './registro';
  * - Correo y contraseña, con hash Argon2id (src/server/claves.ts) y sin registro público.
  * - Recuperación con un enlace de un solo uso que vence en 30 minutos y, al usarse, cierra todas
  *   las sesiones del usuario (B.7). El enlace lleva el código después de `#`: no viaja al servidor ni
- *   queda en los registros de nginx.
+ *   queda en los registros de nginx. El correo pasa por la bandeja de salida sin guardar su contenido,
+ *   y se envía en segundo plano: la respuesta no espera al proveedor de correo, cuya demora delataría
+ *   qué cuentas existen (T7.3).
  * - La sesión vive como máximo 12 horas, sin renovarse con el uso: así lo dice también la cookie.
  *   La expiración por inactividad la controla src/server/servicios/acceso.ts en cada petición.
  * - Cookie `HttpOnly`, `SameSite=Lax` y, con HTTPS, `Secure` y prefijo `__Secure-`.
@@ -53,16 +56,22 @@ function crearAuth() {
       },
       resetPasswordTokenExpiresIn: VIGENCIA_DEL_ENLACE_MINUTOS * 60,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, token }) => {
-        await correo().enviar(
-          correoDeRecuperacion({
-            para: user.email,
-            nombre: user.name,
-            enlace: `${APP_URL}/restablecer-clave#token=${encodeURIComponent(token)}`,
-            minutos: VIGENCIA_DEL_ENLACE_MINUTOS,
-            plataforma: NEXT_PUBLIC_NOMBRE_PLATAFORMA,
+      sendResetPassword: ({ user, token }) => {
+        enSegundoPlano(
+          enviarSinGuardarContenido({
+            mensaje: correoDeRecuperacion({
+              para: user.email,
+              nombre: user.name,
+              enlace: `${APP_URL}/restablecer-clave#token=${encodeURIComponent(token)}`,
+              minutos: VIGENCIA_DEL_ENLACE_MINUTOS,
+              plataforma: NEXT_PUBLIC_NOMBRE_PLATAFORMA,
+            }),
+            plantilla: 'RECUPERACION_DE_ACCESO',
+            usuarioId: user.id,
           }),
+          'Correo de recuperación de acceso',
         );
+        return Promise.resolve();
       },
     },
     session: {

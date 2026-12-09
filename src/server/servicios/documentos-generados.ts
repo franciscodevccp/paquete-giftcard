@@ -458,7 +458,7 @@ export async function emitirSinFallar(
         registrarEnBitacora(tx, [
           {
             ...eventoDeLaPlataforma('documentos', 'GENERAR', {
-              descripcion: `No se pudo generar ${elDocumento(solicitud.plantilla, solicitud.folio)}: se reintentará al iniciar el servidor (código ${codigo})`,
+              descripcion: `No se pudo generar ${elDocumento(solicitud.plantilla, solicitud.folio)}: se volverá a intentar en los próximos 10 minutos (código ${codigo})`,
               entidadTipo: 'asignacionId' in solicitud ? 'Asignacion' : 'Traspaso',
               entidadId:
                 'asignacionId' in solicitud ? solicitud.asignacionId : solicitud.traspasoId,
@@ -496,7 +496,8 @@ export async function emitirDocumentosDe(
 
 /**
  * Genera los documentos que falten, de los registros más antiguos a los más nuevos: los de los
- * registros anteriores a T3.4 y los que fallaron. Corre al iniciar el servidor. Cada uno se genera
+ * registros anteriores a T3.4 y los que fallaron. Corre al iniciar el servidor y cada 10 minutos
+ * (`documentos.emitir_pendientes`, src/server/trabajos/documentos.ts). Cada uno se genera
  * una sola vez, aunque esto corra dos veces.
  */
 export async function emitirDocumentosPendientes(

@@ -226,6 +226,8 @@ async function exigirDocumentoParaEntregar(
       plantilla: true,
       tarjetaId: true,
       loteCargaId: true,
+      rendicionId: true,
+      gastoId: true,
       tipoDocumental: { select: { nombre: true } },
     },
   });
@@ -268,6 +270,25 @@ async function exigirDocumentoParaEntregar(
         documento: nombreOriginal,
         tipoDocumental: tipoDocumental.nombre,
         identificador: tarjeta.identificador,
+      },
+    };
+  }
+
+  // Respaldo de una rendición o de uno de sus gastos (T4.3): la unidad de la rendición.
+  if (documento.rendicionId) {
+    const rendicion = await ctx.tx.rendicion.findUniqueOrThrow({
+      where: { id: documento.rendicionId },
+      select: { folio: true, unidad: { select: { ruta: true } } },
+    });
+    if (!estaEnAlcance(ctx.usuario, permiso, rendicion.unidad.ruta)) throw noEncontrado();
+    return {
+      ...archivo,
+      descripcion: `el respaldo «${nombreOriginal}» ${documento.gastoId ? 'de un gasto ' : ''}de la rendición ${rendicion.folio}`,
+      folio: rendicion.folio,
+      datos: {
+        documento: nombreOriginal,
+        tipoDocumental: tipoDocumental.nombre,
+        folio: rendicion.folio,
       },
     };
   }

@@ -49,6 +49,9 @@ model User {
   estadosActualizados      EstadoConfig[]     @relation("EstadosActualizados")
   transicionesActualizadas TransicionConfig[] @relation("TransicionesActualizadas")
 
+  /// Flujos de aprobación que creó este usuario (T5.1).
+  flujosCreados FlujoAprobacion[] @relation("FlujosCreados")
+
   /// Catálogos de adquisición y tarjetas que registró este usuario (T2.1).
   proveedoresCreados      Proveedor[]                @relation("ProveedoresCreados")
   origenesCreados         OrigenAdquisicion[]        @relation("OrigenesCreados")
@@ -98,11 +101,14 @@ model User {
   gastosRegistrados          Gasto[]        @relation("GastosRegistrados")
   gastosAnulados             Gasto[]        @relation("GastosAnulados")
 
+  /// Sus preferencias de notificación y los correos que se le enviaron (T7.3).
+  preferenciasDeNotificacion    PreferenciaNotificacion[] @relation("PreferenciasDeNotificacion")
+  correosRecibidos              CorreoEnviado[]           @relation("CorreosRecibidos")
   /// Niveles de servicio cuyos plazos cambió (T10.2).
-  nivelesDeServicioActualizados SlaNivel[]              @relation("NivelesDeServicioActualizados")
+  nivelesDeServicioActualizados SlaNivel[]                @relation("NivelesDeServicioActualizados")
   /// Avisos de mantención que publicó e informes de disponibilidad que generó (T10.3).
-  avisosDeMantencionPublicados  AvisoMantencion[]       @relation("AvisosDeMantencionPublicados")
-  informesDeDisponibilidad      InformeDisponibilidad[] @relation("InformesDeDisponibilidadGenerados")
+  avisosDeMantencionPublicados  AvisoMantencion[]         @relation("AvisosDeMantencionPublicados")
+  informesDeDisponibilidad      InformeDisponibilidad[]   @relation("InformesDeDisponibilidadGenerados")
 
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
@@ -257,19 +263,21 @@ model CentroResponsabilidad {
 /// /administracion/roles. No se borra: un rol creado por el administrador se desactiva. Los ocho
 /// roles de sistema no se renombran ni se desactivan.
 model Rol {
-  id            String       @id @default(uuid(7)) @db.Uuid
+  id             String       @id @default(uuid(7)) @db.Uuid
   /// Único sin distinguir mayúsculas: lo revisa el servicio.
-  nombre        String       @unique
-  descripcion   String       @default("")
-  esSistema     Boolean      @default(false) @map("es_sistema")
-  activo        Boolean      @default(true)
-  version       Int          @default(0)
-  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
-  creadoPorId   String?      @map("creado_por_id") @db.Uuid
-  creadoPor     User?        @relation(fields: [creadoPorId], references: [id])
-  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
-  permisos      RolPermiso[]
-  asignaciones  UsuarioRol[]
+  nombre         String       @unique
+  descripcion    String       @default("")
+  esSistema      Boolean      @default(false) @map("es_sistema")
+  activo         Boolean      @default(true)
+  version        Int          @default(0)
+  creadoEn       DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId    String?      @map("creado_por_id") @db.Uuid
+  creadoPor      User?        @relation(fields: [creadoPorId], references: [id])
+  actualizadoEn  DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  permisos       RolPermiso[]
+  asignaciones   UsuarioRol[]
+  /// Niveles de los flujos de aprobación que resuelve este rol (T5.1).
+  nivelesDeFlujo NivelFlujo[]
 
   /// Reglas de alerta que avisan a este rol (T7.1).
   reglasDeAlerta ReglaAlertaRol[]
@@ -854,6 +862,8 @@ model Rendicion {
   creadoPor       User?                @relation("RendicionesRegistradas", fields: [creadoPorId], references: [id])
   actualizadoEn   DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   gastos          Gasto[]
+  /// Respaldos de la rendición (E.4, E.6): los generales y los de sus gastos.
+  documentos      Documento[]
 
   /// La clave foránea compuesta de `gasto` la usa: cada gasto es de la tarjeta de su rendición.
   @@unique([id, tarjetaId])
@@ -895,7 +905,11 @@ model Gasto {
   creadoPorId      String?            @map("creado_por_id") @db.Uuid
   creadoPor        User?              @relation("GastosRegistrados", fields: [creadoPorId], references: [id])
   actualizadoEn    DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  /// Respaldos del gasto (E.4, E.5).
+  documentos       Documento[]
 
+  /// La clave foránea compuesta de `documento` la usa: cada respaldo de un gasto es de su rendición.
+  @@unique([id, rendicionId])
   @@index([rendicionId, fechaUtilizacion])
   @@index([tarjetaId, estado])
   @@index([categoriaId])
@@ -952,6 +966,16 @@ model Documento {
   traspaso           Traspaso?            @relation(fields: [traspasoId], references: [id])
   tarjetaId          String?              @map("tarjeta_id") @db.Uuid
   tarjeta            Tarjeta?             @relation(fields: [tarjetaId], references: [id])
+  /// Respaldo de una rendición (E.4, T4.3): general de la rendición, o de uno de sus gastos. El de un
+  /// gasto trae también su rendición (`CHECK`), y la clave foránea compuesta asegura que el gasto
+  /// sea de ella. Un respaldo no tiene otro vínculo (`CHECK`).
+  rendicionId        String?              @map("rendicion_id") @db.Uuid
+  rendicion          Rendicion?           @relation(fields: [rendicionId], references: [id])
+  gastoId            String?              @map("gasto_id") @db.Uuid
+  gasto              Gasto?               @relation(fields: [gastoId, rendicionId], references: [id, rendicionId])
+  /// Adjunto de un ticket de soporte (K.4): lo carga el módulo de soporte. No tiene otro vínculo.
+  ticketId           String?              @map("ticket_id") @db.Uuid
+  ticket             Ticket?              @relation(fields: [ticketId], references: [id])
   /// Versiones (I.8): todas comparten su raíz, la versión 1, que es su propia raíz. La base la pone
   /// en la versión 1: el valor por omisión se reemplaza al insertar.
   raizId             String               @default(dbgenerated("gen_random_uuid()")) @map("raiz_id") @db.Uuid
@@ -982,6 +1006,9 @@ model Documento {
   @@unique([raizId, numeroVersion])
   @@index([loteCargaId])
   @@index([tarjetaId])
+  @@index([rendicionId])
+  @@index([gastoId])
+  @@index([ticketId])
   @@index([unidadId])
   @@map("documento")
 }
@@ -1081,6 +1108,7 @@ model Alerta {
   ultimoRecordatorioEn DateTime?            @map("ultimo_recordatorio_en") @db.Timestamptz(3)
   resueltaEn           DateTime?            @map("resuelta_en") @db.Timestamptz(3)
   notificaciones       Notificacion[]
+  correos              CorreoEnviado[]
 
   /// Centro de alertas: las activas o resueltas del alcance (RN-96).
   @@index([estado, unidadId])
@@ -1111,6 +1139,88 @@ model Notificacion {
   @@index([usuarioId, creadaEn])
   @@index([alertaId])
   @@map("notificacion")
+}
+
+/// Cómo recibe una persona el correo de un tipo de alerta (O.14).
+enum ModoCorreo {
+  /// Un correo por alerta, apenas se genera o se recuerda.
+  INMEDIATO
+  /// Un resumen diario, a las 08:00, con sus alertas activas de los tipos que lo eligió.
+  RESUMEN_DIARIO
+}
+
+/// Preferencia de una persona para un tipo de alerta (O.14; docs/04, «PreferenciaNotificacion»). Sin
+/// fila rige la inicial: en la plataforma y por correo, al momento. La regla del tipo manda: sin su
+/// canal, nadie recibe el aviso por ese canal.
+model PreferenciaNotificacion {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  usuarioId     String     @map("usuario_id") @db.Uuid
+  usuario       User       @relation("PreferenciasDeNotificacion", fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tipoAlerta    TipoAlerta @map("tipo_alerta")
+  /// Notificación en la campana y en `/notificaciones`. «Bitácora alterada» siempre la tiene
+  /// (`CHECK`): es un control de seguridad.
+  plataforma    Boolean
+  correo        Boolean
+  modoCorreo    ModoCorreo @map("modo_correo")
+  actualizadoEn DateTime   @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([usuarioId, tipoAlerta])
+  @@map("preferencia_notificacion")
+}
+
+/// Estado de un correo de la bandeja de salida (O.14).
+enum EstadoCorreo {
+  /// Espera su envío, o un nuevo intento después de un error que se puede reintentar.
+  EN_COLA
+  /// El proveedor de correo lo recibió.
+  ENVIADO
+  /// No se pudo enviar: el error no se resuelve reintentando, o se agotaron los intentos.
+  ERROR
+  /// No se envió por los límites de la DEMO: destinatario fuera de los dominios permitidos o tope
+  /// diario alcanzado.
+  BLOQUEADO_DEMO
+}
+
+/// Plantilla de un correo de la plataforma (O.14).
+enum PlantillaCorreo {
+  ALERTA
+  RESUMEN_DIARIO
+  ALERTA_DE_PRUEBA
+  RECUPERACION_DE_ACCESO
+}
+
+/// Correo de la bandeja de salida (O.14; docs/04, «CorreoEnviado»): cada correo que la plataforma
+/// envía o intenta enviar, con su estado. Ninguno se borra, y la aplicación solo cambia su estado y
+/// sus intentos (privilegio por columna).
+model CorreoEnviado {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  destinatario    String
+  /// Cuenta destinataria, si el correo va a una persona de la plataforma.
+  usuarioId       String?         @map("usuario_id") @db.Uuid
+  usuario         User?           @relation("CorreosRecibidos", fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  asunto          String
+  plantilla       PlantillaCorreo
+  /// Contenido, para enviarlo y reintentarlo. El de la recuperación de acceso no se guarda: su enlace
+  /// vale como una contraseña (`CHECK`).
+  texto           String?
+  html            String?
+  estado          EstadoCorreo    @default(EN_COLA)
+  /// Identificador del correo en el proveedor, cuando lo recibió.
+  idProveedor     String?         @map("id_proveedor")
+  /// Motivo del último error o del bloqueo en la DEMO.
+  error           String?
+  intentos        Int             @default(0)
+  /// Alerta que avisa un correo de alerta.
+  alertaId        String?         @map("alerta_id") @db.Uuid
+  alerta          Alerta?         @relation(fields: [alertaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  creadoEn        DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  ultimoIntentoEn DateTime?       @map("ultimo_intento_en") @db.Timestamptz(3)
+  enviadoEn       DateTime?       @map("enviado_en") @db.Timestamptz(3)
+
+  @@index([estado, creadoEn])
+  @@index([creadoEn])
+  @@index([alertaId])
+  @@map("correo_enviado")
 }
 
 // 8. Auditoría
@@ -1297,6 +1407,8 @@ model Ticket {
   actualizadoEn          DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   /// Historial de atención y cierre (K.7).
   eventos                TicketEvento[]
+  /// Adjuntos del ticket (K.4).
+  documentos             Documento[]
 
   @@index([creadoPorId, creadoEn])
   @@index([unidadId, creadoEn])
@@ -1587,6 +1699,64 @@ model TransicionConfig {
 
   @@unique([entidad, desde, hacia])
   @@map("transicion_config")
+}
+
+/// Alcance de un nivel de un flujo de aprobación: dónde tiene su rol quien lo resuelve, respecto de la
+/// unidad de la rendición (docs/05, sección 4.1).
+enum AlcanceNivelFlujo {
+  MISMA_UNIDAD
+  DIRECCION_REGIONAL
+  NACIONAL
+}
+
+/// Flujo de aprobación de las rendiciones (G.1, L.3, J.12; docs/04, «FlujoAprobacion y NivelFlujo»,
+/// sección 4 del documento). Va con la configuración porque vale para toda la institución: lo
+/// administra `admin.flujos` con alcance nacional, y no se borra: se desactiva. Al enviar una
+/// rendición se aplica el flujo activo de mayor prioridad cuyas condiciones se cumplen (RN-50), y sus
+/// niveles se copian a la rendición (RN-51, T4.4).
+model FlujoAprobacion {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  /// Único sin distinguir mayúsculas (índice sobre `lower(nombre)` en la migración).
+  nombre        String
+  activo        Boolean      @default(true)
+  /// De 1 a 999: con más de un flujo posible, se aplica el de número mayor. Única entre los flujos
+  /// activos (índice parcial en la migración).
+  prioridad     Int
+  /// Condiciones, todas opcionales. Un flujo sin condiciones es general: vale para toda rendición.
+  tipoUnidad    TipoUnidad?  @map("tipo_unidad")
+  regionCodigo  String?      @map("region_codigo")
+  /// Rango del total declarado de la rendición, con los dos extremos incluidos.
+  montoDesde    Int?         @map("monto_desde")
+  montoHasta    Int?         @map("monto_hasta")
+  version       Int          @default(0)
+  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?      @map("creado_por_id") @db.Uuid
+  creadoPor     User?        @relation("FlujosCreados", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  niveles       NivelFlujo[]
+
+  @@map("flujo_aprobacion")
+}
+
+/// Nivel de un flujo de aprobación (RN-49). Los niveles de un flujo se reemplazan completos cuando el
+/// administrador los cambia: la rendición enviada guarda su propia copia (RendicionNivel, T4.4).
+model NivelFlujo {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  flujoId          String            @map("flujo_id") @db.Uuid
+  flujo            FlujoAprobacion   @relation(fields: [flujoId], references: [id])
+  /// De 1 en adelante, sin saltos: lo exige un disparador al confirmar la transacción.
+  orden            Int
+  nombre           String
+  /// Rol de quien resuelve el nivel.
+  rolId            String            @map("rol_id") @db.Uuid
+  rol              Rol               @relation(fields: [rolId], references: [id])
+  alcance          AlcanceNivelFlujo
+  plazoDiasHabiles Int               @map("plazo_dias_habiles")
+  requiereFirma    Boolean           @default(false) @map("requiere_firma")
+
+  @@unique([flujoId, orden])
+  @@index([rolId])
+  @@map("nivel_flujo")
 }
 
 // 11. Tareas en segundo plano

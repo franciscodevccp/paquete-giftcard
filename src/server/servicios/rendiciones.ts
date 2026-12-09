@@ -161,6 +161,7 @@ type RendicionLeida = {
   version: number;
   tarjetaId: string;
   responsableId: string;
+  unidadId: string;
 };
 
 /** La rendición, o «no encontrado» si no existe o está fuera del alcance del permiso. */
@@ -178,6 +179,7 @@ async function rendicionEnAlcance(
       version: true,
       tarjetaId: true,
       responsableId: true,
+      unidadId: true,
       unidad: { select: { ruta: true } },
     },
   });
@@ -186,23 +188,34 @@ async function rendicionEnAlcance(
   return rendicion;
 }
 
+/** Lo que hace quien rinde en un borrador, como lo dicen los mensajes. */
+const LO_QUE_HACE_QUIEN_RINDE = {
+  gastos: {
+    quien: 'registra sus gastos',
+    cuando: 'sus gastos se agregan, se editan y se quitan solo en borrador',
+  },
+  respaldos: { quien: 'carga sus respaldos', cuando: 'sus respaldos se cargan solo en borrador' },
+} as const;
+
 /**
  * Los gastos los registra, los edita y los quita solo quien rinde (supuesto de T4.2), y solo en
- * borrador (RN-40).
+ * borrador (RN-40). Los respaldos, igual (supuesto de T4.3).
  */
 async function exigirBorradorDeQuienRinde(
   ctx: ContextoDeServicio,
   rendicion: RendicionLeida,
+  que: keyof typeof LO_QUE_HACE_QUIEN_RINDE = 'gastos',
 ): Promise<void> {
+  const { quien, cuando } = LO_QUE_HACE_QUIEN_RINDE[que];
   if (rendicion.responsableId !== ctx.usuario.id) {
     const persona = await nombreDeLaPersona(ctx.tx, rendicion.responsableId);
     throw new ErrorDeNegocio(
-      `La rendición ${rendicion.folio} es de ${persona}: solo esa persona registra sus gastos.`,
+      `La rendición ${rendicion.folio} es de ${persona}: solo esa persona ${quien}.`,
     );
   }
   if (rendicion.estado !== 'BORRADOR') {
     throw new ErrorDeNegocio(
-      `La rendición ${rendicion.folio} está «${await etiquetaDeLaRendicion(ctx.tx, rendicion.estado)}»: sus gastos se agregan, se editan y se quitan solo en borrador.`,
+      `La rendición ${rendicion.folio} está «${await etiquetaDeLaRendicion(ctx.tx, rendicion.estado)}»: ${cuando}.`,
     );
   }
 }
@@ -532,4 +545,62 @@ export async function anularRendicion(
     });
   }
   return { id: rendicion.id, folio: rendicion.folio, gastos };
+}
+
+/** Registro que recibe un respaldo (E.4): la rendición y, si es de un gasto, el gasto. */
+export type DestinoDelRespaldo = {
+  rendicionId: string;
+  gastoId: string | null;
+  /** La unidad de la rendición: da el alcance del respaldo. */
+  unidadId: string;
+  folio: string;
+  /** El gasto, para el evento, o null si el respaldo es general de la rendición. */
+  gasto: { descripcion: string; monto: number } | null;
+};
+
+/**
+ * Exige que se pueda cargar un respaldo en la rendición o en uno de sus gastos (E.4, supuestos de
+ * T4.3): la rendición en el alcance del permiso (fuera de él, «no encontrado»), quien carga es quien
+ * rinde, la rendición está en borrador y el gasto, registrado. Toma la fila de la rendición y
+ * aumenta su versión, como al agregar un gasto: un envío o una anulación pedidos a la vez esperan y
+ * piden recargar, y el gasto se revisa después de tomarla.
+ */
+export async function tomarDestinoDelRespaldo(
+  ctx: ContextoDeServicio,
+  destino: { vinculo: 'RENDICION' | 'GASTO'; id: string },
+  permiso: ClaveDePermiso,
+): Promise<DestinoDelRespaldo> {
+  let rendicionId = destino.id;
+  if (destino.vinculo === 'GASTO') {
+    const gasto = await ctx.tx.gasto.findUnique({
+      where: { id: destino.id },
+      select: { rendicionId: true },
+    });
+    if (!gasto) throw new ErrorNoEncontrado(`Gasto ${destino.id} inexistente`);
+    rendicionId = gasto.rendicionId;
+  }
+  const rendicion = await rendicionEnAlcance(ctx, rendicionId, permiso);
+  await exigirBorradorDeQuienRinde(ctx, rendicion, 'respaldos');
+  await tomarBorrador(ctx, rendicion);
+
+  let gasto: DestinoDelRespaldo['gasto'] = null;
+  if (destino.vinculo === 'GASTO') {
+    const leido = await ctx.tx.gasto.findUniqueOrThrow({
+      where: { id: destino.id },
+      select: { estado: true, descripcion: true, monto: true },
+    });
+    if (leido.estado !== 'REGISTRADO') {
+      throw new ErrorDeNegocio(
+        `El gasto está «${await etiquetaDelGasto(ctx.tx, leido.estado)}»: ya no admite respaldos.`,
+      );
+    }
+    gasto = { descripcion: leido.descripcion, monto: leido.monto };
+  }
+  return {
+    rendicionId: rendicion.id,
+    gastoId: destino.vinculo === 'GASTO' ? destino.id : null,
+    unidadId: rendicion.unidadId,
+    folio: rendicion.folio,
+    gasto,
+  };
 }

@@ -11,6 +11,8 @@ export type ResultadoDeEjecucion = 'ejecutada' | 'ya-ejecutada';
  * - El registro en `ejecucion_tarea` y el trabajo de la tarea van en una sola transacción.
  * - El registro va primero. Si la franja ya tiene uno, esta ejecución no hace nada.
  * - Si la tarea falla, la transacción se deshace y no queda registro: se puede reintentar.
+ * - Lo que va fuera de la transacción (`despues`, como enviar correos) corre al confirmarla, también
+ *   si la franja ya tenía registro. Si falla, pg-boss reintenta el trabajo y `despues` vuelve a correr.
  */
 export async function ejecutarTarea(
   tarea: TareaProgramada,
@@ -19,7 +21,7 @@ export async function ejecutarTarea(
 ): Promise<ResultadoDeEjecucion> {
   const franja = tarea.franja(instante);
 
-  return db.$transaction(
+  const resultado = await db.$transaction(
     async (tx) => {
       const { count } = await tx.ejecucionTarea.createMany({
         data: [{ tarea: tarea.nombre, franja }],
@@ -38,4 +40,6 @@ export async function ejecutarTarea(
     },
     tarea.tiempoMaximo === undefined ? undefined : { timeout: tarea.tiempoMaximo },
   );
+  if (tarea.despues) await tarea.despues();
+  return resultado;
 }

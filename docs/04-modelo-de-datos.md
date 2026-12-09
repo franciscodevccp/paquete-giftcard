@@ -349,10 +349,15 @@ Desde T4.2, `CHECK`: monto mayor que cero, descripción de 3 a 500 caracteres si
 
 | Entidad | Campos |
 |---|---|
-| `FlujoAprobacion` | `nombre`, `activo`, `prioridad`, `tipoUnidad` (opcional), `regionCodigo` (opcional), `montoDesde`, `montoHasta` |
+| `FlujoAprobacion` | `nombre`, `activo`, `prioridad`, `tipoUnidad` (opcional), `regionCodigo` (opcional), `montoDesde` (opcional), `montoHasta` (opcional), `version`, `creadoPorId` (vacío si lo creó la semilla), `creadoEn`, `actualizadoEn` |
 | `NivelFlujo` | `flujoId`, `orden`, `nombre`, `rolId`, `alcance` (`MISMA_UNIDAD`, `DIRECCION_REGIONAL`, `NACIONAL`), `plazoDiasHabiles`, `requiereFirma` |
 
-Requisitos G.1, L.3 y J.12.
+Requisitos G.1, L.3 y J.12. Reglas y supuestos de T5.1 (las reglas de la elección están en `docs/05`, sección 4.1):
+
+- Supuestos de formato: el nombre del flujo y el de cada nivel, de 3 a 80 caracteres, y el del flujo, único sin distinguir mayúsculas (índice sobre `lower(nombre)`). Prioridad de 1 a 999, única entre los flujos activos (índice único parcial). De 2 a 10 niveles, cada uno con un plazo de 1 a 60 días hábiles. Montos en pesos, mayores que cero, y `montoHasta` no menor que `montoDesde`.
+- La base sostiene con `CHECK` la prioridad, la región (de `01` a `16`), los montos, el orden desde 1 y el plazo positivo. Un disparador diferido hasta confirmar la transacción exige que todo flujo tenga dos o más niveles, numerados desde 1 y sin saltos (RN-49).
+- Un flujo no se borra: se desactiva y se reactiva. Al editarlo, sus niveles se reemplazan completos (la aplicación tiene `DELETE` solo sobre `nivel_flujo`): cada rendición enviada guarda su copia en `RendicionNivel` (RN-51).
+- Un nivel conserva su rol aunque el rol se desactive después. La ficha del flujo lo avisa, y para reactivar el flujo hay que cambiar ese rol.
 
 ### RendicionNivel
 
@@ -439,6 +444,8 @@ T4.1 agrega `estado`, `raizId`, `numeroVersion`, `esVersionVigente` y `tarjetaId
 
 T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `contenido` y `huellaContenido`, y amplía el `CHECK` de vínculo a los tres registros. Un documento generado tiene los cuatro datos de la plantilla, su origen es `GENERADO` y su plantilla corresponde a su vínculo (`CHECK`). Hay uno por registro y plantilla (índices únicos de `asignacionId` con `plantilla` y de `traspasoId` con `plantilla`). `unidadId` es la unidad de destino del registro, y `subidoPorId` quien registró el hecho. Desde T3.4 la aplicación no modifica las filas de `documento` (sin privilegio `UPDATE`): un documento emitido no se sobrescribe (O.4, criterio 4). T8.2, con la nueva versión y la anulación, concederá `UPDATE` solo en las columnas que cambian, como el estado y la versión vigente.
 
+T4.3 agrega `rendicionId`, `gastoId` y `ticketId` (este, para los adjuntos de un ticket de K.4, que carga el módulo de soporte), con sus índices, y amplía el `CHECK` de vínculo a los tres. El respaldo de un gasto lleva también su rendición (`CHECK` `documento_gasto_con_su_rendicion`), y una clave foránea compuesta, de (`gastoId`, `rendicionId`) a (`id`, `rendicionId`) de `Gasto`, exige que el gasto sea de esa rendición. Un respaldo de la rendición o de un gasto no tiene otro vínculo (`documento_respaldo_solo_de_su_rendicion`), ni un adjunto de un ticket (`documento_adjunto_solo_de_su_ticket`), ni un documento generado. `unidadId` es la unidad de la rendición. La aplicación sigue sin modificar las filas de `documento`: un respaldo se agrega, y su anulación y sus versiones llegan con T8.2.
+
 ---
 
 ## 7. Alertas y correo
@@ -449,8 +456,8 @@ T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `co
 | `ReglaAlertaRol` | `reglaId`, `rolId` (clave compuesta): los roles destinatarios de la regla |
 | `Alerta` | `tipo`, `severidad` (`INFORMATIVA`, `ADVERTENCIA`, `CRITICA`), `clave`, `estado` (`ACTIVA`, `RESUELTA`), `unidadId`, `tarjetaId` (opcional), `responsableId` (opcional), `titulo`, `detalle`, `generadaEn`, `ultimoRecordatorioEn`, `resueltaEn` |
 | `Notificacion` | `usuarioId`, `alertaId` (opcional), `titulo`, `cuerpo`, `url`, `leidaEn`, `creadaEn` |
-| `PreferenciaNotificacion` | `usuarioId`, `tipoAlerta`, `plataforma`, `correo`, `modoCorreo` (`INMEDIATO`, `RESUMEN_DIARIO`) |
-| `CorreoEnviado` | `destinatario`, `asunto`, `plantilla`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `alertaId`, `creadoEn`, `enviadoEn` |
+| `PreferenciaNotificacion` | `usuarioId`, `tipoAlerta` (únicos juntos), `plataforma`, `correo`, `modoCorreo` (`INMEDIATO`, `RESUMEN_DIARIO`), `actualizadoEn` |
+| `CorreoEnviado` | `destinatario`, `usuarioId` (opcional), `asunto`, `plantilla` (`ALERTA`, `RESUMEN_DIARIO`, `ALERTA_DE_PRUEBA`, `RECUPERACION_DE_ACCESO`), `texto`, `html`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `intentos`, `alertaId`, `creadoEn`, `ultimoIntentoEn`, `enviadoEn` |
 
 Tipos de alerta: `RENDICION_PENDIENTE`, `PLAZO_POR_VENCER`, `PLAZO_VENCIDO`, `SALDO_POR_RECUPERAR`, `SALDO_PENDIENTE_DEVOLUCION`, `OBSERVACION_SIN_SUBSANAR`, `TARJETA_POR_VENCER`, `REVISION_PENDIENTE` y `BITACORA_ALTERADA` (adicional de T7.1: la verificación diaria encontró alterada la cadena de la bitácora).
 
@@ -461,6 +468,13 @@ T7.1 crea `ReglaAlerta`, `ReglaAlertaRol`, `Alerta` y `Notificacion`:
 - `responsableId` es la persona a cargo del registro cuando se generó la alerta. `rendicionId` se agrega con las alertas de las rendiciones (fase 4).
 - La base sostiene con `CHECK` que la clave empiece con su tipo, el largo de los textos, que una alerta de tarjeta traiga su tarjeta, la fecha de resolución según el estado y las fechas en orden; que la regla de la bitácora alterada siga activa, y que una notificación enlace dentro de la plataforma (una ruta que empieza con una sola `/` y no tiene `\`).
 - La aplicación solo cambia el estado, la resolución y el último recordatorio de una alerta, la fecha de lectura de una notificación y los campos editables de una regla (privilegios por columna). Un rol deja de ser destinatario de una regla borrando su fila de `ReglaAlertaRol`, como los permisos de un rol en `RolPermiso`.
+
+T7.3 crea `PreferenciaNotificacion` y `CorreoEnviado` (O.14):
+
+- Una persona tiene a lo más una preferencia por tipo de alerta. Sin fila rige la inicial: en la plataforma y por correo, al momento. La de «Bitácora alterada» siempre lleva `plataforma` (`CHECK`). La aplicación solo cambia `plataforma`, `correo`, `modoCorreo` y `actualizadoEn` (privilegio por columna): una preferencia no cambia de dueño ni de tipo, y no se borra.
+- `CorreoEnviado` es la bandeja de salida: cada correo que la plataforma envía o intenta enviar, con su estado. `usuarioId` es la cuenta destinataria, si la hay (no la tiene la alerta de prueba a otra casilla). `alertaId` va solo en los correos de alerta (`CHECK`). `texto` y `html` guardan el contenido para enviarlo y reintentarlo, salvo en la recuperación de acceso, que no lo guarda porque su enlace vale como una contraseña (`CHECK`).
+- La base sostiene con `CHECK` el largo del destinatario (con `@`), del asunto y del error; que `enviadoEn` y `idProveedor` vayan solo en un correo «Enviado»; que un correo con «Error» o «Bloqueado en la DEMO» traiga su motivo, y que uno bloqueado no tenga intentos; de 0 a 10 intentos, con `ultimoIntentoEn` si hubo alguno, y las fechas en orden.
+- La aplicación solo cambia `estado`, `idProveedor`, `error`, `intentos`, `ultimoIntentoEn` y `enviadoEn` (privilegio por columna), y ningún correo se borra. Un índice parcial sobre los correos «En cola» sirve a la tarea que los envía.
 
 ---
 

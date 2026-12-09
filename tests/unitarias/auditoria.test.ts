@@ -149,6 +149,10 @@ describe('B.3 B.4 textos de la auditoría', () => {
         'numeroDeDocumento',
         'gastos',
       ],
+      // Respaldos de la rendición (T4.3).
+      ...['gasto', 'giroDeLaFoto'],
+      ...['prioridad', 'condiciones', 'niveles'],
+      ...['preferencias', 'destinatario'],
       ...['archivos', 'documentos', 'huella', 'problemas'],
       ...['baseAnterior', 'minutosDeMedicion', 'informesDeDisponibilidad', 'archivosBorrados'],
     ];

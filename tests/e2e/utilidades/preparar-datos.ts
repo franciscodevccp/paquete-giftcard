@@ -22,6 +22,8 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts aviso-en-curso <correo> <título>
  *   tsx tests/e2e/utilidades/preparar-datos.ts retirar-aviso <correo> <título>
  *   tsx tests/e2e/utilidades/preparar-datos.ts rendicion <sufijo> <clave>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts respaldos <sufijo> <clave>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts repositorio <sufijo> <correo>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -65,12 +67,19 @@
  * centro de responsabilidad, la encargada que entrega y una responsable («Responsable de rendición»
  * en esa unidad) que ingresa con esa contraseña, y una tarjeta asignada y entregada hoy a su cargo
  * con los servicios reales, para la rendición de gastos (T4.2). Escribe el identificador de la
- * tarjeta.
+ * tarjeta. `respaldos` prepara lo mismo que `rendicion` y, a nombre de la responsable, crea la
+ * rendición en borrador con un gasto de hoy de $18.990, para adjuntarle respaldos (T4.3). Escribe en
+ * JSON el identificador de la tarjeta, el id y el folio de la rendición, y el id del gasto.
+ * `repositorio` crea, bajo la Dirección Regional del Biobío, una unidad propia de la prueba con un
+ * centro de responsabilidad, una responsable y una tarjeta que la cuenta asigna con el servicio real,
+ * y genera el comprobante de la asignación, para el repositorio de documentos (T8.1). Escribe en JSON
+ * los datos de la tarjeta y de la asignación y el id del tipo documental «Boleta».
  */
 import { randomBytes } from 'node:crypto';
 
 import { esquemaDeAsignacion, esquemaDeEntrega } from '../../../src/lib/asignaciones';
 import { diaEnChileComoFecha } from '../../../src/lib/fechas';
+import { esquemaDeGastoNuevo, esquemaDeRendicionNueva } from '../../../src/lib/rendiciones';
 import { esquemaDeTicket, NIVELES_DE_TICKET, type NivelDeTicket } from '../../../src/lib/tickets';
 import { rutaHija } from '../../../src/lib/unidades';
 import type { ContextoDeServicio, DetalleDeEvento } from '../../../src/server/acciones/cliente';
@@ -79,8 +88,10 @@ import { registrarEnBitacora } from '../../../src/server/auditoria/bitacora';
 import { db } from '../../../src/server/db';
 import { cargarContexto } from '../../../src/server/permisos/contexto';
 import { crearAsignacion } from '../../../src/server/servicios/asignaciones';
+import { emitirDocumentosDe } from '../../../src/server/servicios/documentos-generados';
 import { registrarEntrega } from '../../../src/server/servicios/entregas';
 import { cancelarAviso, finalizarMantencion } from '../../../src/server/servicios/mantenciones';
+import { agregarGasto, crearRendicion } from '../../../src/server/servicios/rendiciones';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
 import {
   asignarTicket,
@@ -1114,6 +1125,138 @@ async function prepararRendicion(sufijo: string, clave: string): Promise<string>
   return identificador;
 }
 
+/**
+ * Lo de `rendicion` y, a nombre de la responsable, su rendición en borrador con un gasto de hoy, como
+ * lo registraría ella en la pantalla (T4.2), para adjuntarle respaldos (T4.3).
+ */
+async function prepararRespaldos(sufijo: string, clave: string): Promise<string> {
+  const identificador = await prepararRendicion(sufijo, clave);
+  const correo = `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`;
+  const tarjeta = await db.tarjeta.findUniqueOrThrow({
+    where: { identificador },
+    select: { id: true },
+  });
+  const alimentacion = await db.itemCatalogo.findFirstOrThrow({
+    where: { catalogo: { clave: 'CATEGORIA_GASTO' }, codigo: 'ALIMENTACION' },
+    select: { id: true },
+  });
+  const rendicion = await comoLaCuenta(
+    correo,
+    { modulo: 'rendiciones', accion: 'CREAR' },
+    (ctx, ahora) =>
+      crearRendicion(esquemaDeRendicionNueva.parse({ tarjetaId: tarjeta.id }), ctx, ahora),
+  );
+  const gasto = await comoLaCuenta(
+    correo,
+    { modulo: 'rendiciones', accion: 'AGREGAR_GASTO' },
+    (ctx, ahora) =>
+      agregarGasto(
+        esquemaDeGastoNuevo.parse({
+          rendicionId: rendicion.id,
+          fechaUtilizacion: diaEnChileComoFecha(ahora).toISOString().slice(0, 10),
+          descripcion: 'Colaciones para la salida al parque',
+          categoriaId: alimentacion.id,
+          monto: '18.990',
+          tipoDocumento: 'BOLETA',
+          numeroDocumento: '004512',
+        }),
+        ctx,
+        ahora,
+      ),
+  );
+  return JSON.stringify({
+    tarjeta: identificador,
+    rendicionId: rendicion.id,
+    folio: rendicion.folio,
+    gastoId: gasto.id,
+  });
+}
+
+/**
+ * Unidad, centro de responsabilidad, persona y tarjeta propias de la prueba del repositorio de
+ * documentos (T8.1): `RY-<sufijo>` bajo el Biobío, con el centro `CY-<sufijo>`, la «Responsable
+ * repositorio <sufijo>» y la tarjeta `E2Y-<sufijo>`, que la cuenta `correo` le asigna con el servicio
+ * real (T3.2). Después genera el comprobante de la asignación, como cuando se asigna desde la
+ * plataforma (T3.4). Devuelve, en JSON, el id y el identificador de la tarjeta, el id y el folio de la
+ * asignación y el id del tipo documental «Boleta».
+ */
+async function prepararRepositorio(sufijo: string, correo: string): Promise<string> {
+  const adquisicion = await adquisicionDemo();
+  const identificador = `E2Y-${sufijo}`;
+  const { tarjetaId, centroId, responsableId } = await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true, ruta: true, regionCodigo: true },
+    });
+    const codigo = `RY-${sufijo}`;
+    const unidad = await tx.unidadOrganizacional.create({
+      data: {
+        tipo: 'RESIDENCIA_FAMILIAR',
+        codigo,
+        nombre: `Unidad del repositorio ${sufijo}`,
+        padreId: biobio.id,
+        regionCodigo: biobio.regionCodigo,
+        ruta: rutaHija(biobio.ruta, codigo),
+      },
+      select: { id: true },
+    });
+    const centro = await tx.centroResponsabilidad.create({
+      data: {
+        codigo: `CY-${sufijo}`,
+        nombre: `Centro del repositorio ${sufijo}`,
+        unidadId: unidad.id,
+      },
+      select: { id: true },
+    });
+    const responsable = await crearUsuarioConClave(tx, {
+      nombre: `Responsable repositorio ${sufijo}`,
+      correo: `responsable-repositorio-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave: `clave-del-repositorio-${sufijo}`,
+      unidadPrincipalId: unidad.id,
+    });
+    const tarjeta = await tx.tarjeta.create({
+      data: {
+        identificador,
+        ...adquisicion,
+        montoInicial: 50_000,
+        fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
+        fechaVencimiento: new Date('2028-12-31T00:00:00.000Z'),
+        estado: 'DISPONIBLE',
+        unidadCustodiaId: unidad.id,
+      },
+      select: { id: true },
+    });
+    await tx.movimientoTarjeta.create({
+      data: {
+        tarjetaId: tarjeta.id,
+        tipo: 'REGISTRO',
+        estadoNuevo: 'DISPONIBLE',
+        unidadDestinoId: unidad.id,
+        monto: 50_000,
+        fecha: new Date(),
+      },
+    });
+    return { tarjetaId: tarjeta.id, centroId: centro.id, responsableId: responsable.id };
+  });
+  const folio = await asignarComo(correo, { tarjetas: [tarjetaId], centroId, responsableId });
+  const asignacion = await db.asignacion.findUniqueOrThrow({
+    where: { folio },
+    select: { id: true },
+  });
+  await emitirDocumentosDe({ asignacionId: asignacion.id, folio });
+  const boleta = await db.itemCatalogo.findFirstOrThrow({
+    where: { catalogo: { clave: 'TIPO_DOCUMENTAL' }, codigo: 'BOLETA' },
+    select: { id: true },
+  });
+  return JSON.stringify({
+    tarjetaId,
+    identificador,
+    asignacionId: asignacion.id,
+    folio,
+    boleta: boleta.id,
+  });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -1341,6 +1484,20 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [clave] = resto;
     if (!clave) throw new Error('Falta la contraseña');
     process.stdout.write(await prepararRendicion(correo, clave));
+    return;
+  }
+
+  if (comando === 'respaldos') {
+    const [clave] = resto;
+    if (!clave) throw new Error('Falta la contraseña');
+    process.stdout.write(await prepararRespaldos(correo, clave));
+    return;
+  }
+
+  if (comando === 'repositorio') {
+    const [cuenta] = resto;
+    if (!cuenta) throw new Error('Falta el correo');
+    process.stdout.write(await prepararRepositorio(correo, cuenta));
     return;
   }
 

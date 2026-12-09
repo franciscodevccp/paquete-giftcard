@@ -30,6 +30,8 @@ import {
   resumenDeNotificaciones,
   rolesParaDestinatarios,
 } from '@/server/consultas/alertas';
+import { reemplazarCorreo } from '@/server/correo';
+import { crearCorreoEnMemoria } from '@/server/correo/memoria';
 import { db } from '@/server/db';
 import type { ResultadoDeAccion } from '@/server/errores';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
@@ -82,6 +84,8 @@ let catalogos: Catalogos;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(en('2026-11-02'));
+  // La evaluación por la tarea envía los correos de las alertas (T7.3): quedan en memoria.
+  reemplazarCorreo(crearCorreoEnMemoria());
   await limpiarBase();
   await db.$transaction((tx) => crearEstructuraBase(tx));
   await db.$transaction((tx) => crearRolesDeSistema(tx));
@@ -108,6 +112,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  reemplazarCorreo(undefined);
 });
 
 afterAll(async () => {
@@ -663,7 +668,9 @@ describe('F.6 F.7 I.1 a I.4 motor de alertas', () => {
         where: { tarea: 'alertas.evaluar', franja: en('2026-12-03', '10:00') },
         select: { detalle: true },
       }),
-    ).toEqual({ detalle: { generadas: 2, resueltas: 0, recordadas: 0, notificaciones: 4 } });
+    ).toEqual({
+      detalle: { generadas: 2, resueltas: 0, recordadas: 0, notificaciones: 4, correos: 4 },
+    });
 
     // La hora siguiente vuelve a evaluar, pero las mismas alertas siguen activas sin repetirse.
     vi.setSystemTime(en('2026-12-03', '11:00'));
@@ -677,7 +684,9 @@ describe('F.6 F.7 I.1 a I.4 motor de alertas', () => {
         where: { tarea: 'alertas.evaluar', franja: en('2026-12-03', '11:00') },
         select: { detalle: true },
       }),
-    ).toEqual({ detalle: { generadas: 0, resueltas: 0, recordadas: 0, notificaciones: 0 } });
+    ).toEqual({
+      detalle: { generadas: 0, resueltas: 0, recordadas: 0, notificaciones: 0, correos: 0 },
+    });
 
     // La base rechaza una segunda alerta activa con la misma clave.
     const [activa] = await activas('PLAZO_VENCIDO');

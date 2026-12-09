@@ -155,6 +155,9 @@ services:
       ENTORNO: ${ENTORNO_DE_LA_APLICACION:-demo}
       VERSION_DE_LA_APLICACION: ${VERSION}
       DATABASE_URL_TRABAJOS: postgresql://giftcard_trabajos:${GIFTCARD_TRABAJOS_CLAVE:?falta GIFTCARD_TRABAJOS_CLAVE en .env}@db:5432/giftcard
+    # El mismo almacén de la aplicación: el proceso genera los documentos pendientes (D.5, O.4).
+    volumes:
+      - almacen:/datos/almacen
     read_only: true
     tmpfs:
       - /tmp
@@ -180,10 +183,11 @@ services:
       start_period: 30s
 
   # Respaldo de la base (docs/operacion/respaldo.md): la misma imagen con otro comando. No queda
-  # corriendo: lo ejecutan respaldar.sh, que le entrega el volcado por la entrada estándar, y
-  # restaurar.sh. Cifra, guarda, verifica y retiene los respaldos; no se conecta a la base.
-  # Mientras no exista el bucket (T4.1), el almacén de respaldos es el volumen `respaldos`, y el
-  # servicio no tiene red ni recibe los secretos de la aplicación: solo la clave de los respaldos.
+  # corriendo: lo ejecuta respaldo.sh, al que respaldar.sh le entrega el volcado por la entrada
+  # estándar, y que restaurar.sh usa para leerlo. Cifra, guarda, verifica y retiene los respaldos;
+  # no se conecta a la base. Aquí el almacén de respaldos es el volumen `respaldos`, y el servicio
+  # no tiene red ni recibe los secretos de la aplicación: solo la clave de los respaldos. Con la
+  # credencial del bucket, respaldo.sh suma compose.bucket.yml, que lo lleva al bucket.
   respaldo:
     image: giftcard-demo:${VERSION:?falta VERSION en .env}
     profiles: ['respaldo']

@@ -77,6 +77,21 @@ const SECCIONES: readonly {
     nacional: true,
   },
   {
+    titulo: 'Flujos de aprobación',
+    descripcion:
+      'Niveles de revisión y aprobación de las rendiciones, con sus condiciones y su prioridad.',
+    ruta: '/administracion/flujos',
+    permiso: 'admin.flujos',
+    nacional: true,
+  },
+  {
+    titulo: 'Correos enviados',
+    descripcion: 'Bandeja de salida con el estado de cada correo, y envío de una alerta de prueba.',
+    ruta: '/administracion/correos',
+    permiso: 'admin.correos',
+    nacional: true,
+  },
+  {
     titulo: 'Niveles de servicio',
     descripcion: 'Plazos máximos de respuesta y de solución de los tickets de soporte, por nivel.',
     ruta: '/administracion/niveles-de-servicio',

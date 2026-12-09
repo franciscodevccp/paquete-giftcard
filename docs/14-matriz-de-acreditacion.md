@@ -24,16 +24,16 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
 | D. Asignación y entrega | 6 | 0 | 6 | 0 |
-| E. Rendición electrónica de gastos | 9 | 6 | 3 | 0 |
+| E. Rendición electrónica de gastos | 9 | 3 | 6 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
-| I. Notificaciones, alertas y gestión documental | 9 | 8 | 1 | 0 |
+| I. Notificaciones, alertas y gestión documental | 9 | 7 | 2 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
-| K. Soporte técnico y niveles de servicio (SLA) | 27 | 18 | 9 | 0 |
+| K. Soporte técnico y niveles de servicio (SLA) | 27 | 4 | 23 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **81** | **49** | **0** |
-| Opcionales ofrecidas | 15 | 15 | 0 | 0 |
+| **Obligatorios** | **130** | **63** | **67** | **0** |
+| Opcionales ofrecidas | 15 | 13 | 2 | 0 |
 
 ## A. Requisitos generales
 
@@ -88,9 +88,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | E.1 | Registro de gastos asociados a cada tarjeta | Funcional | T4.2 | 6 | Construido | `/rendiciones/nueva`, que crea la rendición en borrador de una tarjeta entregada, y `/rendiciones/[id]`, con «Agregar gasto», «Editar» y «Quitar» y el total de los gastos (llegan a la DEMO al cerrar la fase 4) | |
 | E.2 | Registro de descripción del gasto | Funcional | T4.2 | 6 | Construido | «Descripción», obligatoria, en «Agregar gasto» y «Editar» de `/rendiciones/[id]` (llega a la DEMO al cerrar la fase 4) | |
 | E.3 | Registro de fecha de utilización | Funcional | T4.2 | 6 | Construido | «Fecha de utilización», obligatoria, en «Agregar gasto» y «Editar» de `/rendiciones/[id]`, que rechaza una fecha futura, anterior a la entrega o posterior al vencimiento (llega a la DEMO al cerrar la fase 4) | |
-| E.4 | Incorporación de documentos de respaldo | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
-| E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
-| E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Pendiente | | |
+| E.4 | Incorporación de documentos de respaldo | Funcional | T4.1, T4.3 | 8 | Construido | «Adjuntar respaldos» en la página de cada gasto, `/rendiciones/[id]/gastos/[gastoId]`, y los respaldos generales en la pestaña «Documentos», `/rendiciones/[id]/documentos` (llegan a la DEMO al cerrar la fase 4) | |
+| E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Construido | «Tipo de documento» de cada respaldo (boleta, factura, comprobante u otro antecedente), con fotos JPEG, PNG o WebP o archivos PDF, en `/rendiciones/[id]/gastos/[gastoId]` (llega a la DEMO al cerrar la fase 4) | |
+| E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Construido | La lista «Respaldos» de cada gasto y de la pestaña «Documentos» de `/rendiciones/[id]`, con «Vista previa» de cada uno (llega a la DEMO al cerrar la fase 4) | |
 | E.7 | Consulta del historial completo de gastos asociados a una tarjeta | Funcional | T4.5 | 6 | Pendiente | | |
 | E.8 | Validación automática de saldos disponibles y montos rendidos | Funcional | T4.4 | 9 | Pendiente | | |
 | E.9 | Administración de estados de rendición: aceptada, observada y rechazada | Funcional | T4.5 | 6 | Pendiente | | |
@@ -146,11 +146,11 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | I.2 | Alertas por vencimiento de plazos de rendición | Funcional | T7.1, T7.2 | 16 | Construido | «Plazo por vencer» y «Plazo vencido» en `/alertas`, que la tarea de cada hora genera sola con los días de los parámetros, que se cambian en `/administracion/alertas`; avisan al responsable y al encargado regional en la campana de notificaciones y en `/notificaciones` (llegan a la DEMO al cerrar la fase 7) | |
 | I.3 | Alertas por saldos pendientes de devolución | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
 | I.4 | Alertas por observaciones pendientes de subsanación | Funcional | T5.3, T7.1, T7.2 | 16 | Pendiente | | |
-| I.5 | Almacenamiento de documentación electrónica | Funcional | T4.1, T8.1 | 18 | Pendiente | | |
-| I.6 | Consulta histórica de documentos | Funcional | T8.1 | 18 | Pendiente | | |
-| I.7 | Asociación de documentos a cada rendición | Funcional | T4.1, T8.1 | 18 | Pendiente | | |
+| I.5 | Almacenamiento de documentación electrónica | Funcional | T4.1, T8.1 | 18 | Pendiente | `/documentos` lista los documentos del alcance (los cargados en las tarjetas, los comprobantes y actas generados y el archivo de cada carga masiva) con su huella SHA-256, que coincide con la del archivo guardado, y la descarga la compara antes de entregar. Faltan los respaldos de los gastos (T4.3) | |
+| I.6 | Consulta histórica de documentos | Funcional | T8.1 | 18 | Pendiente | `/documentos` encuentra documentos de cualquier fecha con filtros por período (días de Chile), tipo, unidad y tarjeta, búsqueda por nombre o código de verificación, orden y paginación en el servidor, vista previa y descarga. Falta el filtro por rendición (T4.3) | |
+| I.7 | Asociación de documentos a cada rendición | Funcional | T4.1, T8.1 | 18 | Pendiente | Pestañas «Documentos» de la tarjeta (su expediente: sus documentos, los de sus asignaciones y traspasos y el archivo de su lote) y de la asignación, con el alcance de cada documento. Faltan la asociación a la rendición y al gasto y su pestaña (T4.2 y T4.3) | |
 | I.8 | Trazabilidad documental completa | Funcional | T8.2 | 18 | Pendiente | | |
-| I.9 | Respaldo de información durante el plazo contractual definido | Mixto | T8.3 | Propuesta técnica | Pendiente | | |
+| I.9 | Respaldo de información durante el plazo contractual definido | Mixto | T8.3 | Propuesta técnica | Construido | Respaldo diario cifrado y verificado, con retención de 35 días y un mensual por 24 meses, en la carpeta `respaldos/` del bucket (`respaldos-gcs.ts`, probado con un bucket de mentira); los documentos nunca se reemplazan (`ifGenerationMatch: 0`). Falta el bucket con versionado (persona) | |
 
 ## J. Crecimiento y escalabilidad
 
@@ -175,7 +175,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
 | K.1 | Servicio formal de soporte técnico durante toda la vigencia contractual | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 5.1 | |
-| K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | | |
+| K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | El canal de correo existe desde T7.3: la bandeja de salida de `/administracion/correos` | |
 | K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Construido | `/soporte`, con «Mis tickets» para quien registra y «Gestión de tickets» (`/soporte/gestion`) para soporte, con búsqueda, filtros y orden (llega a la DEMO al cerrar la fase 10) | |
 | K.4 | Registro de incidencias | Mixto | T10.1 | 21 | Pendiente | | |
 | K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Construido | La columna «Estado» de `/soporte` y el estado en `/soporte/[id]`: Abierto, En atención, En espera del usuario, Resuelto o Cerrado, con «Responder», «Agregar comentario», «Resolver», «Cerrar» y «Reabrir» (llega a la DEMO al cerrar la fase 10) | |
@@ -193,12 +193,12 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | K.17 | Mantenciones realizadas preferentemente fuera del horario laboral | Servicio | T10.3, T16.2 | Propuesta técnica | Construido | Un aviso cuya ventana toca el horario de soporte queda marcado «En horario laboral» y exige justificación (`/administracion/avisos`); procedimiento en `docs/operacion/mantenciones.md`, «Planificar la ventana». Borrador: `docs/oferta/propuesta-tecnica.md`, sección 6.1 | |
 | K.18 | Mantenciones sin afectar la integridad de la información | Servicio | T8.3, T10.3 | Propuesta técnica | Construido | Cada despliegue toma un respaldo cifrado y verificado antes de aplicar las migraciones, y no despliega si no puede respaldar (`docs/operacion/despliegue.md`). Llega a la DEMO al desplegar T8.3. El procedimiento de mantención exige ese respaldo y las migraciones probadas (`docs/operacion/mantenciones.md`, «Antes de empezar») | |
 | K.19 | Mecanismos de respaldo y recuperación ante contingencias | Servicio | T8.3 | Propuesta técnica | Construido | `docker/demo/respaldar.sh`, `docker/demo/restaurar.sh` y la orden `respaldo` (`docs/operacion/respaldo.md` y `recuperacion.md`), con el ensayo de restauración del 09/12/2026. Llegan a la DEMO al desplegar T8.3 | |
-| K.20 | Respaldos periódicos de la información | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
+| K.20 | Respaldos periódicos de la información | Servicio | T8.3 | Propuesta técnica | Construido | Temporizador diario a las 02:00 de Chile (`docker/demo/giftcard-respaldo.timer`) y almacén de respaldos en el bucket (`respaldos-gcs.ts`, `docker/demo/respaldo.sh`, `compose.bucket.yml`), probado con un bucket de mentira. Sale del servidor cuando la persona entrega la credencial del bucket | |
 | K.21 | Procedimientos documentados de recuperación ante fallas | Servicio | T8.3 | Propuesta técnica | Construido | `docs/operacion/recuperacion.md`, con el ensayo de restauración del 09/12/2026 en el equipo de desarrollo. El ensayo en el servidor lo hace la persona al desplegar T8.3 | |
 | K.22 | Mecanismos que aseguren integridad, disponibilidad y trazabilidad de los datos | Servicio | T1.6, T8.3 | Propuesta técnica | Construido | Huella SHA-256 de cada documento, que se comprueba al descargarlo; bitácora solo de inserción, con su cadena de huellas verificada cada día (`/auditoria/bitacora`); respaldos cifrados, autenticados y verificados al guardarlos (`docs/operacion/respaldo.md`, llegan a la DEMO al desplegar T8.3) | |
 | K.23 | Entrega íntegra de la información al término del contrato, sin costo adicional | Servicio | T10.4 | Propuesta técnica | Construido | `pnpm exportar-todo --destino <carpeta>` (`scripts/exportar-todo.ts`) genera la carpeta `entrega-aaaa-mm-dd-hhmm` con la base, los documentos, los reportes y las bitácoras, un `LEEME.txt` y la huella SHA-256 de cada archivo, sin reemplazar una entrega anterior; en el servidor, el servicio `entrega` (`docs/operacion/entrega-de-informacion.md`). Ensayo del 09/12/2026 en la base del carril 2; en la DEMO lo corre la persona después de desplegar T10.4. Borrador: `docs/oferta/propuesta-tecnica.md`, sección 7 | |
 | K.24 | Entrega de base de datos en formato interoperable | Servicio | T10.4 | Propuesta técnica | Construido | `base-de-datos/esquema-y-datos.sql`, que se carga en una base vacía de PostgreSQL con sus claves, restricciones e índices únicos, y un CSV por tabla (RFC 4180, UTF-8, nulo vacío y texto vacío entre comillas), sin las sesiones ni las credenciales. La prueba carga el SQL en un esquema vacío y compara con la base cada fila del SQL y de los CSV | |
-| K.25 | Entrega de documentación asociada a rendiciones y respaldos | Servicio | T10.4 | Propuesta técnica | Pendiente | Hoy cada documento va en la carpeta de su tarjeta, asignación, traspaso o lote de carga, con `documentos/indice.csv` y su huella comprobada (uno que falta o cambió queda marcado). Falta el vínculo a la rendición y al gasto, que llega con T4.3: la prueba exige sumarlo a `VINCULOS_DEL_DOCUMENTO` | |
+| K.25 | Entrega de documentación asociada a rendiciones y respaldos | Servicio | T10.4 | Propuesta técnica | Construido | `pnpm exportar-todo`: cada documento va en la carpeta de su tarjeta, asignación, traspaso, lote de carga, rendición o ticket (los respaldos de un gasto, en la de su rendición), con `documentos/indice.csv`, una columna por vínculo y su huella comprobada (uno que falta o cambió queda marcado). Pruebas «K.25 …» de `tests/integracion/entrega-de-informacion.test.ts` y `tests/unitarias/entrega-de-informacion.test.ts`. La corrida sobre la base de la DEMO queda para después del despliegue (T10.4) | |
 | K.26 | Entrega de reportes históricos | Servicio | T10.4 | Propuesta técnica | Construido | `reportes/`: cada reporte del catálogo, un archivo por año desde el primer registro, en Excel y en PDF con su fila «Total», y cada informe mensual de disponibilidad en PDF. H.4 a H.11 entran solos al sumarse al catálogo | |
 | K.27 | Entrega de bitácoras de auditoría y trazabilidad | Servicio | T10.4 | Propuesta técnica | Construido | `bitacoras/`: la bitácora de auditoría completa, el registro de accesos y los movimientos de las tarjetas, en CSV, con la cadena de la bitácora verificada al generar el paquete | |
 
@@ -233,7 +233,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | O.2 | Autenticación Multifactor (MFA) | 8 | T13.1 | 2 | Pendiente | | |
 | O.3 | Firma electrónica avanzada. El Servicio actualmente cuenta con FirmaGob. | 8 | T0.7, T13.3 | 12 | Pendiente | | |
 | O.4 | Generación automática de actas o comprobantes en PDF | 4 | T3.4, T5.4, T6.2, T6.3, T6.4 | 4 | Pendiente | | |
-| O.5 | Captura de documentos mediante dispositivo móvil | 4 | T4.3 | 7 | Pendiente | | |
+| O.5 | Captura de documentos mediante dispositivo móvil | 4 | T4.3 | 7 | Construido | «Tomar foto» en el teléfono y «Continuar en el teléfono», con el código QR del gasto, en el computador, en `/rendiciones/[id]/gastos/[gastoId]` (llega a la DEMO al cerrar la fase 4) | |
 | O.6 | Aplicación móvil Android/iOS | 7 | — | — | No se declara | Fuera de alcance | — |
 | O.7 | Plataforma responsive para dispositivos móviles | 3 | T0.3 | 7 | Pendiente | | |
 | O.8 | OCR para lectura automática de boletas y comprobantes | 8 | T0.7, T11.1 | 7 | Pendiente | | |
@@ -242,7 +242,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | O.11 | Gráficos de uso y ejecución | 4 | T12.2 | 20 | Pendiente | | |
 | O.12 | Reportes paramétricos | 6 | T12.4 | 15 | Pendiente | | |
 | O.13 | Reportes personalizados | 6 | T12.5 | 15 | Pendiente | | |
-| O.14 | Alertas automáticas por correo electrónico | 4 | T0.7, T7.3 | 17 | Pendiente | | |
+| O.14 | Alertas automáticas por correo electrónico | 4 | T0.7, T7.3 | 17 | Construido | Cada alerta llega también por correo, con su tipo, registro, unidad, plazo y enlace directo, apenas la genera la tarea de cada hora; cada persona elige en `/mi-cuenta/notificaciones` si la recibe en la plataforma, por correo, al momento o en el resumen diario de las 08:00; `/administracion/correos` muestra la bandeja de salida con su estado y «Enviar alerta de prueba a mi correo», y en la DEMO limita los dominios y el total diario. El envío real espera la clave de Resend (T0.7). Llega a la DEMO al cerrar la fase 7 | |
 | O.15 | Gestión documental avanzada | 7 | T11.2 | 19 | Pendiente | | |
 | O.16 | Búsqueda avanzada de documentos | 7 | T11.3 | 19 | Pendiente | | |
 

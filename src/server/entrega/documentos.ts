@@ -15,11 +15,22 @@ import { fechaHoraDeChile, lineaCsv, lineaCsvNeutralizada } from './csv';
  * en los problemas de la entrega.
  */
 
-type CampoDeVinculo = 'tarjetaId' | 'asignacionId' | 'traspasoId' | 'loteCargaId';
+type CampoDeVinculo =
+  | 'tarjetaId'
+  | 'asignacionId'
+  | 'traspasoId'
+  | 'loteCargaId'
+  | 'rendicionId'
+  | 'gastoId'
+  | 'ticketId';
 
 type VinculoDelDocumento = {
   campo: CampoDeVinculo;
-  carpeta: string;
+  /**
+   * La carpeta de sus documentos, o nula si el vínculo nunca la elige: el respaldo de un gasto va en
+   * la carpeta de su rendición, que la base exige junto con el gasto (`documento_gasto_con_su_rendicion`).
+   */
+  carpeta: string | null;
   titulo: string;
   /** El identificador visible de cada registro: el de la tarjeta o el folio. */
   leer: (tx: ClienteDeTransaccion, ids: string[]) => Promise<[string, string][]>;
@@ -74,6 +85,39 @@ export const VINCULOS_DEL_DOCUMENTO: readonly VinculoDelDocumento[] = [
     titulo: 'Lote de carga',
     leer: (_tx, ids) => Promise.resolve(ids.map((id) => [id, id])),
   },
+  // Los respaldos de una rendición (T4.3) van en la carpeta de la rendición, también los de sus gastos.
+  {
+    campo: 'rendicionId',
+    carpeta: 'rendiciones',
+    titulo: 'Rendición',
+    leer: async (tx, ids) =>
+      (
+        await tx.rendicion.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, folio: true },
+        })
+      ).map((rendicion) => [rendicion.id, rendicion.folio]),
+  },
+  // Un gasto no tiene folio: el índice lleva su identificador, el de la tabla de gastos.
+  {
+    campo: 'gastoId',
+    carpeta: null,
+    titulo: 'Gasto',
+    leer: (_tx, ids) => Promise.resolve(ids.map((id) => [id, id])),
+  },
+  // Los adjuntos de un ticket de soporte (K.4).
+  {
+    campo: 'ticketId',
+    carpeta: 'tickets',
+    titulo: 'Ticket',
+    leer: async (tx, ids) =>
+      (
+        await tx.ticket.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, folio: true },
+        })
+      ).map((ticket) => [ticket.id, ticket.folio]),
+  },
 ];
 
 /** Los campos de `Documento` que apuntan a otro modelo sin ser el registro al que pertenece. */
@@ -117,6 +161,9 @@ const COLUMNAS_DEL_DOCUMENTO = {
   asignacionId: true,
   traspasoId: true,
   loteCargaId: true,
+  rendicionId: true,
+  gastoId: true,
+  ticketId: true,
 } as const satisfies Prisma.DocumentoSelect;
 
 type FilaDeDocumento = Prisma.DocumentoGetPayload<{ select: typeof COLUMNAS_DEL_DOCUMENTO }>;
@@ -240,13 +287,15 @@ export async function leerDocumentos(tx: ClienteDeTransaccion): Promise<Document
   }));
 }
 
-/** La carpeta de un documento: la del primero de sus vínculos. */
+/** La carpeta de un documento: la del primero de sus vínculos que elige carpeta. */
 export function carpetaDelDocumento(documento: Pick<DocumentoPorEntregar, 'vinculos'>): string {
-  const indice = documento.vinculos.findIndex((vinculo) => vinculo !== null);
-  const vinculo = VINCULOS_DEL_DOCUMENTO[indice];
+  const indice = documento.vinculos.findIndex(
+    (registro, i) => registro !== null && Boolean(VINCULOS_DEL_DOCUMENTO[i]?.carpeta),
+  );
+  const carpeta = VINCULOS_DEL_DOCUMENTO[indice]?.carpeta;
   const registro = documento.vinculos[indice];
-  if (!vinculo || !registro) return 'documentos/sin-vinculo';
-  return `documentos/${vinculo.carpeta}/${nombreSeguro(registro, 'registro')}`;
+  if (!carpeta || !registro) return 'documentos/sin-vinculo';
+  return `documentos/${carpeta}/${nombreSeguro(registro, 'registro')}`;
 }
 
 export type ResumenDeDocumentos = {

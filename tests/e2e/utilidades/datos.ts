@@ -253,3 +253,46 @@ export function prepararRendicionDePrueba(sufijo: string, clave: string) {
     nombreDeLaResponsable: `Responsable de rendiciones ${sufijo}`,
   };
 }
+
+/**
+ * Prepara la prueba de los respaldos (T4.3): lo de la rendición de gastos y, a nombre de la
+ * responsable, su rendición en borrador con un gasto de hoy de $18.990 («Colaciones para la salida
+ * al parque», con boleta).
+ */
+export function prepararRespaldosDePrueba(sufijo: string, clave: string) {
+  const creados = JSON.parse(preparar(['respaldos', sufijo, clave])) as {
+    tarjeta: string;
+    rendicionId: string;
+    folio: string;
+    gastoId: string;
+  };
+  return {
+    ...creados,
+    correoDeLaResponsable: `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`,
+    nombreDeLaResponsable: `Responsable de rendiciones ${sufijo}`,
+  };
+}
+
+/**
+ * La tarjeta `E2Y-<sufijo>` de una unidad propia de la prueba bajo el Biobío, asignada por la cuenta
+ * con el servicio real y con el comprobante de su asignación ya generado, para el repositorio de
+ * documentos (T8.1). Devuelve los datos de la tarjeta y de la asignación y el id del tipo «Boleta».
+ */
+export function prepararRepositorioDePrueba(
+  sufijo: string,
+  correo: string,
+): {
+  tarjetaId: string;
+  identificador: string;
+  asignacionId: string;
+  folio: string;
+  boleta: string;
+} {
+  return JSON.parse(preparar(['repositorio', sufijo, correo])) as {
+    tarjetaId: string;
+    identificador: string;
+    asignacionId: string;
+    folio: string;
+    boleta: string;
+  };
+}

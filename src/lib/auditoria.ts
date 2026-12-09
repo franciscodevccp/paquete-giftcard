@@ -23,6 +23,8 @@ export const MODULOS_DE_LA_BITACORA = {
   alertas: 'Alertas',
   soporte: 'Soporte',
   rendiciones: 'Rendición de gastos',
+  flujos: 'Flujos de aprobación',
+  correos: 'Correos',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -75,6 +77,8 @@ export const ACCIONES_DE_LA_BITACORA = {
   AGREGAR_GASTO: 'Agregar gasto',
   EDITAR_GASTO: 'Editar gasto',
   QUITAR_GASTO: 'Quitar gasto',
+  GUARDAR_PREFERENCIAS: 'Guardar preferencias de notificación',
+  ENVIAR_ALERTA_DE_PRUEBA: 'Enviar alerta de prueba',
   REINICIAR_DEMO: 'Reiniciar la DEMO',
 } as const satisfies Record<string, string>;
 
@@ -127,6 +131,8 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   InformeDisponibilidad: { nombre: 'Informe de disponibilidad' },
   Rendicion: { nombre: 'Rendición', ficha: '/rendiciones' },
   Gasto: { nombre: 'Gasto' },
+  FlujoAprobacion: { nombre: 'Flujo de aprobación', ficha: '/administracion/flujos' },
+  CorreoEnviado: { nombre: 'Correo enviado' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -325,6 +331,13 @@ const CAMPOS: Record<string, string> = {
   tipoDeDocumento: 'Tipo de documento',
   numeroDeDocumento: 'Número de documento',
   gastos: 'Gastos',
+  gasto: 'Gasto',
+  giroDeLaFoto: 'Giro de la foto',
+  prioridad: 'Prioridad',
+  condiciones: 'Condiciones',
+  niveles: 'Niveles',
+  preferencias: 'Preferencias de notificación',
+  destinatario: 'Destinatario',
   archivos: 'Archivos',
   documentos: 'Documentos',
   huella: 'Huella del índice',

@@ -48,6 +48,7 @@ async function sembrar(correoAdministrador: string, claveAdministrador: string) 
   const { asignarRolDeSistema, crearRolesDeSistema } =
     await import('../../src/server/servicios/roles');
   const { ROL_DEL_ADMINISTRADOR } = await import('../../src/server/permisos/roles-iniciales');
+  const { crearFlujosIniciales } = await import('../../src/server/servicios/flujos');
   const { sincronizarConfiguracion } = await import('../../src/server/configuracion/sincronizar');
 
   const { creadas } = await db.$transaction((tx) => crearEstructuraBase(tx));
@@ -63,6 +64,14 @@ async function sembrar(correoAdministrador: string, claveAdministrador: string) 
     creados === 0
       ? 'Los roles de sistema ya existen: no se tocan.'
       : `Se crearon ${creados} roles de sistema.`,
+  );
+
+  // Los flujos de aprobación (T5.1) usan los roles «Revisor» y «Aprobador».
+  const flujos = await db.$transaction((tx) => crearFlujosIniciales(tx));
+  console.info(
+    flujos.creados === 0
+      ? 'Ya hay flujos de aprobación: no se tocan.'
+      : `Se crearon ${flujos.creados} flujos de aprobación.`,
   );
 
   // Lo mismo que copia el servidor al iniciar: agrega lo que falta y no pisa lo que se cambió.

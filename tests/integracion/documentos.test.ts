@@ -29,6 +29,9 @@ import {
   emitirDocumentosPendientes,
 } from '@/server/servicios/documentos-generados';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
+import { reintentoDeDocumentos } from '@/server/trabajos/documentos';
+import { ejecutarTarea } from '@/server/trabajos/ejecutar';
+import { TAREAS } from '@/server/trabajos/tareas';
 
 import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
 import { crearUsuarioDePrueba } from './utilidades/usuarios';
@@ -651,7 +654,7 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
     ).rejects.toThrow(/Unique constraint/i);
   });
 
-  test('O.4 si el almacén falla, la asignación se confirma igual, el fallo queda en la bitácora y el documento se genera al iniciar el servidor', async () => {
+  test('O.4 si el almacén falla, la asignación se confirma igual, el fallo queda en la bitácora y el documento se genera en el intento siguiente', async () => {
     reemplazarAlmacen(
       almacenCon({ guardar: () => Promise.reject(new Error('El disco no responde')) }),
     );
@@ -672,7 +675,7 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
         entidadId: asignacion.id,
         entidadFolio: 'ASG-2026-000001',
         descripcion: expect.stringMatching(
-          /^No se pudo generar el comprobante de asignación ASG-2026-000001: se reintentará al iniciar el servidor \(código [A-HJKMNP-Z2-9]{8}\)$/,
+          /^No se pudo generar el comprobante de asignación ASG-2026-000001: se volverá a intentar en los próximos 10 minutos \(código [A-HJKMNP-Z2-9]{8}\)$/,
         ) as string,
       }),
     ]);
@@ -683,7 +686,8 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
       { plantilla: 'COMPROBANTE_ASIGNACION', titulo: 'Comprobante de asignación', emitido: null },
     ]);
 
-    // Al iniciar el servidor se generan los que faltan, una sola vez.
+    // El intento siguiente, al iniciar el servidor o en la tarea de cada 10 minutos, genera los que
+    // faltan, una sola vez.
     reemplazarAlmacen(almacenReal);
     const generadoEn = avanzar(10);
     expect(await emitirDocumentosPendientes()).toEqual({ emitidos: 1, fallidos: 0 });
@@ -702,6 +706,51 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
       'OK',
     ]);
   });
+
+  // Genera tres documentos en PDF: con varios carriles corriendo pruebas puede superar los 5 s de Vitest.
+  test('D.5 O.4 la tarea de cada 10 minutos genera los documentos que fallaron, y repetirla no los duplica', async () => {
+    expect(TAREAS).toContain(reintentoDeDocumentos);
+    expect(reintentoDeDocumentos).toMatchObject({
+      nombre: 'documentos.emitir_pendientes',
+      horario: '*/10 * * * *',
+    });
+    // El almacén falla al asignar, al entregar y al traspasar: los tres documentos quedan pendientes.
+    reemplazarAlmacen(
+      almacenCon({ guardar: () => Promise.reject(new Error('El disco no responde')) }),
+    );
+    const [primera, segunda] = [await registrar('GC-0001'), await registrar('GC-0002')];
+    const asignacion = await asignar([{ tarjeta: primera }]);
+    await entregar(asignacion);
+    const traspaso = await traspasarANuble([segunda]);
+    expect(await db.documento.count()).toBe(0);
+    const fallidos = await eventosDeDocumentos('GENERAR');
+    expect(fallidos.map((evento) => evento.resultado)).not.toContain('OK');
+
+    // Sin que nadie reinicie la plataforma, la ejecución siguiente los genera.
+    reemplazarAlmacen(almacenReal);
+    avanzar(10);
+    expect(await ejecutarTarea(reintentoDeDocumentos, new Date(), db)).toBe('ejecutada');
+    expect(
+      (await documentosDe({ asignacionId: asignacion.id })).map((documento) => documento.plantilla),
+    ).toEqual(['COMPROBANTE_ASIGNACION', 'ACTA_ENTREGA']);
+    expect(
+      (await documentosDe({ traspasoId: traspaso.id })).map((documento) => documento.plantilla),
+    ).toEqual(['COMPROBANTE_TRASPASO']);
+
+    // Repetir la misma franja, o correr la siguiente, no genera otro documento.
+    expect(await ejecutarTarea(reintentoDeDocumentos, new Date(), db)).toBe('ya-ejecutada');
+    avanzar(20);
+    expect(await ejecutarTarea(reintentoDeDocumentos, new Date(), db)).toBe('ejecutada');
+    expect(await db.documento.count()).toBe(3);
+    expect(
+      (await eventosDeDocumentos('GENERAR'))
+        .slice(fallidos.length)
+        .map((evento) => evento.resultado),
+    ).toEqual(['OK', 'OK', 'OK']);
+    expect(
+      await db.ejecucionTarea.count({ where: { tarea: 'documentos.emitir_pendientes' } }),
+    ).toBe(2);
+  }, 30_000);
 
   // Genera cuatro documentos en PDF: con varios carriles corriendo pruebas superó los 5 s de Vitest.
   test('O.4 los registros anteriores a los documentos reciben los suyos al iniciar el servidor', async () => {

@@ -83,6 +83,13 @@ test.describe('E.1 rendición de gastos', () => {
       page.getByText(`Se agregó el gasto de $18.990 a la rendición ${folio}.`),
     ).toBeVisible();
     await expect(agregar).toHaveCount(0);
+    // Después de agregarlo se abre la página del gasto, para adjuntarle sus respaldos (T4.3).
+    await page.waitForURL(/\/rendiciones\/[0-9a-f-]+\/gastos\/[0-9a-f-]+$/);
+    await expect(
+      principal.getByRole('heading', { level: 1, name: 'Respaldos del gasto' }),
+    ).toBeVisible();
+    await principal.getByRole('link', { name: `Volver a la rendición ${folio}` }).click();
+    await page.waitForURL(/\/rendiciones\/[0-9a-f-]+$/);
 
     const gastos = principal.getByRole('table', { name: 'Gastos de la rendición' });
     await expect(gastos).toContainText('Colaciones para la salida al parque');

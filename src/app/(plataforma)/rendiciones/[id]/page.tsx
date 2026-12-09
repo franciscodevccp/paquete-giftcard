@@ -11,9 +11,10 @@ import {
   QuitarGasto,
 } from '@/components/rendiciones/dialogos-de-rendicion';
 import { EncabezadoDeRendicion } from '@/components/rendiciones/encabezado-de-rendicion';
+import { Button } from '@/components/ui/button';
 import { formatearFechaCalendario, formatearFechaHora, formatearMonto } from '@/lib/formato';
 import { leerParametrosDeListado, type ParametrosDeBusqueda } from '@/lib/listados';
-import { cantidadDeGastos, TIPOS_DE_DOCUMENTO } from '@/lib/rendiciones';
+import { cantidadDeGastos, cantidadDeRespaldos, TIPOS_DE_DOCUMENTO } from '@/lib/rendiciones';
 import {
   LISTADO_DE_GASTOS,
   obtenerDetalleDeRendicion,
@@ -21,6 +22,7 @@ import {
   type GastoDeLaRendicion,
   type OrdenDeGastos,
 } from '@/server/consultas/rendiciones';
+import { tienePermiso } from '@/server/permisos/verificar';
 import { exigirPermisoEnPagina } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Rendición' };
@@ -43,7 +45,18 @@ function columnasDeGastos(
       titulo: 'Descripción',
       celda: (gasto) => (
         <span className="block max-w-72 min-w-40 whitespace-pre-line [overflow-wrap:anywhere]">
-          {gasto.descripcion}
+          {/* La página del gasto muestra sus respaldos y, en borrador, los adjunta (E.4). */}
+          <Link
+            href={`/rendiciones/${rendicion.id}/gastos/${gasto.id}`}
+            className="hover:underline"
+          >
+            {gasto.descripcion}
+          </Link>
+          {gasto.respaldos !== null && (
+            <span className="mt-1 block text-xs text-muted-foreground">
+              {cantidadDeRespaldos(gasto.respaldos)}
+            </span>
+          )}
           {gasto.anulacion && (
             <span className="mt-1 block text-xs text-muted-foreground">
               {gasto.anulacion.conLaRendicion
@@ -122,6 +135,14 @@ function columnasDeGastos(
               }}
               folio={rendicion.folio}
             />
+            <Button asChild variant="outline" size="sm">
+              <Link
+                href={`/rendiciones/${rendicion.id}/gastos/${gasto.id}`}
+                aria-label={`Respaldos del gasto ${gasto.descripcion}`}
+              >
+                Respaldos
+              </Link>
+            </Button>
           </span>
         ) : null,
     },
@@ -156,6 +177,7 @@ export default async function DetalleDeLaRendicion({
       <EncabezadoDeRendicion
         rendicion={rendicion}
         actual={ruta}
+        conDocumentos={tienePermiso(usuario, 'documentos.ver')}
         acciones={
           // La versión en la clave rehace los diálogos después de cada cambio, con la versión nueva.
           (rendicion.puedeRegistrarGastos || rendicion.puedeAnular) && (

@@ -31,6 +31,7 @@ paths:
 - Único parcial: una rendición abierta por tarjeta.
 - `CHECK` de montos mayores o iguales a cero, o mayores que cero según el caso.
 - `CHECK` de que un documento está vinculado al menos a un registro.
+- Un `CHECK` cuyo resultado es nulo se acepta: cada rama exige sus columnas con `IS NOT NULL` (trampa de T10.3, `docs/07`).
 - Disparador que rechaza `UPDATE` y `DELETE` en `evento_auditoria` y `registro_acceso`.
 
 ## Semilla (`prisma/semilla/`)
