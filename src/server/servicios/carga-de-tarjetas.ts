@@ -32,6 +32,7 @@ import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { estaEnAlcance, exigirAlcance } from '@/server/permisos/verificar';
 
 import { leerFilasDelArchivo, type ArchivoDeCarga, type FormatoDeCarga } from './archivos-de-carga';
+import { eliminarArchivoSuelto } from './archivos-sueltos';
 import { anularTarjetasDeLote } from './estados-de-tarjeta';
 
 /**
@@ -587,7 +588,9 @@ export async function cargarTarjetas(
     });
   }
 
-  // El archivo original se guarda al final: si algo falla antes, no queda un archivo suelto.
+  // El archivo original se guarda al final: si algo falla antes, no queda un archivo suelto. Si la
+  // transacción no se confirma después, el cliente de acciones lo borra.
+  ctx.alDeshacer?.(() => eliminarArchivoSuelto(clave));
   await almacen().guardar(clave, archivo.contenido);
   return { loteId: lote.id, creadas: listas.length };
 }

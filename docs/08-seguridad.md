@@ -69,12 +69,13 @@
 | Regla | Detalle |
 |---|---|
 | Tipos | JPEG, PNG, WebP y PDF. Se comprueba el contenido real con `file-type`, no la extensión |
-| Tamaño | 10 MB por archivo (parámetro). Límite también en el proxy |
-| Imágenes | Se vuelven a codificar con `sharp`, lo que elimina los metadatos y cualquier contenido incrustado |
+| Tamaño | 10 MB por archivo (parámetro). Límite también en el proxy. Desde T4.1, la subida (`POST /api/documentos`) rechaza una petición cuyo `Content-Length` supera el máximo antes de leerla |
+| Imágenes | Se vuelven a codificar con `sharp`, lo que elimina los metadatos y cualquier contenido incrustado. Hasta 64 megapíxeles (supuesto de T4.1), para que una imagen liviana pero enorme en píxeles no agote la memoria |
 | PDF | Se comprueba la cabecera. Se sirven siempre con un tipo de contenido fijo y sin ejecutar nada |
 | Nombre | El nombre original se guarda como dato. La clave en el almacén es aleatoria |
 | Almacén | Bucket privado, sin acceso público. Versionado activo |
-| Entrega | Los archivos se sirven a través de la aplicación, tras comprobar permiso y alcance, con `Content-Disposition`, `X-Content-Type-Options: nosniff` y sin caché compartida. Nunca se entrega una URL pública permanente |
+| Entrega | Los archivos se sirven a través de la aplicación, tras comprobar permiso y alcance, con `Content-Disposition`, `X-Content-Type-Options: nosniff` y sin caché compartida. Nunca se entrega una URL pública permanente. Desde T4.1, `GET /api/documentos/<id>` entrega la descarga como adjunto y, con `?vista`, la vista previa en la página, con `frame-ancestors 'self'`: otro sitio no puede mostrarla |
+| Archivos sueltos | Si la operación que guardaba un archivo no se confirma, la plataforma lo borra del almacén: nunca llegó a ser un documento (T4.1) |
 | Registro | Cada consulta y descarga queda en la bitácora |
 | Huella | SHA-256 guardado al subir. Permite verificar la integridad y detectar duplicados |
 | Archivos de carga masiva | Excel (`.xlsx`) o CSV en UTF-8, de hasta 1 MB y con el máximo de filas del parámetro. El lector comprueba el contenido, no la extensión: un `.xlsx` debe ser un ZIP que se pueda leer y un CSV, texto UTF-8. Desde T2.3, el archivo original de un lote de tarjetas se guarda en el almacén con clave aleatoria, su nombre como dato y su SHA-256, y confirmar la carga cuenta como una subida (sección 9). Por eso se rechaza completo un archivo de tarjetas con una columna cuyo encabezado nombra la clave, el PIN, el código de canje u otro código secreto (C.7, supuesto de T2.3) |

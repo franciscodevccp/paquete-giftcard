@@ -24,6 +24,8 @@ import {
 import { generarPdf } from '@/server/pdf/motor';
 import { registro } from '@/server/registro';
 
+import { eliminarArchivoSuelto } from './archivos-sueltos';
+
 /**
  * Documentos que genera la plataforma (O.4, D.5; docs/05-reglas-de-negocio.md, sección 7): el
  * comprobante de asignación, el acta de entrega y el comprobante de traspaso de custodia. Se generan
@@ -416,7 +418,15 @@ export async function emitirDocumento(
       return { id: documento.id, codigo };
     });
   } catch (error) {
-    // Otro proceso lo generó primero: el archivo de este intento queda sin documento.
+    // El documento no se guardó: su archivo no queda suelto en el almacén (docs/08-seguridad.md,
+    // «Archivos sueltos»). Si no se puede borrar, se registra y sigue el error original.
+    await eliminarArchivoSuelto(clave).catch((errorAlBorrar: unknown) => {
+      registro.error(
+        { err: errorAlBorrar, ...solicitud },
+        'No se pudo borrar el archivo de un documento que no se guardó',
+      );
+    });
+    // Otro proceso lo generó primero.
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002' &&

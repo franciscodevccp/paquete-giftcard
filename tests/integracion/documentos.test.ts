@@ -347,6 +347,7 @@ function almacenCon(cambios: Partial<Almacen>): Almacen {
   return {
     guardar: (clave, contenido) => almacenReal.guardar(clave, contenido),
     leer: (clave) => almacenReal.leer(clave),
+    eliminar: (clave) => almacenReal.eliminar(clave),
     ...cambios,
   };
 }
@@ -1019,7 +1020,7 @@ describe('O.4 verificación de los documentos', () => {
     expect(rechazo(await acciones.descargar({ id: documento?.id ?? '' }))).toMatchObject({
       tipo: 'REGLA_DE_NEGOCIO',
       mensaje:
-        'El archivo del documento no coincide con el que emitió la plataforma. Escriba a soporte e indique el código de referencia.',
+        'El archivo del documento no coincide con el que se guardó. Escriba a soporte e indique el código de referencia.',
     });
     expect((await eventosDeDocumentos('VERIFICAR')).at(-1)).toMatchObject({
       descripcion:

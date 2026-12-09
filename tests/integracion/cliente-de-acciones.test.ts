@@ -425,4 +425,75 @@ describe('B.4 cliente de acciones', () => {
     expect(await accion({ nombre: 'Tarjeta 1' })).toMatchObject({ ok: false });
     expect(corrio).toBe(false);
   });
+
+  test('BASE si la operación no se confirma, lo que el servicio hizo fuera de la base se deshace en orden inverso', async () => {
+    const deshechos: string[] = [];
+    /** Guarda dos cosas fuera de la base, como un archivo en el almacén, y termina con `final`. */
+    const servicio =
+      (final: () => Promise<void>): Servicio =>
+      async (entrada, ctx) => {
+        await insertar(ctx, entrada.nombre);
+        for (const paso of ['primero', 'segundo']) {
+          ctx.alDeshacer?.(() => {
+            deshechos.push(`${paso} ${entrada.nombre}`);
+            return Promise.resolve();
+          });
+        }
+        await final();
+        return { nombre: entrada.nombre };
+      };
+
+    // Una regla de negocio la rechaza.
+    const rechazada = escenario({
+      servicio: servicio(() => Promise.reject(new ErrorDeNegocio('No corresponde.'))),
+    });
+    expect(await rechazada.accion({ nombre: 'Tarjeta 1' })).toMatchObject({
+      ok: false,
+      error: { tipo: 'REGLA_DE_NEGOCIO', mensaje: 'No corresponde.' },
+    });
+    expect(deshechos).toEqual(['segundo Tarjeta 1', 'primero Tarjeta 1']);
+
+    // El servicio terminó, pero la bitácora no se pudo escribir: tampoco se confirma.
+    const sinBitacora = escenario({
+      bitacoraFalla: true,
+      servicio: servicio(() => Promise.resolve()),
+    });
+    expect(await sinBitacora.accion({ nombre: 'Tarjeta 2' })).toMatchObject({
+      ok: false,
+      error: { tipo: 'ERROR_INTERNO' },
+    });
+    expect(deshechos.slice(2)).toEqual(['segundo Tarjeta 2', 'primero Tarjeta 2']);
+
+    // Confirmada: no se deshace nada.
+    const confirmada = escenario({ servicio: servicio(() => Promise.resolve()) });
+    expect(await confirmada.accion({ nombre: 'Tarjeta 3' })).toEqual({
+      ok: true,
+      datos: { nombre: 'Tarjeta 3' },
+    });
+    expect(deshechos).toHaveLength(4);
+    expect(await registrosGuardados()).toEqual(['Tarjeta 3']);
+  });
+
+  test('BASE si no se puede deshacer, queda en el registro del servidor y la respuesta no cambia', async () => {
+    const { accion, eventos, lineas } = escenario({
+      servicio: (_entrada, ctx) => {
+        ctx.alDeshacer?.(() => Promise.reject(new Error('El almacén no responde')));
+        return Promise.reject(new ErrorDeNegocio('No corresponde.'));
+      },
+    });
+
+    expect(await accion({ nombre: 'Tarjeta 1' })).toMatchObject({
+      ok: false,
+      error: { tipo: 'REGLA_DE_NEGOCIO', mensaje: 'No corresponde.' },
+    });
+    expect(eventos.map((evento) => evento.resultado)).toEqual(['ERROR']);
+    expect(lineas()).toContainEqual(
+      expect.objectContaining({
+        msg: 'No se pudo deshacer lo que hizo una acción que no se confirmó',
+        modulo: 'pruebas',
+        accion: 'CREAR',
+        err: expect.objectContaining({ message: 'El almacén no responde' }) as object,
+      }),
+    );
+  });
 });

@@ -452,6 +452,8 @@ model Tarjeta {
   traspasos             TraspasoTarjeta[]
   /// Asignaciones que la incluyen; a lo más una vigente (T3.2).
   asignaciones          AsignacionTarjeta[]
+  /// Documentos cargados en la tarjeta (T4.1, RN-102).
+  documentos            Documento[]
 
   @@index([estado, unidadCustodiaId])
   @@index([proveedorId])
@@ -763,10 +765,18 @@ enum PlantillaDocumento {
   COMPROBANTE_TRASPASO
 }
 
+/// Estado de un documento (docs/04, «Documento»): el vigente, el que reemplazó una versión nueva y el
+/// anulado con motivo (RN-101).
+enum EstadoDocumento {
+  VIGENTE
+  REEMPLAZADO
+  ANULADO
+}
+
 /// Documento del repositorio (I.5, I.7). T2.3 crea la tabla con lo que necesita el archivo original
-/// de un lote de carga; T3.4 suma los documentos que genera la plataforma (O.4); T4.1 agrega los
-/// respaldos de los gastos, las versiones, los metadatos y el OCR. La aplicación no puede borrar
-/// filas ni, desde T3.4, modificarlas: un documento emitido no se sobrescribe.
+/// de un lote de carga; T3.4 suma los documentos que genera la plataforma (O.4); T4.1, los cargados
+/// en una tarjeta, las versiones y el estado. Cada módulo suma su vínculo. La aplicación no puede
+/// borrar filas ni, desde T3.4, modificarlas: un documento emitido no se sobrescribe.
 model Documento {
   id                 String               @id @default(uuid(7)) @db.Uuid
   tipoDocumentalId   String               @map("tipo_documental_id") @db.Uuid
@@ -781,13 +791,24 @@ model Documento {
   sha256             String
   /// Ruta dentro del almacén: aleatoria y sin datos personales.
   claveAlmacen       String               @unique @map("clave_almacen")
-  /// Registro al que está vinculado: al menos uno (`CHECK`, RN-102). T4.1 agrega los demás.
+  /// Registro al que está vinculado: al menos uno (`CHECK`, RN-102). Cada módulo suma el suyo.
   loteCargaId        String?              @map("lote_carga_id") @db.Uuid
   loteCarga          LoteCarga?           @relation(fields: [loteCargaId], references: [id])
   asignacionId       String?              @map("asignacion_id") @db.Uuid
   asignacion         Asignacion?          @relation(fields: [asignacionId], references: [id])
   traspasoId         String?              @map("traspaso_id") @db.Uuid
   traspaso           Traspaso?            @relation(fields: [traspasoId], references: [id])
+  tarjetaId          String?              @map("tarjeta_id") @db.Uuid
+  tarjeta            Tarjeta?             @relation(fields: [tarjetaId], references: [id])
+  /// Versiones (I.8): todas comparten su raíz, la versión 1, que es su propia raíz. La base la pone
+  /// en la versión 1: el valor por omisión se reemplaza al insertar.
+  raizId             String               @default(dbgenerated("gen_random_uuid()")) @map("raiz_id") @db.Uuid
+  raiz               Documento            @relation("VersionesDelDocumento", fields: [raizId], references: [id])
+  versiones          Documento[]          @relation("VersionesDelDocumento")
+  numeroVersion      Int                  @default(1) @map("numero_version")
+  /// La versión que se muestra de su raíz: una sola por raíz (índice único parcial).
+  esVersionVigente   Boolean              @default(true) @map("es_version_vigente")
+  estado             EstadoDocumento      @default(VIGENTE)
   /// Documento generado (O.4): su plantilla, que corresponde a su vínculo (`CHECK`). Vacía en uno
   /// cargado.
   plantilla          PlantillaDocumento?
@@ -806,7 +827,9 @@ model Documento {
 
   @@unique([asignacionId, plantilla])
   @@unique([traspasoId, plantilla])
+  @@unique([raizId, numeroVersion])
   @@index([loteCargaId])
+  @@index([tarjetaId])
   @@index([unidadId])
   @@map("documento")
 }
