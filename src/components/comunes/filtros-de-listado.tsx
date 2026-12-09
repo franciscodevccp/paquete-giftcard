@@ -31,6 +31,8 @@ type Propiedades = {
   /** Etiqueta del cuadro de búsqueda, por ejemplo «Buscar por identificador». */
   etiquetaDeBusqueda?: string;
   filtros?: readonly FiltroDeListado[];
+  /** Muestra el cuadro de búsqueda. Los reportes no lo tienen: solo su panel de parámetros. */
+  conBusqueda?: boolean;
 };
 
 const ANCHO: Record<NonNullable<FiltroDeListado['tipo']>, string> = {
@@ -44,7 +46,11 @@ const ANCHO: Record<NonNullable<FiltroDeListado['tipo']>, string> = {
  * vuelven a la primera página y piden al servidor el listado nuevo. El servidor valida cada valor
  * contra su lista cerrada o su formato (src/lib/listados.ts).
  */
-export function FiltrosDeListado({ etiquetaDeBusqueda = 'Buscar', filtros = [] }: Propiedades) {
+export function FiltrosDeListado({
+  etiquetaDeBusqueda = 'Buscar',
+  filtros = [],
+  conBusqueda = true,
+}: Propiedades) {
   const id = useId();
   const [, iniciarTransicion] = useTransition();
   // Todas las claves son texto: la búsqueda (q), la página y cada filtro. Un valor nulo se quita
@@ -123,16 +129,18 @@ export function FiltrosDeListado({ etiquetaDeBusqueda = 'Buscar', filtros = [] }
 
   return (
     <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
-      <Field className="md:w-72">
-        <FieldLabel htmlFor={`${id}-busqueda`}>{etiquetaDeBusqueda}</FieldLabel>
-        <Input
-          id={`${id}-busqueda`}
-          type="search"
-          value={valores.q ?? ''}
-          maxLength={LARGO_MAXIMO_DE_BUSQUEDA}
-          onChange={(evento) => escribir('q', evento.target.value)}
-        />
-      </Field>
+      {conBusqueda && (
+        <Field className="md:w-72">
+          <FieldLabel htmlFor={`${id}-busqueda`}>{etiquetaDeBusqueda}</FieldLabel>
+          <Input
+            id={`${id}-busqueda`}
+            type="search"
+            value={valores.q ?? ''}
+            maxLength={LARGO_MAXIMO_DE_BUSQUEDA}
+            onChange={(evento) => escribir('q', evento.target.value)}
+          />
+        </Field>
+      )}
       {filtros.map((filtro) => (
         <Field key={filtro.clave} className={ANCHO[filtro.tipo ?? 'opciones']}>
           <FieldLabel htmlFor={`${id}-${filtro.clave}`}>{filtro.etiqueta}</FieldLabel>

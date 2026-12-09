@@ -22,7 +22,11 @@ const MARGEN = 48;
 
 let preparado = false;
 
-function prepararMotor(): void {
+/**
+ * Carga las fuentes del paquete y niega toda URL y todo archivo local, una sola vez por proceso. Lo
+ * usan también las exportaciones en PDF de los reportes (src/server/exportaciones/pdf.ts).
+ */
+export function prepararMotor(): void {
   if (preparado) return;
   const fuente = (archivo: string) => {
     const base64 = fuentes[archivo];

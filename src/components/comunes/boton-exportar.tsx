@@ -25,12 +25,18 @@ export function BotonExportar({
   texto = 'Exportar a Excel',
   textoEnCurso = 'Exportando…',
   mensajeDeExito = 'Se descargó el archivo de Excel.',
+  idDelMotivo,
 }: {
   href: string;
   motivoDeshabilitado: string | null;
   texto?: string;
   textoEnCurso?: string;
   mensajeDeExito?: string;
+  /**
+   * El `id` del texto con el motivo, cuando lo muestra otro componente, como los dos botones de un
+   * reporte, que dicen una sola vez el motivo que comparten. Sin él, el botón lo muestra debajo.
+   */
+  idDelMotivo?: string;
 }) {
   const [exportando, setExportando] = useState(false);
 
@@ -67,13 +73,15 @@ export function BotonExportar({
         type="button"
         variant="outline"
         disabled={motivoDeshabilitado !== null || exportando}
-        aria-describedby={motivoDeshabilitado ? 'motivo-de-exportacion' : undefined}
+        aria-describedby={
+          motivoDeshabilitado ? (idDelMotivo ?? 'motivo-de-exportacion') : undefined
+        }
         onClick={() => void exportar()}
       >
         <Download aria-hidden />
         {exportando ? textoEnCurso : texto}
       </Button>
-      {motivoDeshabilitado && (
+      {motivoDeshabilitado && idDelMotivo === undefined && (
         <p
           id="motivo-de-exportacion"
           className="max-w-xs text-xs text-muted-foreground sm:text-right"

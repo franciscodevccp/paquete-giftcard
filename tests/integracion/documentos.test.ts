@@ -703,6 +703,7 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
     ]);
   });
 
+  // Genera cuatro documentos en PDF: con varios carriles corriendo pruebas superó los 5 s de Vitest.
   test('O.4 los registros anteriores a los documentos reciben los suyos al iniciar el servidor', async () => {
     // Asignaciones, entregas y traspasos registrados sin documentos, como los de antes de T3.4.
     reemplazarAlmacen(
@@ -730,7 +731,7 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
     expect(
       (await documentosDe({ traspasoId: traspaso.id })).map((documento) => documento.plantilla),
     ).toEqual(['COMPROBANTE_TRASPASO']);
-  });
+  }, 30_000);
 });
 
 describe('O.4 RN-103 descarga de los documentos', () => {

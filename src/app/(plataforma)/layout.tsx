@@ -8,6 +8,7 @@ import { rutasVisibles } from '@/components/estructura/menu-principal';
 import { PieDePagina } from '@/components/estructura/pie-de-pagina';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { resumenDeNotificaciones } from '@/server/consultas/alertas';
 import { miCuenta } from '@/server/consultas/usuarios';
 import { entorno } from '@/server/entorno';
 import { exigirSesion, obtenerContextoDeUsuario } from '@/server/sesion';
@@ -22,7 +23,8 @@ const COOKIE_DEL_MENU = 'sidebar_state';
  *
  * Exige una sesión válida (T1.1). src/proxy.ts ya la exige en cada petición; esta comprobación
  * cubre además las precargas de enlaces, que no pasan por el proxy. El menú muestra solo las
- * entradas que permiten los roles del usuario (T1.4).
+ * entradas que permiten los roles del usuario (T1.4), y la barra superior, la campana de
+ * notificaciones a quien ve las alertas (T7.2).
  */
 export default async function EstructuraDeLaPlataforma({
   children,
@@ -32,6 +34,7 @@ export default async function EstructuraDeLaPlataforma({
     obtenerContextoDeUsuario(),
     miCuenta(sesion.usuario.id),
   ]);
+  const notificaciones = usuario ? await resumenDeNotificaciones(usuario) : null;
   const menuAbierto = (await cookies()).get(COOKIE_DEL_MENU)?.value !== 'false';
   const { ENTORNO, NEXT_PUBLIC_NOMBRE_PLATAFORMA, CORREO_SOPORTE } = entorno();
 
@@ -48,6 +51,7 @@ export default async function EstructuraDeLaPlataforma({
             nombrePlataforma={NEXT_PUBLIC_NOMBRE_PLATAFORMA}
             nombreUsuario={sesion.usuario.nombre}
             unidadUsuario={cuenta.unidad}
+            notificaciones={notificaciones}
           />
           <main id="contenido" className="flex-1 px-4 py-6 md:px-6">
             {children}

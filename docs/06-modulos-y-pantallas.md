@@ -59,7 +59,7 @@ La barra superior muestra el nombre de la plataforma, la unidad del usuario, la 
 | `/inicio` | Panel | Indicadores, gráficos y listas según el rol. «Personalizar panel». Indicador «Actualizado hace N segundos» | O.9, O.10, O.11 |
 | `/inicio/graficos` | Gráficos | Gráficos de uso y de ejecución, con filtros y «Ver datos» | O.11 |
 
-Hasta la fase 12, `/inicio` muestra un panel fijo simple: mis pendientes, alertas activas y accesos directos. Desde T1.1 saluda y muestra el ingreso anterior del usuario; los pendientes, las alertas y los accesos directos llegan con sus módulos.
+Hasta la fase 12, `/inicio` muestra un panel fijo simple: mis pendientes, alertas activas y accesos directos. Desde T1.1 saluda y muestra el ingreso anterior del usuario; los pendientes, las alertas y los accesos directos llegan con sus módulos. Desde T7.2 muestra las alertas activas por tipo a quien tiene `alertas.ver`, cada tipo con su total y el enlace al centro de alertas filtrado por él.
 
 ## 3. Tarjetas
 
@@ -162,10 +162,10 @@ La reemisión se registra desde la ficha de la tarjeta, con la acción «Registr
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |
 |---|---|---|---|
-| `/alertas` | Centro de alertas | Alertas activas agrupadas por tipo, con contador. Filtros por tipo, unidad y antigüedad. Cada alerta enlaza a su registro. Pestaña «Resueltas» | F.6, F.7, I.1 a I.4 |
-| `/notificaciones` | Mis notificaciones | Lista personal, con leídas y no leídas | I.1 |
-| Campana | Barra superior | Contador y últimas notificaciones | I.1 |
-| `/administracion/alertas` | Reglas de alerta | Activar o desactivar cada tipo, umbrales en días, recordatorios, canales y roles destinatarios | L.4, J.12 |
+| `/alertas` | Centro de alertas | Alertas activas agrupadas por tipo, con contador. Filtros por tipo, unidad y antigüedad. Cada alerta enlaza a su registro. Pestaña «Resueltas». Desde T7.2: las de las unidades del alcance de `alertas.ver` (RN-96); cada contador enlaza a la lista filtrada por su tipo; búsqueda por título; columnas «Alerta» (título y detalle, con el enlace a su registro), «Severidad», «Tipo», «Unidad», «Responsable», «Generada» y «Último aviso», que en `/alertas/resueltas` es «Resuelta»; orden por fecha de generación o por severidad | F.6, F.7, I.1 a I.4 |
+| `/notificaciones` | Mis notificaciones | Lista personal, con leídas y no leídas. Desde T7.2: búsqueda por título, filtro por estado, «Marcar como leída» en cada una y «Marcar todas como leídas»; abrir una la marca como leída y lleva a su registro | I.1 |
+| Campana | Barra superior | Contador y últimas notificaciones. Desde T7.2, a quien tiene `alertas.ver`: el contador de las no leídas, las seis últimas, «Marcar todas como leídas» y «Ver todas las notificaciones». Se actualiza al navegar y al abrirla | I.1 |
+| `/administracion/alertas` | Reglas de alerta | Activar o desactivar cada tipo, umbrales en días, recordatorios, canales y roles destinatarios. Desde T7.2, con `alertas.configurar` nacional: la lista muestra el estado, la severidad, el umbral, los canales y los destinatarios de cada regla, y cada cuántos días se recuerdan las alertas activas. La ficha `/administracion/alertas/[id]` edita si está activa, sus canales, si avisa al responsable y sus roles destinatarios, con «Historial». El umbral y el recordatorio son parámetros: los cambia ahí mismo quien tiene `admin.parametros` | L.4, J.12 |
 
 ## 9. Documentos
 
@@ -204,6 +204,30 @@ Todas las pantallas de reporte tienen la misma estructura:
 4. Botones «Exportar a Excel» y «Exportar a PDF» (H.12, H.13).
 5. «Guardar parámetros».
 
+El motor de reportes (T9.1) arma esa estructura a partir de la definición de cada reporte, en `src/server/reportes/`: su nombre, la fecha a la que se aplica el período, sus filtros propios, sus columnas con sus totales y su consulta. Agregar un reporte es escribir su definición y sumarla a `src/server/reportes/catalogo.ts`; la dirección `/reportes/<clave>`, la pantalla, los parámetros, el alcance y los totales los pone el motor. Supuestos de los parámetros comunes, porque las bases no los precisan:
+
+- «Desde» y «Hasta» son días de Chile y se aplican a la fecha de referencia del reporte (`docs/05`, sección 10), con los dos días incluidos. Si «Desde» es posterior a «Hasta», el reporte no se calcula y la pantalla pide corregir el período.
+- «Región» ofrece las regiones de las unidades del alcance de `reportes.ver`, y «Unidad», esas unidades, también las desactivadas, que pueden tener historia. La unidad elegida incluye las que dependen de ella: una dirección regional suma sus residencias y programas. Una unidad fuera del alcance no devuelve nada.
+- Los reportes no tienen búsqueda libre: la reemplaza el panel de parámetros. Se ordenan por columna y se paginan en el servidor, como los listados, y la fila «Total», al pie de la tabla, suma todas las páginas (RN-126).
+- «Guardar parámetros» llega con los reportes paramétricos (O.12, T12.4).
+
+«Reportes», en el menú principal, lleva al índice, con una entrada por reporte, su nombre exacto y lo que muestra (RN-124). Los reportes de tarjetas (T9.2) cuentan cada tarjeta una sola vez, en su unidad de referencia. Supuestos de cada uno, porque las bases no los precisan:
+
+- «Reporte de tarjetas adquiridas» (H.1): una fila por proveedor y por orden de compra u otro origen, con la cantidad y el monto adquirido de las tarjetas registradas, en cualquier estado, que custodian las unidades elegidas. Filtros propios: «Proveedor» y «Tipo de origen». Con alcance nacional, cada fila da la misma cifra que el listado `/tarjetas` con ese proveedor, ese número de origen y esas fechas de adquisición (RN-129). Con un alcance menor, el listado suma además las tarjetas que la unidad custodió antes (`docs/03`, alcance de «Tarjeta»), y el reporte las cuenta en la unidad que hoy las custodia.
+- «Reporte de tarjetas disponibles» (H.2): una fila por unidad que custodia, con la cantidad, el monto disponible y el vencimiento más cercano de las tarjetas que hoy están Disponibles. Una tarjeta Disponible no tiene gastos ni reintegros: su monto disponible es su monto asignado. `docs/05` no le da fecha de referencia («Sin período»), pero todo reporte tiene período (RN-125): se aplica a la fecha de adquisición. La unidad lleva al listado de tarjetas con el estado Disponible, esa unidad y ese período, que muestra las mismas tarjetas.
+- «Reporte de tarjetas asignadas» (H.3): una fila por tarjeta de una asignación vigente, en la unidad de destino, con el folio, la fecha de asignación, el responsable, el centro de responsabilidad, el estado de la asignación, la fecha de entrega y el monto asignado. No cuenta las asignaciones anuladas ni las tarjetas que salieron de la suya al anularse (RN-06). Filtros propios: «Estado de la asignación» (Emitida, Entregada o Recibida) y «Centro de responsabilidad», con los centros del alcance. El identificador lleva a la ficha de la tarjeta, y el folio, al detalle de la asignación.
+- Los reportes de H.4 a H.11 se suman al índice cuando existan las rendiciones, los gastos y los saldos (fases 4 a 6).
+
+«Exportar a Excel» y «Exportar a PDF» (T9.3; H.12, H.13) aparecen en cada reporte a quien tiene `reportes.exportar`, y descargan el reporte con los parámetros de la pantalla. Un reporte nuevo se exporta sin código propio. Supuestos, porque las bases no los precisan:
+
+- El archivo trae todas las filas, de todas las páginas, en el orden de la pantalla, con sus mismas columnas y la fila «Total» (RN-126). Entran solo las unidades del alcance de `reportes.ver` y de `reportes.exportar` a la vez (`docs/03`, «Regla central»): con un alcance menor para exportar, el archivo trae menos filas que la pantalla.
+- Arriba van el título, los parámetros en palabras (el período con su fecha de referencia, la región, la unidad y los filtros propios, con las etiquetas del panel), la fecha y hora de emisión, el usuario (RN-127) y la cantidad de filas.
+- El Excel llega hasta 30.000 filas, como las demás exportaciones, con los montos y las fechas como números y fechas de la planilla. El PDF llega hasta 5.000 filas, en carta apaisada: repite el encabezado de la tabla en cada página, numera las páginas, lleva la institución arriba y, en la DEMO, la marca de datos ficticios. No lleva código de verificación, porque es un listado y no un documento emitido (O.4).
+- En el PDF, cada columna mide lo que su contenido. Si no caben, un texto con espacios se parte entre palabras, y una palabra de más de 24 caracteres, como un identificador largo, donde haga falta. Un identificador, un folio, una fecha o un monto más cortos no se parten.
+- Con más filas que el máximo, sin filas o con el período invertido, el botón queda deshabilitado y la pantalla dice por qué y qué hacer. Si los dos botones comparten el motivo, lo dice una sola vez.
+- Cada exportación deja en la bitácora el evento «Exportar» del módulo «Reportes», con el formato, la cantidad de filas y los parámetros, y cuenta para el límite de 30 exportaciones por hora (`docs/08`, sección 9).
+- El archivo se llama `reporte-<clave>-AAAA-MM-DD-HHMM.xlsx` o `.pdf`, con la fecha y hora de Chile.
+
 ## 11. Auditoría
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |
@@ -218,10 +242,10 @@ Ninguna de las pantallas tiene botones para editar o borrar. Una navegación arr
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |
 |---|---|---|---|
-| `/soporte` | Mis tickets | Tickets con folio, título, nivel, estado, responsable y vencimientos. Casilla de correo de soporte y horario de atención visibles | K.2, K.3, K.5, K.8 |
-| `/soporte/nuevo` | Registrar incidencia | Título, descripción, nivel propuesto con la definición de cada nivel a la vista, categoría y adjuntos | K.4, K.9 |
-| `/soporte/[id]` | Detalle del ticket | Estado, nivel, responsable, vencimiento de respuesta y de solución con indicador de cumplimiento, historial de atención y cierre, y comentarios | K.5 a K.7, K.10 a K.13 |
-| `/soporte/gestion` | Gestión de tickets | Para soporte: todos los tickets, con asignar, responder, reclasificar, resolver y cerrar | K.3 a K.7 |
+| `/soporte` | Mis tickets | Tickets con folio, título, nivel, estado, responsable y vencimientos. Casilla de correo de soporte y horario de atención visibles. Desde T10.1: los tickets que registró el usuario, con folio, título, nivel, estado, responsable («Sin asignar» si no tiene) y fecha de registro; búsqueda por folio o título, filtros por estado y nivel, orden por fecha de registro, nivel y estado, y «Registrar incidencia». La sección «Mesa de ayuda» muestra el correo de soporte y el horario de atención, de los parámetros. Las pestañas «Mis tickets» y, para soporte, «Gestión de tickets» unen las dos pantallas. Los vencimientos llegan con T10.2 | K.2, K.3, K.5, K.8 |
+| `/soporte/nuevo` | Registrar incidencia | Título, descripción, nivel propuesto con la definición de cada nivel a la vista, categoría y adjuntos. Desde T10.1: título, descripción, «Nivel del incidente» con la definición de cada nivel junto a su opción, y la categoría, entre las activas; «Registrar incidencia» lleva al detalle. Los adjuntos llegan con el almacén de documentos (T4.1) | K.4, K.9 |
+| `/soporte/[id]` | Detalle del ticket | Estado, nivel, responsable, vencimiento de respuesta y de solución con indicador de cumplimiento, historial de atención y cierre, y comentarios. Desde T10.1: folio, título, estado y nivel arriba; categoría, quién lo registró (con su cargo y su correo), unidad, responsable, fechas de registro, de primera respuesta, de solución y de cierre, y la descripción. «Historial de atención y cierre» muestra cada evento con su autor, su fecha y hora, lo que cambió y su texto. Quien registró el ticket ve «Agregar comentario» y, si está Resuelto, «Reabrir»; soporte con `soporte.gestionar` ve «Responder», «Asignar responsable», «Reclasificar», «Resolver» y, si está Resuelto, «Cerrar» (`docs/05`, sección 9). Pestaña «Historial» (`/soporte/[id]/historial`), con los eventos del ticket en la bitácora. Los vencimientos llegan con T10.2 | K.5 a K.7, K.10 a K.13 |
+| `/soporte/gestion` | Gestión de tickets | Para soporte: todos los tickets, con asignar, responder, reclasificar, resolver y cerrar. Desde T10.1: los tickets de las unidades del alcance de `soporte.ver_todos`, con folio, título, nivel, estado, categoría, quién lo registró con su unidad, responsable y fecha de registro; búsqueda por folio o título, filtros por estado, nivel, categoría y responsable («A mi cargo» o «Sin asignar»), y orden por fecha de registro, nivel y estado. Cada ticket se atiende en su detalle | K.3 a K.7 |
 | `/soporte/disponibilidad` | Disponibilidad del servicio | Porcentaje del mes en curso, informes mensuales para descargar y mantenciones programadas | K.14, K.15 |
 | `/administracion/avisos` | Avisos de mantención | Publicar un aviso con inicio, fin y mensaje. Valida las 48 horas de anticipación | K.16 |
 

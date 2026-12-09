@@ -27,12 +27,12 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
-| H. Reportabilidad y gestión ejecutiva | 13 | 13 | 0 | 0 |
-| I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
+| H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
+| I. Notificaciones, alertas y gestión documental | 9 | 8 | 1 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
-| K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
+| K. Soporte técnico y niveles de servicio (SLA) | 27 | 18 | 9 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **99** | **31** | **0** |
+| **Obligatorios** | **130** | **84** | **46** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -124,9 +124,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Pendiente | | |
-| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Pendiente | | |
-| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Pendiente | | |
+| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-adquiridas`, desde el índice `/reportes`: cantidad y monto por proveedor y orden de compra, con período, región, unidad, proveedor y tipo de origen, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-disponibles`: cantidad, monto y próximo vencimiento de las tarjetas Disponibles por unidad que las custodia, con enlace al listado de tarjetas y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-asignadas`: cada tarjeta asignada con su folio, responsable, centro de responsabilidad, estado de la asignación, fecha de entrega y monto, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
 | H.4 | Reporte de tarjetas rendidas | Funcional | T9.2 | 14 | Pendiente | | |
 | H.5 | Reporte de tarjetas pendientes de rendición | Funcional | T9.2 | 14 | Pendiente | | |
 | H.6 | Reporte de saldos no utilizados | Funcional | T9.2 | 14 | Pendiente | | |
@@ -135,15 +135,15 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | H.9 | Reportes por región | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.10 | Reportes por Residencia Familiar o Programa de Familias de Acogida | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.11 | Reporte presupuestario-contable | Funcional | T9.2 | 14 | Pendiente | | |
-| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Pendiente | | |
-| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Pendiente | | |
+| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Construido | «Exportar a Excel» en cada reporte de `/reportes`: todas las filas, en el orden de la pantalla, con la fila «Total», y un encabezado con los parámetros, la fecha y hora de emisión y el usuario. También exportan a Excel la bitácora, el registro de accesos y el listado de tarjetas (llega a la DEMO al integrar el carril 3) | |
+| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Construido | «Exportar a PDF» en cada reporte de `/reportes`: carta apaisada, con el encabezado de la tabla en cada página, la fila «Total», los parámetros, la fecha y hora de emisión, el usuario y el número de página (llega a la DEMO al integrar el carril 3) | |
 
 ## I. Notificaciones, alertas y gestión documental
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
 | I.1 | Generación de alertas automáticas de rendiciones pendientes | Funcional | T0.6, T7.1, T7.2 | 16 | Pendiente | | |
-| I.2 | Alertas por vencimiento de plazos de rendición | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
+| I.2 | Alertas por vencimiento de plazos de rendición | Funcional | T7.1, T7.2 | 16 | Construido | «Plazo por vencer» y «Plazo vencido» en `/alertas`, que la tarea de cada hora genera sola con los días de los parámetros, que se cambian en `/administracion/alertas`; avisan al responsable y al encargado regional en la campana de notificaciones y en `/notificaciones` (llegan a la DEMO al cerrar la fase 7) | |
 | I.3 | Alertas por saldos pendientes de devolución | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
 | I.4 | Alertas por observaciones pendientes de subsanación | Funcional | T5.3, T7.1, T7.2 | 16 | Pendiente | | |
 | I.5 | Almacenamiento de documentación electrónica | Funcional | T4.1, T8.1 | 18 | Pendiente | | |
@@ -176,13 +176,13 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 |---|---|---|---|---|---|---|---|
 | K.1 | Servicio formal de soporte técnico durante toda la vigencia contractual | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 5.1 | |
 | K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | | |
-| K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Pendiente | | |
+| K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Construido | `/soporte`, con «Mis tickets» para quien registra y «Gestión de tickets» (`/soporte/gestion`) para soporte, con búsqueda, filtros y orden (llega a la DEMO al cerrar la fase 10) | |
 | K.4 | Registro de incidencias | Mixto | T10.1 | 21 | Pendiente | | |
-| K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Pendiente | | |
-| K.6 | Identificación del responsable asignado a cada caso | Mixto | T10.1 | 21 | Pendiente | | |
-| K.7 | Historial de atención y cierre de incidentes | Mixto | T10.1 | 21 | Pendiente | | |
+| K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Construido | La columna «Estado» de `/soporte` y el estado en `/soporte/[id]`: Abierto, En atención, En espera del usuario, Resuelto o Cerrado, con «Responder», «Agregar comentario», «Resolver», «Cerrar» y «Reabrir» (llega a la DEMO al cerrar la fase 10) | |
+| K.6 | Identificación del responsable asignado a cada caso | Mixto | T10.1 | 21 | Construido | «Responsable» en `/soporte`, `/soporte/gestion` y `/soporte/[id]`, con «Asignar responsable» para soporte (llega a la DEMO al cerrar la fase 10) | |
+| K.7 | Historial de atención y cierre de incidentes | Mixto | T10.1 | 21 | Construido | «Historial de atención y cierre» en `/soporte/[id]`, con cada evento, su autor y su fecha, y la pestaña «Historial» con la bitácora (llega a la DEMO al cerrar la fase 10) | |
 | K.8 | Soporte mínimo de lunes a viernes, en horario hábil, excluidos festivos | Servicio | T10.2 | 21 | Pendiente | | |
-| K.9 | Clasificación de incidentes en crítico, alto, medio y bajo | Mixto | T10.1 | 21 | Pendiente | | |
+| K.9 | Clasificación de incidentes en crítico, alto, medio y bajo | Mixto | T10.1 | 21 | Construido | «Nivel del incidente» en `/soporte/nuevo`, con la definición de cada nivel, y «Reclasificar» con motivo en `/soporte/[id]` (llega a la DEMO al cerrar la fase 10) | |
 | K.10 | Incidente crítico: respuesta máxima 4 horas hábiles y solución máxima 24 horas hábiles | Mixto | T10.2 | 21 | Pendiente | | |
 | K.11 | Incidente alto: respuesta máxima 8 horas hábiles y solución máxima 3 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |
 | K.12 | Incidente medio: respuesta máxima 1 día hábil y solución máxima 5 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |

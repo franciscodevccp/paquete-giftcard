@@ -22,6 +22,7 @@ import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import { tieneAlcanceNacional, tienePermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
 import { TAREA_DE_VERIFICACION_DE_LA_CADENA } from '@/server/trabajos/verificar-cadena';
 
+import { obtenerReglaDeAlerta } from './alertas';
 import { buscarAsignacionVisible } from './asignaciones';
 import { obtenerValorDeCatalogo } from './catalogos';
 import {
@@ -34,6 +35,7 @@ import { obtenerEstado } from './estados';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
 import { buscarTarjetaVisible } from './tarjetas';
+import { buscarTicketVisible } from './tickets';
 import { buscarTraspasoVisible } from './traspasos';
 import { obtenerCentro, obtenerUnidad } from './unidades';
 import { obtenerUsuario } from './usuarios';
@@ -590,4 +592,31 @@ export async function historialDeAsignacion(
   if (!asignacion) return null;
   const eventos = await historialDe([{ tipo: 'Asignacion', ids: [asignacion.id] }], parametros);
   return { registro: asignacion, ...eventos };
+}
+
+/** Historial de una regla de alerta, o null si no existe o el usuario no configura las alertas. */
+export async function historialDeReglaDeAlerta(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const regla = await obtenerReglaDeAlerta(usuario, id);
+  if (!regla) return null;
+  const eventos = await historialDe([{ tipo: 'ReglaAlerta', ids: [regla.id] }], parametros);
+  return { registro: regla, ...eventos };
+}
+
+/**
+ * Historial de un ticket de soporte que el usuario ve (quien lo registró, o soporte con su alcance),
+ * o null.
+ */
+export async function historialDeTicket(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const ticket = await buscarTicketVisible(usuario, id);
+  if (!ticket) return null;
+  const eventos = await historialDe([{ tipo: 'Ticket', ids: [ticket.id] }], parametros);
+  return { registro: ticket, ...eventos };
 }

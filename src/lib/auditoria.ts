@@ -19,6 +19,9 @@ export const MODULOS_DE_LA_BITACORA = {
   tarjetas: 'Tarjetas',
   asignaciones: 'Asignación y entrega',
   documentos: 'Documentos',
+  reportes: 'Reportes',
+  alertas: 'Alertas',
+  soporte: 'Soporte',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -53,6 +56,15 @@ export const ACCIONES_DE_LA_BITACORA = {
   VERIFICAR: 'Verificar documento',
   CARGAR_DOCUMENTO: 'Cargar documento',
   VER_DOCUMENTO: 'Ver documento',
+  MARCAR_LEIDA: 'Marcar notificación como leída',
+  MARCAR_TODAS_LEIDAS: 'Marcar todas las notificaciones como leídas',
+  COMENTAR: 'Comentar',
+  RESPONDER: 'Responder',
+  ASIGNAR_RESPONSABLE: 'Asignar responsable',
+  RECLASIFICAR: 'Reclasificar',
+  RESOLVER: 'Resolver',
+  CERRAR: 'Cerrar',
+  REABRIR: 'Reabrir',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -95,6 +107,9 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Asignacion: { nombre: 'Asignación', ficha: '/asignaciones' },
   Beneficiario: { nombre: 'Beneficiario' },
   Documento: { nombre: 'Documento' },
+  ReglaAlerta: { nombre: 'Regla de alerta', ficha: '/administracion/alertas' },
+  Notificacion: { nombre: 'Notificación' },
+  Ticket: { nombre: 'Ticket', ficha: '/soporte' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -264,6 +279,14 @@ const CAMPOS: Record<string, string> = {
   tipoDeArchivo: 'Tipo de archivo',
   tamanoEnBytes: 'Tamaño en bytes',
   origenDelArchivo: 'Origen del archivo',
+  canalPlataforma: 'Notificación en la plataforma',
+  canalCorreo: 'Correo',
+  alResponsable: 'Avisar al responsable',
+  rolesDestinatarios: 'Roles destinatarios',
+  notificaciones: 'Notificaciones',
+  titulo: 'Título',
+  nivel: 'Nivel',
+  categoria: 'Categoría',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

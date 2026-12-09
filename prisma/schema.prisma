@@ -83,6 +83,15 @@ model User {
   asignacionesEntregadas Asignacion[] @relation("QuienEntregaLaAsignacion")
   asignacionesRecibidas  Asignacion[] @relation("QuienRecibeLaAsignacion")
 
+  /// Reglas de alerta que cambió, alertas de las que es responsable y sus notificaciones (T7.1).
+  reglasDeAlertaActualizadas ReglaAlerta[]  @relation("ReglasDeAlertaActualizadas")
+  alertasComoResponsable     Alerta[]       @relation("AlertasDelResponsable")
+  notificaciones             Notificacion[] @relation("NotificacionesRecibidas")
+  /// Tickets de soporte que registró o que atiende, y eventos de su historial que hizo (T10.1).
+  ticketsRegistrados         Ticket[]       @relation("TicketsRegistrados")
+  ticketsAtendidos           Ticket[]       @relation("ResponsableDelTicket")
+  eventosDeTickets           TicketEvento[] @relation("EventosDeTickets")
+
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
   /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
@@ -197,6 +206,10 @@ model UnidadOrganizacional {
   asignacionesDeOrigen  Asignacion[]            @relation("UnidadDeOrigenDeLaAsignacion")
   asignacionesDeDestino Asignacion[]            @relation("UnidadDeDestinoDeLaAsignacion")
   beneficiarios         Beneficiario[]
+  /// Alertas de los registros de esta unidad (T7.1).
+  alertas               Alerta[]
+  /// Tickets de soporte registrados por usuarios de esta unidad (T10.1).
+  tickets               Ticket[]
 
   @@index([padreId])
   @@index([ruta])
@@ -243,6 +256,9 @@ model Rol {
   actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   permisos      RolPermiso[]
   asignaciones  UsuarioRol[]
+
+  /// Reglas de alerta que avisan a este rol (T7.1).
+  reglasDeAlerta ReglaAlertaRol[]
 
   @@map("rol")
 }
@@ -454,6 +470,8 @@ model Tarjeta {
   asignaciones          AsignacionTarjeta[]
   /// Documentos cargados en la tarjeta (T4.1, RN-102).
   documentos            Documento[]
+  /// Alertas de la tarjeta (T7.1).
+  alertas               Alerta[]
 
   @@index([estado, unidadCustodiaId])
   @@index([proveedorId])
@@ -834,6 +852,133 @@ model Documento {
   @@map("documento")
 }
 
+// 7. Alertas y notificaciones (T7.1; docs/05-reglas-de-negocio.md, sección 6)
+
+/// Tipo de alerta: los ocho de docs/05 y la bitácora alterada (aviso de T1.6). El motor evalúa solo
+/// los tipos que tienen su definición en `src/server/alertas/definiciones.ts`.
+enum TipoAlerta {
+  RENDICION_PENDIENTE
+  PLAZO_POR_VENCER
+  PLAZO_VENCIDO
+  SALDO_POR_RECUPERAR
+  SALDO_PENDIENTE_DEVOLUCION
+  OBSERVACION_SIN_SUBSANAR
+  TARJETA_POR_VENCER
+  REVISION_PENDIENTE
+  BITACORA_ALTERADA
+}
+
+/// Severidad de una alerta. La fija el código para cada tipo.
+enum SeveridadAlerta {
+  INFORMATIVA
+  ADVERTENCIA
+  CRITICA
+}
+
+enum EstadoAlerta {
+  ACTIVA
+  RESUELTA
+}
+
+/// Regla de un tipo de alerta (RN-95): si se evalúa, por qué canales avisa y a quién. Los umbrales en
+/// días son parámetros (docs/05, sección 11). El servidor crea la regla de cada tipo al iniciar, con
+/// sus valores iniciales, y no pisa lo que cambió el administrador.
+model ReglaAlerta {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  tipo             TipoAlerta       @unique
+  /// Una regla desactivada no genera alertas, y las suyas activas se resuelven en la evaluación
+  /// siguiente. La de la bitácora alterada no se desactiva (`CHECK`).
+  activa           Boolean          @default(true)
+  /// Avisa con una notificación en la plataforma (campana y `/notificaciones`).
+  canalPlataforma  Boolean          @default(true) @map("canal_plataforma")
+  /// Avisa por correo (O.14). Lo envía T7.3.
+  canalCorreo      Boolean          @default(true) @map("canal_correo")
+  /// Avisa también a la persona a cargo del registro: el responsable de la tarjeta.
+  alResponsable    Boolean          @default(false) @map("al_responsable")
+  version          Int              @default(0)
+  creadoEn         DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Quién cambió la regla y cuándo. Vacíos mientras rigen los valores iniciales.
+  actualizadoPorId String?          @map("actualizado_por_id") @db.Uuid
+  actualizadoPor   User?            @relation("ReglasDeAlertaActualizadas", fields: [actualizadoPorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actualizadoEn    DateTime?        @map("actualizado_en") @db.Timestamptz(3)
+  /// Roles destinatarios: avisa a quien tiene uno de ellos vigente con alcance sobre la unidad de la
+  /// alerta.
+  roles            ReglaAlertaRol[]
+
+  @@map("regla_alerta")
+}
+
+/// Rol destinatario de una regla de alerta. Como `RolPermiso`, quitar el rol borra su fila.
+model ReglaAlertaRol {
+  reglaId String      @map("regla_id") @db.Uuid
+  regla   ReglaAlerta @relation(fields: [reglaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rolId   String      @map("rol_id") @db.Uuid
+  rol     Rol         @relation(fields: [rolId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([reglaId, rolId])
+  @@index([rolId])
+  @@map("regla_alerta_rol")
+}
+
+/// Alerta (F.6, F.7, I.1 a I.4): la genera, la recuerda y la resuelve la tarea `alertas.evaluar`.
+/// Nadie la cierra a mano (RN-92). Hay a lo más una activa por clave (RN-91, índice único parcial), y
+/// la aplicación solo cambia su estado, su resolución y su último recordatorio (migración de T7.1).
+model Alerta {
+  id                   String               @id @default(uuid(7)) @db.Uuid
+  tipo                 TipoAlerta
+  severidad            SeveridadAlerta
+  /// Tipo, registro, unidad y fecha que definen el caso, por ejemplo
+  /// `PLAZO_VENCIDO:<tarjeta>:<unidad>:2026-12-15`. Si cambia uno de ellos, el caso es otro.
+  clave                String
+  estado               EstadoAlerta         @default(ACTIVA)
+  /// Unidad del registro que la origina: quién la ve (RN-96; docs/03, «Reglas de alcance»).
+  unidadId             String               @map("unidad_id") @db.Uuid
+  unidad               UnidadOrganizacional @relation(fields: [unidadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Tarjeta que la origina, si es de una tarjeta.
+  tarjetaId            String?              @map("tarjeta_id") @db.Uuid
+  tarjeta              Tarjeta?             @relation(fields: [tarjetaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Persona a cargo del registro: la recibe si la regla avisa al responsable.
+  responsableId        String?              @map("responsable_id") @db.Uuid
+  responsable          User?                @relation("AlertasDelResponsable", fields: [responsableId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  titulo               String
+  detalle              String
+  generadaEn           DateTime             @default(now()) @map("generada_en") @db.Timestamptz(3)
+  /// Último recordatorio (RN-93). Vacío hasta el primero.
+  ultimoRecordatorioEn DateTime?            @map("ultimo_recordatorio_en") @db.Timestamptz(3)
+  resueltaEn           DateTime?            @map("resuelta_en") @db.Timestamptz(3)
+  notificaciones       Notificacion[]
+
+  /// Centro de alertas: las activas o resueltas del alcance (RN-96).
+  @@index([estado, unidadId])
+  @@index([tipo, estado])
+  @@index([tarjetaId])
+  @@index([responsableId])
+  @@map("alerta")
+}
+
+/// Notificación personal en la plataforma (RN-94): la campana y `/notificaciones`. Las crea una
+/// alerta, al generarse y en cada recordatorio. La aplicación solo cambia `leidaEn` (migración de
+/// T7.1).
+model Notificacion {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  usuario   User      @relation("NotificacionesRecibidas", fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Alerta que la originó, si la originó una.
+  alertaId  String?   @map("alerta_id") @db.Uuid
+  alerta    Alerta?   @relation(fields: [alertaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  titulo    String
+  cuerpo    String
+  /// Dirección dentro de la plataforma del registro que la origina (`CHECK`: empieza con una sola
+  /// barra, así no lleva a otro sitio).
+  url       String
+  leidaEn   DateTime? @map("leida_en") @db.Timestamptz(3)
+  creadaEn  DateTime  @default(now()) @map("creada_en") @db.Timestamptz(3)
+
+  @@index([usuarioId, creadaEn])
+  @@index([alertaId])
+  @@map("notificacion")
+}
+
 // 8. Auditoría
 
 /// Evento del registro de accesos (docs/04, «RegistroAcceso»).
@@ -940,6 +1085,116 @@ model CadenaAuditoria {
   @@map("cadena_auditoria")
 }
 
+// 9. Soporte (T10.1)
+
+/// Nivel de un ticket (K.9; RN-115): lo propone quien lo registra, y soporte lo reclasifica con
+/// motivo.
+enum NivelTicket {
+  CRITICO
+  ALTO
+  MEDIO
+  BAJO
+}
+
+/// Estado de un ticket (K.5; RN-120). Sus etiquetas y colores se configuran en
+/// /administracion/estados (L.4).
+enum EstadoTicket {
+  ABIERTO
+  EN_ATENCION
+  EN_ESPERA_USUARIO
+  RESUELTO
+  CERRADO
+}
+
+/// Tipo de un evento del historial de atención de un ticket (K.7): el comentario es de quien lo
+/// registró, y la respuesta, de soporte.
+enum TipoEventoTicket {
+  CREACION
+  COMENTARIO
+  RESPUESTA
+  ASIGNACION
+  CAMBIO_NIVEL
+  RESOLUCION
+  CIERRE
+  REAPERTURA
+}
+
+/// Ticket de soporte (K.3 a K.7 y K.9; RN-115 a RN-121). Su alcance es la unidad de quien lo
+/// registró (docs/03).
+model Ticket {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  /// `TKT-AAAA-NNNNNN`. Lo pone la base con `folio_ticket()` y su secuencia; el caso C-15 de la
+  /// DEMO es `TKT-DEMO-0001` (migración de T10.1).
+  folio              String               @unique @default(dbgenerated("folio_ticket()"))
+  /// De 5 a 150 caracteres (`CHECK`).
+  titulo             String
+  /// De 10 a 4.000 caracteres (`CHECK`).
+  descripcion        String
+  nivel              NivelTicket
+  /// Valor del catálogo «Categorías de ticket».
+  categoriaId        String               @map("categoria_id") @db.Uuid
+  categoria          ItemCatalogo         @relation("CategoriaDelTicket", fields: [categoriaId], references: [id])
+  estado             EstadoTicket         @default(ABIERTO)
+  /// Quién lo registró, y su unidad principal de ese momento, que es el alcance del ticket.
+  creadoPorId        String               @map("creado_por_id") @db.Uuid
+  creadoPor          User                 @relation("TicketsRegistrados", fields: [creadoPorId], references: [id])
+  unidadId           String               @map("unidad_id") @db.Uuid
+  unidad             UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  /// Quién lo atiende (K.6). Nulo solo mientras está Abierto (`CHECK`).
+  responsableId      String?              @map("responsable_id") @db.Uuid
+  responsable        User?                @relation("ResponsableDelTicket", fields: [responsableId], references: [id])
+  creadoEn           DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Vencimientos de respuesta y de solución (RN-116), que calcula la tabla de niveles (T10.2).
+  respuestaVenceEn   DateTime?            @map("respuesta_vence_en") @db.Timestamptz(3)
+  solucionVenceEn    DateTime?            @map("solucion_vence_en") @db.Timestamptz(3)
+  /// Primera respuesta de soporte, paso a Resuelto y cierre (RN-119).
+  primeraRespuestaEn DateTime?            @map("primera_respuesta_en") @db.Timestamptz(3)
+  resueltoEn         DateTime?            @map("resuelto_en") @db.Timestamptz(3)
+  cerradoEn          DateTime?            @map("cerrado_en") @db.Timestamptz(3)
+  /// Si se cumplió cada plazo. Nulo mientras no se sabe (T10.2).
+  cumplioRespuesta   Boolean?             @map("cumplio_respuesta")
+  cumplioSolucion    Boolean?             @map("cumplio_solucion")
+  version            Int                  @default(0)
+  actualizadoEn      DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  /// Historial de atención y cierre (K.7).
+  eventos            TicketEvento[]
+
+  @@index([creadoPorId, creadoEn])
+  @@index([unidadId, creadoEn])
+  @@index([responsableId])
+  @@index([estado])
+  @@index([categoriaId])
+  @@index([creadoEn])
+  @@map("ticket")
+}
+
+/// Evento del historial de atención y cierre de un ticket (K.7; RN-121): su registro, los
+/// comentarios, las respuestas y cada cambio, uno por acción. Solo inserción: la aplicación no
+/// puede modificarlo.
+model TicketEvento {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  ticketId       String           @map("ticket_id") @db.Uuid
+  ticket         Ticket           @relation(fields: [ticketId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tipo           TipoEventoTicket
+  /// Quién lo hizo.
+  autorId        String           @map("autor_id") @db.Uuid
+  autor          User             @relation("EventosDeTickets", fields: [autorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Comentario, respuesta, solución o motivo, hasta 4.000 caracteres (`CHECK`).
+  contenido      String?
+  /// El cambio de estado que trajo el evento, si lo hubo (K.5).
+  estadoAnterior EstadoTicket?    @map("estado_anterior")
+  estadoNuevo    EstadoTicket?    @map("estado_nuevo")
+  /// En una asignación, el nombre del responsable anterior y el del nuevo; en una reclasificación,
+  /// el código del nivel anterior y el del nuevo.
+  valorAnterior  String?          @map("valor_anterior")
+  valorNuevo     String?          @map("valor_nuevo")
+  fecha          DateTime         @db.Timestamptz(3)
+
+  @@index([ticketId, fecha])
+  @@index([autorId])
+  @@map("ticket_evento")
+}
+
 // 10. Configuración (T1.7)
 
 /// Catálogo de valores editables (L.4; docs/04, «Catálogos, estados, transiciones y parámetros»).
@@ -988,6 +1243,8 @@ model ItemCatalogo {
   /// Asignaciones con esta finalidad y asignaciones anuladas con este motivo (T3.2).
   asignacionesConEstaFinalidad      Asignacion[]        @relation("FinalidadDeLaAsignacion")
   asignacionesAnuladasConEsteMotivo Asignacion[]        @relation("MotivoDeAnulacionDeLaAsignacion")
+  /// Tickets de soporte de esta categoría (T10.1).
+  ticketsDeEstaCategoria            Ticket[]            @relation("CategoriaDelTicket")
 
   @@unique([catalogoId, codigo])
   @@map("item_catalogo")
