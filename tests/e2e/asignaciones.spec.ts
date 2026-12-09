@@ -27,7 +27,8 @@ import { SIN_SESION } from './utilidades/sesion';
  * «Gestión nacional», sobre unidades, personas y tarjetas que crea cada corrida y cada perfil en la
  * base del equipo; la recepción la confirma la responsable, con el rol «Responsable de rendición».
  * Cada recorrido descarga el documento en PDF que la plataforma generó sola (T3.4: D.5, O.4), y la
- * asignación se verifica con su código. Con `E2E_URL` se omiten.
+ * asignación se verifica con su código. La cadena de custodia de la tarjeta muestra el traspaso y la
+ * entrega con su comprobante (T3.5: D.6). Con `E2E_URL` se omiten.
  */
 
 const CLAVE = 'clave-de-prueba-larga-e2e';
@@ -77,7 +78,7 @@ async function descargarDocumento(page: Page, titulo: string, nombre: string): P
 test.describe('D.6 traspaso de custodia', () => {
   test.use({ storageState: SIN_SESION });
 
-  test('D.6 A.2 traspasa tarjetas elegidas en dos páginas de la lista, abre su comprobante y la tarjeta muestra la custodia nueva y el traspaso en su trazabilidad', async ({
+  test('D.6 A.2 traspasa tarjetas elegidas en dos páginas de la lista, abre su comprobante y la tarjeta muestra la custodia nueva y el traspaso en su trazabilidad y en su cadena de custodia', async ({
     page,
   }, informacion) => {
     test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
@@ -158,7 +159,10 @@ test.describe('D.6 traspaso de custodia', () => {
     await expect(traspasadas).toContainText('$100.000');
     await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
     // O.4 El comprobante de traspaso de custodia en PDF aparece solo, con su código.
-    await codigoDelDocumento(page, 'Comprobante de traspaso de custodia');
+    const codigoDelComprobante = await codigoDelDocumento(
+      page,
+      'Comprobante de traspaso de custodia',
+    );
     await descargarDocumento(
       page,
       'Comprobante de traspaso de custodia',
@@ -183,6 +187,39 @@ test.describe('D.6 traspaso de custodia', () => {
     await expect(pasos.nth(1)).toContainText('Custodia');
     await expect(pasos.nth(1)).toContainText(`La custodia pasó de ${origen} a ${destino}.`);
     await expect(pasos.nth(1)).toContainText(`Comprobante de traspaso ${folio}.`);
+    await sinDesbordeHorizontal(page);
+
+    // D.6 RN-34 La cadena de custodia muestra el registro y el traspaso: de quién a quién, cuándo y
+    // con su comprobante en PDF, sin vacíos.
+    await page
+      .getByRole('navigation', { name: 'Secciones de la ficha' })
+      .getByRole('link', { name: 'Cadena de custodia', exact: true })
+      .click();
+    await page.waitForURL((url) => url.pathname.endsWith('/custodia'));
+    await expect(
+      principal.getByText(/^Sin vacíos: cada eslabón empieza donde terminó/),
+    ).toBeVisible();
+    const eslabones = page
+      .getByRole('list', { name: `Cadena de custodia de la tarjeta ${tarjeta(27)}` })
+      .locator(':scope > li');
+    await expect(eslabones).toHaveCount(2);
+    await expect(eslabones.nth(0)).toContainText('1. Registro');
+    await expect(eslabones.nth(0)).toContainText('DesdeProveedor ');
+    await expect(eslabones.nth(0)).toContainText(`Hacia${origen}`);
+    const traspasoEnLaCadena = eslabones.nth(1);
+    await expect(traspasoEnLaCadena).toContainText('2. Traspaso de custodia');
+    await expect(traspasoEnLaCadena).toContainText(`Desde${origen}`);
+    await expect(traspasoEnLaCadena).toContainText(`Hacia${destino}`);
+    await expect(traspasoEnLaCadena).toContainText(`EntregóEntrega ${sufijo}`);
+    await expect(traspasoEnLaCadena).toContainText(`RecibióRecibe ${sufijo}`);
+    await expect(traspasoEnLaCadena).toContainText(
+      `ComprobanteComprobante de traspaso de custodia ${folio}`,
+    );
+    await expect(traspasoEnLaCadena).toContainText(
+      `Código de verificación ${codigoDelComprobante}`,
+    );
+    await expect(traspasoEnLaCadena.getByRole('link', { name: folio })).toBeVisible();
+    await expect(traspasoEnLaCadena.getByRole('button', { name: 'Descargar PDF' })).toBeVisible();
     await sinDesbordeHorizontal(page);
 
     // El listado encuentra el traspaso por su folio, y su historial muestra el registro. Se vuelve
@@ -473,7 +510,7 @@ function hoyEnChile(): string {
 test.describe('D.3 entrega y recepción', () => {
   test.use({ storageState: SIN_SESION });
 
-  test('D.3 A.2 registra la entrega de una asignación a la responsable, que confirma su recepción, y las tarjetas quedan a su cargo con el plazo de rendición', async ({
+  test('D.3 D.6 A.2 registra la entrega de una asignación a la responsable, que confirma su recepción, y las tarjetas quedan a su cargo con el plazo de rendición y la entrega en su cadena de custodia', async ({
     page,
   }, informacion) => {
     test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
@@ -554,6 +591,7 @@ test.describe('D.3 entrega y recepción', () => {
       .click();
     await page.waitForURL(/\/tarjetas\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { level: 1, name: datos.tarjeta(1) })).toBeVisible();
+    const fichaDeLaTarjeta = new URL(page.url()).pathname;
     await expect(principal).toContainText(`A cargo de${datos.nombreDelResponsable}`);
     const vigente = principal.getByRole('region', { name: 'Asignación vigente' });
     await expect(vigente).toContainText(datos.folio);
@@ -616,6 +654,31 @@ test.describe('D.3 entrega y recepción', () => {
     await expect(eventos.nth(2)).toContainText(
       `Registró la entrega de la asignación ${datos.folio}: ${datos.nombreDeQuienEntrega} entregó 2 tarjetas a ${datos.nombreDelResponsable} el ${hoy}`,
     );
+    await sinDesbordeHorizontal(page);
+
+    // D.6 RN-31 La cadena de custodia de la tarjeta muestra la entrega a la responsable, con el
+    // acta y la recepción confirmada como evidencia.
+    await page.goto(`${fichaDeLaTarjeta}/custodia`);
+    await page.waitForURL((url) => url.pathname.endsWith('/custodia'));
+    const eslabones = page
+      .getByRole('list', { name: `Cadena de custodia de la tarjeta ${datos.tarjeta(1)}` })
+      .locator(':scope > li');
+    await expect(eslabones).toHaveCount(3);
+    await expect(
+      principal.getByText(/^Sin vacíos: cada eslabón empieza donde terminó/),
+    ).toBeVisible();
+    await expect(eslabones.nth(1)).toContainText('2. Asignación');
+    await expect(eslabones.nth(1)).toContainText(
+      `ComprobanteComprobante de asignación ${datos.folio}`,
+    );
+    const entregaEnLaCadena = eslabones.nth(2);
+    await expect(entregaEnLaCadena).toContainText('3. Entrega');
+    await expect(entregaEnLaCadena).toContainText(`, a cargo de ${datos.nombreDelResponsable}`);
+    await expect(entregaEnLaCadena).toContainText(`Entregó${datos.nombreDeQuienEntrega}`);
+    await expect(entregaEnLaCadena).toContainText(`Recibió${datos.nombreDelResponsable}`);
+    await expect(entregaEnLaCadena).toContainText(`RecepciónConfirmada el ${hoy}`);
+    await expect(entregaEnLaCadena).toContainText(`ComprobanteActa de entrega ${datos.folio}`);
+    await expect(entregaEnLaCadena.getByRole('button', { name: 'Descargar PDF' })).toBeVisible();
     await sinDesbordeHorizontal(page);
   });
 });
