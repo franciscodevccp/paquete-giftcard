@@ -56,6 +56,7 @@ const SELECCION_DE_TARJETA = {
   estadoPrevio: true,
   subestadoId: true,
   version: true,
+  unidadCustodiaId: true,
   responsableCustodiaId: true,
   fechaEntrega: true,
   fechaLimiteRendicion: true,
@@ -292,6 +293,14 @@ async function cambiarEstado(
       subestadoId: subestado?.id ?? null,
       motivoId: motivo?.id ?? null,
       detalle: pedido.detalle === '' ? null : pedido.detalle,
+      // Anulada en manos de una persona, la tarjeta deja de estar a su cargo: el movimiento dice de
+      // qué unidad y de qué persona sale, como un eslabón de la cadena de custodia (D.6, RN-34).
+      ...(anula && tarjeta.responsableCustodiaId
+        ? {
+            unidadOrigenId: tarjeta.unidadCustodiaId,
+            responsableOrigenId: tarjeta.responsableCustodiaId,
+          }
+        : {}),
       usuarioId: ctx.usuario.id,
       fecha: ahora,
     },
