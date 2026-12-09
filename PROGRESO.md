@@ -555,6 +555,9 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.1: «se consultan documentos de cualquier fecha» se prueba hoy con documentos de 2025 y 2026 que arma la prueba. Con la semilla completa, comprobarlo también con sus casos.
   - Las pruebas de integración del repositorio tienen un plazo de 60 s: cada una arma el expediente completo, con dos PDF generados y una carga masiva. Con el plazo de 5 s, una superó el tiempo, siguió corriendo y la limpieza de la siguiente chocó con ella (`deadlock detected`).
   - Las pruebas de extremo a extremo del repositorio crean en la base local, por corrida y perfil, un usuario, una unidad bajo el Biobío con su centro y una responsable, una tarjeta asignada con su comprobante y una boleta, y con `E2E_URL` se omiten.
+- 09/12 · Carril 5 · Al cerrar T8.1, `pnpm verificar` pasó el lint y los tipos, y de 713 pruebas dio 706 aprobadas y 7 fallidas por tiempo, con el equipo cargado por los carriles (18 minutos). Al repetir sus dos archivos solos pasaron las 59 pruebas en 93 s:
+  - K.22 del respaldo (T8.3) superó los 5 s de Vitest: deriva la llave con scrypt siete veces. Los cuatro grupos del respaldo que cifran o descifran tienen ahora un plazo propio de 30 s (`PLAZO_CON_SCRYPT`, `tests/unitarias/respaldo.test.ts`). No es una prueba de rendimiento.
+  - **Para el carril 4:** fallaron seis pruebas de `tests/integracion/alertas.test.ts`. Tres superaron el plazo de 5 s de Vitest y dos el de 10 s de su `beforeEach`. La sexta, «F.6 I.2 los umbrales son parámetros», falló en una aserción, probablemente porque una prueba anterior siguió corriendo después de su plazo y chocó con ella, como pasó en el repositorio de documentos. Conviene darle al grupo un plazo propio, como a las demás suites de integración que arman muchos datos.
 
 ## Bitácora de sesiones
 

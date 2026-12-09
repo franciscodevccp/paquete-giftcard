@@ -153,7 +153,15 @@ function bucketDeRespaldosDePrueba(objetosIniciales: Record<string, string> = {}
   return { bucket, objetos, llamadas };
 }
 
-describe('K.22 cifrado de los respaldos', () => {
+/**
+ * Plazo de los grupos que cifran o descifran: scrypt deriva la llave con unos 32 MiB de memoria a
+ * propósito, alrededor de una décima de segundo por archivo, y cada prueba la deriva varias veces.
+ * Con el equipo cargado por varios carriles, K.22 superó el plazo de 5 s de Vitest. No es una prueba
+ * de rendimiento: el plazo solo evita que la carga del equipo la haga fallar.
+ */
+const PLAZO_CON_SCRYPT = { timeout: 30_000 };
+
+describe('K.22 cifrado de los respaldos', PLAZO_CON_SCRYPT, () => {
   test('K.19 K.22 descifra lo que cifró, aunque el contenido llegue en trozos de cualquier tamaño', async () => {
     const volcado = volcadoDePrueba();
     const cifrado = await juntar(cifrar(enTrozos(volcado, [1, 7, 4096, 65_536]), CLAVE));
@@ -332,7 +340,7 @@ describe('I.9 K.20 retención de los respaldos', () => {
   });
 });
 
-describe('K.19 K.20 K.22 respaldos en el almacén', () => {
+describe('K.19 K.20 K.22 respaldos en el almacén', PLAZO_CON_SCRYPT, () => {
   let carpeta: string;
   let almacen: AlmacenDeRespaldos;
 
@@ -523,7 +531,7 @@ describe('BASE almacén de respaldos en disco', () => {
   });
 });
 
-describe('I.9 K.20 almacén de respaldos en el bucket', () => {
+describe('I.9 K.20 almacén de respaldos en el bucket', PLAZO_CON_SCRYPT, () => {
   test('K.20 guarda cada respaldo en la carpeta respaldos/ del bucket y nunca reemplaza un objeto', async () => {
     const { bucket, objetos, llamadas } = bucketDeRespaldosDePrueba();
     let pedidos = 0;
@@ -719,7 +727,7 @@ describe('K.19 variables del respaldo', () => {
   });
 });
 
-describe('K.19 órdenes del respaldo', () => {
+describe('K.19 órdenes del respaldo', PLAZO_CON_SCRYPT, () => {
   let raiz: string;
   let carpeta: string;
 
