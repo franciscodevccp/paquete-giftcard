@@ -51,6 +51,8 @@ export const ACCIONES_DE_LA_BITACORA = {
   GENERAR: 'Generar documento',
   DESCARGAR: 'Descargar documento',
   VERIFICAR: 'Verificar documento',
+  CARGAR_DOCUMENTO: 'Cargar documento',
+  VER_DOCUMENTO: 'Ver documento',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -258,6 +260,10 @@ const CAMPOS: Record<string, string> = {
   codigoDeVerificacion: 'Código de verificación',
   huellaDelContenido: 'Huella del contenido (SHA-256)',
   verificacion: 'Resultado de la verificación',
+  tipoDocumental: 'Tipo de documento',
+  tipoDeArchivo: 'Tipo de archivo',
+  tamanoEnBytes: 'Tamaño en bytes',
+  origenDelArchivo: 'Origen del archivo',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

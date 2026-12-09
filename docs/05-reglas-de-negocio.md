@@ -398,6 +398,15 @@ Supuestos y decisiones de T3.4 (documentos generados: D.5, O.4):
 - Descargar exige `documentos.descargar` sobre el registro. Si el archivo guardado ya no coincide con su huella, la descarga se rechaza y el error queda en el registro del servidor.
 - En la DEMO, cada documento dice que es del ambiente de demostración, con datos ficticios.
 
+Supuestos y decisiones de T4.1 (almacén de documentos: E.4, E.5, I.5, I.7):
+
+- Se aceptan JPEG, PNG, WebP y PDF según el contenido del archivo (RN-98). Un ejecutable, una página web o un SVG renombrados como imagen se rechazan, igual que un archivo vacío o uno mayor que `documento.tamano_max_mb`. Una foto HEIC recibe un mensaje propio (RN-97).
+- Las imágenes se vuelven a codificar en su mismo formato, con la orientación de la foto aplicada y sin metadatos: sin ubicación, fecha ni datos del teléfono (RN-99). No se cambia su tamaño, para no perder legibilidad. Supuesto: se aceptan imágenes de hasta 64 megapíxeles, para que una imagen liviana pero enorme en píxeles no agote la memoria del servidor. Un PDF se guarda tal como llega, después de comprobar su cabecera.
+- La huella SHA-256 es la del archivo guardado (RN-100), y la clave en el almacén es aleatoria. El nombre original se guarda como dato, sin caracteres de control ni separadores de carpetas, hasta 200 caracteres (supuesto). Al descargarlo, el nombre lleva la extensión de su tipo real.
+- Supuesto (RN-102): hasta que existan las rendiciones (T4.2), un documento se carga en una tarjeta. Exige `documentos.cargar` sobre la unidad que la custodia, como toda acción sobre una tarjeta, y un tipo de documento activo que no sea «Archivo de carga», reservado a los lotes. La pantalla para cargarlo llega con los respaldos de la rendición (T4.3) y con la pestaña «Documentos» (T8.1). Un documento recién cargado es la versión 1 de sí mismo y queda «Vigente».
+- Ver un documento (vista previa) exige `documentos.ver`, y descargarlo, `documentos.descargar`, con alcance sobre su registro (RN-103). El de una tarjeta lo ve quien ve la tarjeta: la unidad que la custodia o una que la custodió antes. El archivo original de un lote, la unidad del lote, y el de una asignación o un traspaso, su unidad de origen o la de destino. Fuera de alcance, «no encontrado», aunque se conozca la dirección. Cada vista previa y cada descarga dejan su evento, y la plataforma compara el archivo con su huella antes de entregarlo.
+- Si la operación que guardaba un archivo no se confirma, el archivo se borra del almacén, porque nunca llegó a ser un documento (RN-101 rige para los documentos guardados). Vale para la carga de un documento, el archivo original de un lote y los documentos generados.
+
 ## 8. Bitácora y accesos (B.3, B.4)
 
 | RN | Regla |

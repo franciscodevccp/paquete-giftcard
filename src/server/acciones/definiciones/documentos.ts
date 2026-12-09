@@ -1,13 +1,18 @@
 import { esquemaDeDescarga, esquemaDeVerificacion } from '@/lib/documentos';
-import { descargarDocumento, verificarDocumento } from '@/server/servicios/documentos';
+import {
+  descargarDocumento,
+  verDocumento,
+  verificarDocumento,
+} from '@/server/servicios/documentos';
 
 import type { DefinicionDeAccion } from '../cliente';
 
 /**
- * Acciones de los documentos que genera la plataforma (O.4, D.5): descargar uno, con
- * `documentos.descargar`, y verificar un código, con `documentos.ver` y el límite de uso de las
- * verificaciones (docs/08-seguridad.md, sección 9). El servicio comprueba el alcance sobre el
- * registro del documento.
+ * Acciones de los documentos (RN-103, O.4): descargar uno, con `documentos.descargar`; verlo en el
+ * navegador (vista previa), con `documentos.ver`, y verificar el código de uno que generó la
+ * plataforma, con `documentos.ver` y el límite de uso de las verificaciones
+ * (docs/08-seguridad.md, sección 9). El servicio comprueba el alcance sobre el registro del
+ * documento. La carga está en carga-de-documentos.ts.
  */
 
 function definicion<E, S>(def: DefinicionDeAccion<E, S>): DefinicionDeAccion<E, S> {
@@ -22,6 +27,14 @@ export const accionesDeDocumentos = {
     permiso: 'documentos.descargar',
     esquema: esquemaDeDescarga,
     servicio: descargarDocumento,
+  }),
+  verDocumento: definicion({
+    modulo: 'documentos',
+    accion: 'VER_DOCUMENTO',
+    descripcion: 'Vio un documento',
+    permiso: 'documentos.ver',
+    esquema: esquemaDeDescarga,
+    servicio: verDocumento,
   }),
   verificarDocumento: definicion({
     modulo: 'documentos',
