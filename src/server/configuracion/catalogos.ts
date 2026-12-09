@@ -163,6 +163,7 @@ export const CATALOGOS = [
       { codigo: 'OTRO_ANTECEDENTE', nombre: 'Otro antecedente' },
       { codigo: 'ACTA', nombre: 'Acta', esSistema: true },
       { codigo: 'ARCHIVO_DE_CARGA', nombre: 'Archivo de carga', esSistema: true },
+      { codigo: 'ADJUNTO_DE_TICKET', nombre: 'Adjunto de ticket', esSistema: true },
     ],
   },
   {

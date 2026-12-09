@@ -553,7 +553,7 @@ Requisitos K.3 a K.18.
 - **Cambios:** la aplicación cambia solo la atención del ticket: estado, nivel, responsable, vencimientos, primera respuesta, solución, cierre, indicadores de cumplimiento y versión (privilegio por columna). Lo registrado (folio, quién, cuándo, unidad, título, descripción y categoría) no cambia. Cada cambio compara y aumenta `version`, salvo el comentario y la respuesta, que no deben perder lo escrito (`docs/05`, sección 9).
 - **Historial:** un `TicketEvento` por acción, solo de inserción (la aplicación no tiene `UPDATE` sobre la tabla). El comentario es de quien registró el ticket y la respuesta es de soporte. Si la acción cambió el estado, el evento guarda el anterior y el nuevo; la asignación guarda el nombre del responsable anterior y el del nuevo, la respuesta y la solución que toman un ticket sin responsable guardan el nombre de quien queda a cargo, y la reclasificación el código del nivel anterior y el del nuevo (`CHECK`). El comentario, la respuesta, la reclasificación, la solución y la reapertura llevan su texto (`CHECK`).
 - **Correos (K.2):** el aviso de cada cambio queda en `CorreoEnviado`, la bandeja de salida de T7.3, con la plantilla `CAMBIO_DE_TICKET` y la cuenta destinataria, sin `alertaId`.
-- **Adjuntos (K.4):** los documentos del ticket llegan con el almacén de documentos (T4.1), que agrega `ticketId` a `Documento`.
+- **Adjuntos (K.4):** son documentos con `ticketId` (columna que agregó T4.3), sin otro vínculo (`CHECK` `documento_adjunto_solo_de_su_ticket`), del tipo «Adjunto de ticket», que pone la plataforma, y con la unidad del ticket como `unidadId`. Adjuntar aumenta la `version` del ticket, como un comentario, y no deja un `TicketEvento`: el adjunto queda en el detalle y en la bitácora.
 
 ### Niveles de servicio y feriados (T10.2)
 
@@ -610,7 +610,7 @@ Catálogos iniciales. Los valores salen de las bases donde las bases los nombran
 | `MOTIVO_ANULACION_ASIGNACION` | Motivos de anulación de asignación | Error en la asignación, Cambio de responsable, Cambio de finalidad, Otro (T3.2) |
 | `MOTIVO_BLOQUEO` | Motivos de bloqueo | Extravío, Robo, Revisión administrativa, Otro |
 | `MEDIO_REINTEGRO` | Medios de reintegro | Depósito, Transferencia, Devolución de la tarjeta, Otro |
-| `TIPO_DOCUMENTAL` | Tipos de documento | Boleta, Factura (E.5); Comprobante (E.5), que usa la plataforma; Otro antecedente (E.5); Acta y Archivo de carga, que usa la plataforma |
+| `TIPO_DOCUMENTAL` | Tipos de documento | Boleta, Factura (E.5); Comprobante (E.5), que usa la plataforma; Otro antecedente (E.5); Acta, Archivo de carga y Adjunto de ticket, que usa la plataforma |
 | `SUBESTADO_TARJETA` | Subestados de tarjeta | En tránsito (Disponible); Extraviada, Robada y Dañada (Bloqueada) |
 | `CATEGORIA_TICKET` | Categorías de ticket | Problema de acceso, Error de la plataforma, Consulta de uso, Solicitud de cambio, Otro |
 

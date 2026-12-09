@@ -19,6 +19,8 @@ import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import { estaEnAlcance } from '@/server/permisos/verificar';
 import { registro } from '@/server/registro';
 
+import { puedeVerElTicket } from './tickets';
+
 /**
  * Vista previa, descarga y verificación de los documentos (RN-103; docs/05-reglas-de-negocio.md,
  * sección 7). Un documento se ve con `documentos.ver` y se descarga con `documentos.descargar`, con
@@ -205,13 +207,21 @@ type DocumentoParaEntregar = {
 };
 
 /**
+ * Por dónde se pide un archivo: con las acciones de los documentos (`documentos.ver` y
+ * `documentos.descargar`), o con las de los adjuntos de un ticket (`soporte.crear_ticket`, K.4).
+ */
+type Via = 'DOCUMENTOS' | 'TICKETS';
+
+/**
  * Cualquier documento, si existe y el usuario tiene el permiso sobre su registro; si no, «no
- * encontrado» (RN-103). Las consultas van una tras otra, en la transacción de la acción.
+ * encontrado» (RN-103). Un adjunto de un ticket se entrega solo por la vía de los tickets, y esa vía
+ * entrega solo adjuntos (K.4). Las consultas van una tras otra, en la transacción de la acción.
  */
 async function exigirDocumentoParaEntregar(
   ctx: ContextoDeServicio,
   permiso: ClaveDePermiso,
   id: string,
+  via: Via,
 ): Promise<DocumentoParaEntregar> {
   const noEncontrado = () =>
     new ErrorNoEncontrado(`Documento ${id} inexistente o fuera del alcance de ${permiso}`);
@@ -228,10 +238,11 @@ async function exigirDocumentoParaEntregar(
       loteCargaId: true,
       rendicionId: true,
       gastoId: true,
+      ticketId: true,
       tipoDocumental: { select: { nombre: true } },
     },
   });
-  if (!documento) throw noEncontrado();
+  if (!documento || (documento.ticketId !== null) !== (via === 'TICKETS')) throw noEncontrado();
   const { nombreOriginal, tipoDocumental } = documento;
   const archivo = {
     id: documento.id,
@@ -240,6 +251,25 @@ async function exigirDocumentoParaEntregar(
     sha256: documento.sha256,
     claveAlmacen: documento.claveAlmacen,
   };
+
+  // Adjunto de un ticket (K.4): quien ve el ticket.
+  if (documento.ticketId) {
+    const ticket = await ctx.tx.ticket.findUniqueOrThrow({
+      where: { id: documento.ticketId },
+      select: { folio: true, creadoPorId: true, unidad: { select: { ruta: true } } },
+    });
+    if (!puedeVerElTicket(ctx.usuario, ticket)) throw noEncontrado();
+    return {
+      ...archivo,
+      descripcion: `el adjunto «${nombreOriginal}» del ticket ${ticket.folio}`,
+      folio: ticket.folio,
+      datos: {
+        documento: nombreOriginal,
+        tipoDocumental: tipoDocumental.nombre,
+        folio: ticket.folio,
+      },
+    };
+  }
 
   // Generado por la plataforma: el alcance de su asignación o de su traspaso.
   if (documento.plantilla) {
@@ -338,8 +368,9 @@ async function entregar(
   permiso: ClaveDePermiso,
   id: string,
   verbo: 'Descargó' | 'Vio',
+  via: Via = 'DOCUMENTOS',
 ): Promise<DocumentoDescargado> {
-  const documento = await exigirDocumentoParaEntregar(ctx, permiso, id);
+  const documento = await exigirDocumentoParaEntregar(ctx, permiso, id, via);
   const contenido = await archivoIntegro(documento);
   ctx.anotarEvento({
     descripcion: `${verbo} ${documento.descripcion}`,
@@ -372,6 +403,25 @@ export async function verDocumento(
   ctx: ContextoDeServicio,
 ): Promise<DocumentoDescargado> {
   return entregar(ctx, 'documentos.ver', id, 'Vio');
+}
+
+/**
+ * Vista previa de un adjunto de un ticket (K.4): con `soporte.crear_ticket`, quien ve el ticket. Las
+ * acciones de los documentos no lo entregan.
+ */
+export async function verAdjuntoDeTicket(
+  { id }: { id: string },
+  ctx: ContextoDeServicio,
+): Promise<DocumentoDescargado> {
+  return entregar(ctx, 'soporte.crear_ticket', id, 'Vio', 'TICKETS');
+}
+
+/** «Descargar» un adjunto de un ticket (K.4): con `soporte.crear_ticket`, quien ve el ticket. */
+export async function descargarAdjuntoDeTicket(
+  { id }: { id: string },
+  ctx: ContextoDeServicio,
+): Promise<DocumentoDescargado> {
+  return entregar(ctx, 'soporte.crear_ticket', id, 'Descargó', 'TICKETS');
 }
 
 /** Si el archivo guardado coincide con su huella, o si no se pudo leer del almacén. */

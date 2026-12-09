@@ -1,4 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import sharp from 'sharp';
 
 import {
   hayBaseLocal,
@@ -17,13 +20,39 @@ import {
 import { SIN_SESION } from './utilidades/sesion';
 
 /**
- * Soporte (T10.1: K.2 a K.7, K.9): quien registra una incidencia la sigue en «Mis tickets», y soporte
- * la atiende en «Gestión de tickets»: la toma, la reclasifica, la responde, la resuelve y la cierra.
+ * Soporte (T10.1: K.2 a K.7, K.9): quien registra una incidencia, con sus adjuntos, la sigue en
+ * «Mis tickets», y soporte la atiende en «Gestión de tickets»: la toma, la reclasifica, la responde,
+ * la resuelve y la cierra.
  * Las personas son propias de cada corrida y cada perfil, en la base del equipo; el caso C-15
  * (`TKT-DEMO-0001`) lo comparten todas. Con `E2E_URL` se omiten.
  */
 
 const CLAVE = 'clave-de-prueba-larga-e2e';
+
+/** Un PDF mínimo, que se guarda tal como llega. */
+const PDF = Buffer.from(
+  '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n',
+);
+
+/** Una captura de pantalla de prueba: una imagen PNG de 30 × 16. */
+function captura(): Promise<Buffer> {
+  return sharp({
+    create: { width: 30, height: 16, channels: 3, background: { r: 250, g: 250, b: 250 } },
+  })
+    .png()
+    .toBuffer();
+}
+
+/** Elige archivos con el botón que abre el selector del navegador. */
+async function elegirArchivos(
+  page: Page,
+  boton: Locator,
+  archivos: { name: string; mimeType: string; buffer: Buffer }[],
+): Promise<void> {
+  const selector = page.waitForEvent('filechooser');
+  await boton.click();
+  await (await selector).setFiles(archivos);
+}
 
 /** «Soporte» desde el menú principal. */
 async function irASoporte(page: Page): Promise<void> {
@@ -85,8 +114,24 @@ test.describe('K.4 registro y seguimiento de incidencias', () => {
       .fill('Al pulsar «Descargar» en la asignación aparece un error y no baja el PDF.');
     await principal.getByRole('radio', { name: /^Medio/ }).check();
     await elegir(page, 'Categoría', 'Error de la plataforma');
+
+    // K.4 Adjuntos: el navegador revisa cada archivo al elegirlo, y el que no corresponde se quita.
+    const nombreDeLaCaptura = `captura-${sufijo}.png`;
+    await elegirArchivos(page, principal.getByRole('button', { name: 'Elegir archivos' }), [
+      { name: nombreDeLaCaptura, mimeType: 'image/png', buffer: await captura() },
+      { name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('Notas de prueba') },
+    ]);
+    const porAdjuntar = principal.getByRole('list', { name: 'Archivos por adjuntar' });
+    await expect(porAdjuntar.getByRole('listitem')).toHaveCount(2);
+    await expect(porAdjuntar.getByRole('listitem', { name: 'notas.txt' })).toContainText(
+      'El archivo debe ser una imagen JPEG, PNG o WebP, o un PDF. Este archivo no se adjuntará.',
+    );
+    await sinDesbordeHorizontal(page);
+    await porAdjuntar.getByRole('button', { name: 'Quitar notas.txt' }).click();
+    await expect(porAdjuntar.getByRole('listitem')).toHaveCount(1);
+
     await registrar.click();
-    const aviso = page.getByText(/^Se registró el ticket TKT-\d{4}-\d{6,}\.$/);
+    const aviso = page.getByText(/^Se registró el ticket TKT-\d{4}-\d{6,} con 1 adjunto\.$/);
     await expect(aviso).toBeVisible({ timeout: 15_000 });
     const folio = /TKT-\d{4}-\d{6,}/.exec((await aviso.textContent()) ?? '')?.[0] ?? '';
 
@@ -106,6 +151,42 @@ test.describe('K.4 registro y seguimiento de incidencias', () => {
     ).toContainText('Registro del ticket');
     await expect(page.getByRole('button', { name: 'Agregar comentario' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Responder', exact: true })).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
+
+    // K.4 «Adjuntos»: la captura, con su vista previa y su descarga, y otro archivo desde el detalle.
+    const adjuntos = principal.getByRole('region', { name: 'Adjuntos' });
+    const deLaCaptura = adjuntos.getByRole('listitem', { name: nombreDeLaCaptura });
+    await expect(deLaCaptura).toContainText('PNG');
+    await expect(deLaCaptura).toContainText(datos.nombreDeQuienRegistra);
+    await deLaCaptura.getByRole('button', { name: `Vista previa de ${nombreDeLaCaptura}` }).click();
+    const vista = page.getByRole('dialog', { name: nombreDeLaCaptura });
+    const imagen = vista.getByRole('img', { name: `Adjunto ${nombreDeLaCaptura}` });
+    await expect(imagen).toBeVisible();
+    await expect
+      .poll(() => imagen.evaluate((elemento: HTMLImageElement) => elemento.naturalWidth))
+      .toBe(30);
+    await page.keyboard.press('Escape');
+    await expect(vista).toHaveCount(0);
+    const descarga = page.waitForEvent('download');
+    await deLaCaptura.getByRole('button', { name: 'Descargar' }).click();
+    const archivo = await descarga;
+    expect(archivo.suggestedFilename()).toBe(nombreDeLaCaptura);
+    // Un PNG empieza con el byte 0x89 y «PNG».
+    expect(
+      readFileSync(await archivo.path())
+        .subarray(1, 4)
+        .toString('latin1'),
+    ).toBe('PNG');
+    await expect(page.getByText(`Se descargó el adjunto «${nombreDeLaCaptura}».`)).toBeVisible();
+
+    await elegirArchivos(page, adjuntos.getByRole('button', { name: 'Adjuntar archivos' }), [
+      { name: 'detalle-del-error.pdf', mimeType: 'application/pdf', buffer: PDF },
+    ]);
+    await expect(page.getByText('Se adjuntó 1 archivo.')).toBeVisible({ timeout: 15_000 });
+    await expect(adjuntos.getByRole('listitem')).toHaveCount(2);
+    await expect(adjuntos.getByRole('listitem', { name: 'detalle-del-error.pdf' })).toContainText(
+      'PDF',
+    );
     await sinDesbordeHorizontal(page);
 
     // «Mis tickets» lo muestra con su estado, su nivel y su responsable.

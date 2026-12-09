@@ -389,6 +389,10 @@ describe('K.4 registro de incidencias', () => {
           cambios: [],
         },
       ],
+      adjuntos: [],
+      puedeAdjuntar: true,
+      puedeAbrirAdjuntos: true,
+      tamanoMaximoMb: 10,
     });
   });
 

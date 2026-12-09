@@ -292,7 +292,8 @@ export async function opcionesDelRepositorio(
   exigirPermiso(usuario, PERMISO_PARA_VER);
   const [tipos, unidades] = await Promise.all([
     db.itemCatalogo.findMany({
-      where: { catalogo: { clave: 'TIPO_DOCUMENTAL' } },
+      // Sin «Adjunto de ticket»: los adjuntos se abren desde su ticket y no están en el repositorio (K.4).
+      where: { catalogo: { clave: 'TIPO_DOCUMENTAL' }, codigo: { not: 'ADJUNTO_DE_TICKET' } },
       orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
       select: { id: true, nombre: true, activo: true },
     }),

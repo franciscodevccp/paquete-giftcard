@@ -9,8 +9,10 @@ import {
   type PlazoDelListado,
   type PlazoDelTicket,
 } from '@/lib/niveles-de-servicio';
+import { formatoDeDocumento, type VistaDeDocumento } from '@/lib/repositorio-de-documentos';
 import {
   accionesPosibles,
+  admiteAdjuntos,
   ESTADOS_AL_RESPONDER,
   ESTADOS_DE_TICKET,
   NIVELES,
@@ -345,6 +347,16 @@ export async function categoriasParaRegistrar(usuario: ContextoDeUsuario): Promi
   return opcionesDeCatalogo(usuario, PERMISO_PARA_REGISTRAR, 'CATEGORIA_TICKET');
 }
 
+/**
+ * Tamaño máximo de cada adjunto, para revisarlo en el navegador al elegirlo (K.4): el parámetro
+ * `documento.tamano_max_mb`. El servidor lo comprueba igual al recibir el archivo.
+ */
+export async function tamanoMaximoDeAdjuntos(usuario: ContextoDeUsuario): Promise<number> {
+  exigirPermiso(usuario, PERMISO_PARA_REGISTRAR);
+  const parametros = await leerParametros(['documento.tamano_max_mb']);
+  return parametros['documento.tamano_max_mb'];
+}
+
 // Detalle (`/soporte/[id]`)
 
 export type EventoDeTicket = {
@@ -396,6 +408,27 @@ export type DetalleDeTicket = {
   estadosAlResponder: Opcion[];
   /** Historial de atención y cierre, del más antiguo al más reciente (K.7). */
   historial: EventoDeTicket[];
+  /** Adjuntos del ticket, del más antiguo al más reciente (K.4). */
+  adjuntos: AdjuntoDelTicket[];
+  /** Quien registró el ticket, o soporte que lo atiende, le adjunta archivos mientras no está cerrado. */
+  puedeAdjuntar: boolean;
+  /** El usuario abre los adjuntos: tiene `soporte.crear_ticket` y ve el ticket. */
+  puedeAbrirAdjuntos: boolean;
+  /** Tamaño máximo de cada archivo, del parámetro `documento.tamano_max_mb`. */
+  tamanoMaximoMb: number;
+};
+
+/** Un adjunto del ticket, como lo muestra su detalle (K.4). */
+export type AdjuntoDelTicket = {
+  id: string;
+  nombre: string;
+  /** «PNG», «PDF». */
+  formato: string;
+  /** Cómo se muestra en la vista previa. */
+  vista: VistaDeDocumento;
+  tamanoBytes: number;
+  subidoPor: string;
+  subidoEn: Date;
 };
 
 const TITULOS_DE_EVENTOS: Record<TipoEventoTicket, string> = {
@@ -478,7 +511,7 @@ export async function obtenerTicket(
       ticket.creadoPorId === usuario.id && tienePermiso(usuario, PERMISO_PARA_REGISTRAR),
     gestiona,
   });
-  const [etiquetas, eventos, responsables] = await Promise.all([
+  const [etiquetas, eventos, responsables, adjuntos, parametros] = await Promise.all([
     etiquetasDeEstados(usuario, permisoDeLectura(usuario), 'TICKET'),
     db.ticketEvento.findMany({
       where: { ticketId: ticket.id },
@@ -507,7 +540,21 @@ export async function obtenerTicket(
           select: { id: true, name: true },
         })
       : Promise.resolve([]),
+    db.documento.findMany({
+      where: { ticketId: ticket.id },
+      orderBy: [{ subidoEn: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        nombreOriginal: true,
+        mime: true,
+        tamanoBytes: true,
+        subidoEn: true,
+        subidoPor: { select: { name: true } },
+      },
+    }),
+    leerParametros(['documento.tamano_max_mb']),
   ]);
+  const abreAdjuntos = tienePermiso(usuario, PERMISO_PARA_REGISTRAR);
   // «Asignar responsable» se ofrece si hay otra persona que pueda quedar a cargo.
   const acciones = posibles.filter((accion) => accion !== 'ASIGNAR' || responsables.length > 0);
 
@@ -549,6 +596,20 @@ export async function obtenerTicket(
       etiquetaDelContenido: ETIQUETAS_DEL_CONTENIDO[evento.tipo] ?? null,
       cambios: cambiosDelEvento(evento, etiquetas),
     })),
+    adjuntos: adjuntos.map((adjunto) => ({
+      id: adjunto.id,
+      nombre: adjunto.nombreOriginal,
+      ...formatoDeDocumento(adjunto.mime),
+      tamanoBytes: adjunto.tamanoBytes,
+      subidoPor: adjunto.subidoPor?.name ?? 'Plataforma',
+      subidoEn: adjunto.subidoEn,
+    })),
+    puedeAdjuntar:
+      abreAdjuntos &&
+      admiteAdjuntos(ticket.estado) &&
+      (ticket.creadoPorId === usuario.id || gestiona),
+    puedeAbrirAdjuntos: abreAdjuntos,
+    tamanoMaximoMb: parametros['documento.tamano_max_mb'],
   };
 }
 
