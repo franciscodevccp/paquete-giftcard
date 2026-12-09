@@ -27,12 +27,12 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
-| H. Reportabilidad y gestión ejecutiva | 13 | 13 | 0 | 0 |
-| I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
+| H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
+| I. Notificaciones, alertas y gestión documental | 9 | 8 | 1 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
-| K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
+| K. Soporte técnico y niveles de servicio (SLA) | 27 | 18 | 9 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **99** | **31** | **0** |
+| **Obligatorios** | **130** | **84** | **46** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales

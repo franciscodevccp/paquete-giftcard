@@ -508,7 +508,7 @@ Definición de cada reporte:
 | Reporte | Incluye | Fecha de referencia |
 |---|---|---|
 | Reporte de tarjetas adquiridas | Todas las tarjetas registradas | Fecha de adquisición |
-| Reporte de tarjetas disponibles | Tarjetas en estado Disponible hoy | Sin período |
+| Reporte de tarjetas disponibles | Tarjetas en estado Disponible hoy | Fecha de adquisición. Supuesto (T9.2): RN-125 pide período en todos los reportes |
 | Reporte de tarjetas asignadas | Tarjetas con asignación | Fecha de asignación |
 | Reporte de tarjetas rendidas | Tarjetas con rendición final resuelta | Fecha de resolución |
 | Reporte de tarjetas pendientes de rendición | Tarjetas entregadas sin rendición final resuelta, con días de atraso | Fecha de entrega |

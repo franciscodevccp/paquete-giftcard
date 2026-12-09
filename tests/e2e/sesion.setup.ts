@@ -33,11 +33,13 @@ preparar('ingresa con la cuenta de prueba y guarda su sesión', async ({ page })
   }
 
   await page.goto('/ingresar');
-  await expect(page.getByRole('button', { name: 'Ingresar' })).toBeEnabled();
+  // La primera vez, el servidor de desarrollo compila cada pantalla: con varios carriles corriendo
+  // pruebas, `/inicio` tardó hasta 14 s en responder (PROGRESO.md, notas de los carriles 2 y 3).
+  await expect(page.getByRole('button', { name: 'Ingresar' })).toBeEnabled({ timeout: 30_000 });
   await page.getByLabel('Correo').fill(credenciales.correo);
   await page.getByLabel('Contraseña').fill(credenciales.clave);
   await page.getByRole('button', { name: 'Ingresar' }).click();
-  await expect(page).toHaveURL(/\/inicio$/);
+  await expect(page).toHaveURL(/\/inicio$/, { timeout: 60_000 });
 
   await page.context().storageState({ path: ARCHIVO_DE_SESION });
 });

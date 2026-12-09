@@ -29,6 +29,7 @@ Los requisitos vienen de las bases de la licitación y están transcritos en `do
 | Guion del video y verificación final | `docs/12-guion-video-y-verificacion.md` |
 | Supuestos vigentes y dudas abiertas con el Servicio | `docs/13-pendientes-foro.md` |
 | Estado de cada requisito | `docs/14-matriz-de-acreditacion.md` |
+| Borradores de la oferta: propuesta técnica y credenciales de la DEMO | `docs/oferta/` |
 | Cómo avanzan varias sesiones a la vez (carriles) | `.claude/rules/trabajo-en-paralelo.md` |
 
 ## Reglas que no se rompen
