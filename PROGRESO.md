@@ -59,7 +59,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T6.3 Reemisión · F.5, O.4
 - [ ] T6.4 Cierre definitivo · A.2, O.4
 ### Fase 7. Alertas y notificaciones (vie 11/12)
-- [ ] T7.1 Motor de alertas · F.6, F.7, I.1, I.2, I.3, I.4
+- [~] T7.1 Motor de alertas · F.6, F.7, I.1, I.2, I.3, I.4
 - [ ] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
 - [ ] T7.3 Alertas por correo · O.14, K.2
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
@@ -405,6 +405,17 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Supuesto: solo el carril 1 integra las ramas en `main`, en el equipo y sin subirlas, con la autorización de la persona.
   - A pedido de la persona, el mismo 08/12 se sumaron los carriles 4 (Alertas: T7.1 a T7.3) y 5 (Respaldo y propuesta: T8.3 y el borrador de T16.2). Las opcionales que no van integradas a su módulo siguen esperando el Hito 1 (regla 2), y lo que depende de las fases 4 a 6 queda `[~]` (`.claude/rules/trabajo-en-paralelo.md`).
   - Windows no borra con Git una copia de trabajo con `node_modules` (rutas largas). La copia temporal se vació con `robocopy` y una carpeta vacía (`/MIR`).
+- 09/12 · Carril 4 · Motor de alertas (T7.1). Decisiones y supuestos, ya pasados a `docs/04` y `docs/05`:
+  - Tablas nuevas `regla_alerta`, `regla_alerta_rol`, `alerta` y `notificacion` (migración `20261209032757_alertas_y_notificaciones`). Los umbrales siguen en los parámetros (`docs/05`, sección 11), no en la regla. La regla de cada tipo se crea al copiar la configuración, solo si falta (`src/server/alertas/reglas.ts`): la semilla y el inicio del servidor no pisan lo que cambie el administrador.
+  - La tarea `alertas.evaluar` corre al comienzo de cada hora (`src/server/trabajos/alertas.ts`) y llama al motor (`src/server/alertas/motor.ts`), que resuelve, genera, recuerda y notifica dentro de la transacción de la ejecución. No deja eventos en la bitácora: los totales quedan en `ejecucion_tarea`.
+  - Una sola alerta activa por clave (índice único parcial). La clave lleva el tipo, el registro, la unidad, la persona a cargo y la fecha: un cambio de custodia resuelve la alerta y genera otra para quienes quedan a cargo.
+  - Destinatarios (`src/server/alertas/destinatarios.ts`): el responsable, si la regla lo pide, y las cuentas activas con un rol destinatario vigente que da `alertas.ver` en la unidad de la alerta o en una superior. Los avisos son filas de `notificacion`; el correo llega con T7.3.
+  - Tipos definidos: «Rendición pendiente», «Plazo por vencer», «Plazo vencido», «Tarjeta por vencer» y la adicional «Bitácora alterada», que cierra el aviso de T1.6 para T7.1. T7.1 queda `[~]`: «Saldo por recuperar» (F.7), «Saldo pendiente de devolución» (I.3), «Observación sin subsanar» (I.4) y «Revisión pendiente» esperan los modelos de las fases 4 a 6. Las filas de la matriz siguen «Pendiente» hasta las pantallas de T7.2.
+- 09/12 · Carril 4 · Avisos para tareas siguientes, derivados de T7.1:
+  - Carril 1, T4.4: «Rendición pendiente» debe excluir las tarjetas con una rendición enviada, y los dos plazos, las que tienen la rendición final enviada (`tarjetasEntregadas`, en `src/server/alertas/definiciones.ts`). T4.2 y T6.1: «Tarjeta por vencer» debe excluir las de saldo disponible cero. Cuando esos modelos estén en `main`, el carril 4 define los cuatro tipos que faltan, con su regla y, si hace falta, `rendicion_id` en `alerta`.
+  - Carril 1, T14.3: `docs/04` pide un índice en `tarjeta.fecha_limite_rendicion` que el esquema no tiene, y las tres alertas de plazos filtran por esa columna. Agregarlo (la tabla es del carril 1) y medir `alertas.evaluar` con el volumen de la prueba (plazo de 5 minutos).
+  - Carril 2, T10.1: las notificaciones de tickets (K.2) pueden ser filas de `notificacion` sin `alertaId`, con un enlace interno, para que las muestre la campana de T7.2.
+  - T14.2: el reinicio diario de la DEMO también restaura las reglas de alerta y vacía las alertas y las notificaciones.
 
 ## Bitácora de sesiones
 
