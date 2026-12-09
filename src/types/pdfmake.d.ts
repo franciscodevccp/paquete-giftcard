@@ -1,7 +1,8 @@
 /**
  * Tipos de `pdfmake` 0.3.15, que no trae los suyos (docs/07-arquitectura-y-stack.md, «Trampas
- * conocidas»). Declaran solo lo que usa el motor de PDF (src/server/pdf/motor.ts). El paquete es
- * CommonJS: exporta una única instancia del motor.
+ * conocidas»). Declaran solo lo que usan el motor de PDF (src/server/pdf/motor.ts) y las
+ * exportaciones en PDF (src/server/exportaciones/pdf.ts). El paquete es CommonJS: exporta una única
+ * instancia del motor.
  */
 declare module 'pdfmake' {
   /** Un nodo del contenido: texto, pila, columnas, tabla, QR o dibujo, con su estilo. */
@@ -9,6 +10,7 @@ declare module 'pdfmake' {
 
   export type DefinicionDePdf = {
     pageSize?: string;
+    pageOrientation?: 'portrait' | 'landscape';
     pageMargins?: readonly [number, number, number, number];
     language?: string;
     info?: {

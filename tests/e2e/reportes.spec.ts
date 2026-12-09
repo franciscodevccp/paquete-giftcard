@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import {
@@ -17,7 +19,8 @@ import {
 import { SIN_SESION } from './utilidades/sesion';
 
 /**
- * Reportes de tarjetas (T9.2: H.1, H.2, H.3; RN-124, RN-125, RN-126, RN-129). Los consulta una
+ * Reportes de tarjetas (T9.2: H.1, H.2, H.3; RN-124, RN-125, RN-126, RN-129) y su exportación a
+ * Excel y a PDF (T9.3: H.12, H.13). Los consulta una
  * cuenta propia de la prueba con el rol «Auditor» solo sobre una unidad que crea cada corrida y cada
  * perfil en la base del equipo, con cuatro tarjetas: así cada reporte cuenta solo lo de la prueba.
  * Con `E2E_URL` se omite.
@@ -53,6 +56,31 @@ async function abrirReporte(page: Page, titulo: string, clave: string): Promise<
   return page.getByRole('table', { name: titulo });
 }
 
+/**
+ * Descarga el reporte con el botón, revisa el nombre y los primeros bytes del archivo, y espera que
+ * la pantalla lo confirme y que el aviso se cierre: en el teléfono, los avisos tapan la parte de
+ * arriba de la pantalla mientras están abiertos.
+ */
+async function descargar(
+  page: Page,
+  boton: string,
+  nombre: RegExp,
+  inicio: string,
+  aviso: string,
+): Promise<void> {
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: boton, exact: true }).click();
+  const archivo = await descarga;
+  expect(archivo.suggestedFilename()).toMatch(nombre);
+  expect(
+    readFileSync(await archivo.path())
+      .subarray(0, inicio.length)
+      .toString('latin1'),
+  ).toBe(inicio);
+  await expect(page.getByText(aviso)).toBeVisible();
+  await expect(page.getByText(aviso)).toBeHidden({ timeout: 10_000 });
+}
+
 /** Del reporte al índice, con el enlace de regreso. */
 async function volverAlIndice(page: Page): Promise<void> {
   await page.getByRole('main').getByRole('link', { name: 'Reportes', exact: true }).click();
@@ -62,7 +90,7 @@ async function volverAlIndice(page: Page): Promise<void> {
 test.describe('H.1 H.2 H.3 reportes de tarjetas', () => {
   test.use({ storageState: SIN_SESION });
 
-  test('H.1 H.2 H.3 RN-124 RN-129 abre los reportes desde el menú, filtra por período y por sus filtros, y cada fila lleva a lo que cuenta', async ({
+  test('H.1 H.2 H.3 H.12 H.13 RN-124 RN-129 abre los reportes desde el menú, los exporta a Excel y a PDF, filtra por período y por sus filtros, y cada fila lleva a lo que cuenta', async ({
     page,
   }, informacion) => {
     test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
@@ -106,6 +134,23 @@ test.describe('H.1 H.2 H.3 reportes de tarjetas', () => {
     expect(await celdas(totalDe(adquiridas))).toEqual(['Total', '', '4', '$100.000']);
     await sinDesbordeHorizontal(page);
 
+    // H.12 H.13: el reporte se descarga en Excel y en PDF, con los parámetros de la pantalla. Un
+    // .xlsx es un ZIP: empieza con «PK».
+    await descargar(
+      page,
+      'Exportar a Excel',
+      /^reporte-tarjetas-adquiridas-\d{4}-\d{2}-\d{2}-\d{4}\.xlsx$/,
+      'PK',
+      'Se descargó el archivo de Excel.',
+    );
+    await descargar(
+      page,
+      'Exportar a PDF',
+      /^reporte-tarjetas-adquiridas-\d{4}-\d{2}-\d{2}-\d{4}\.pdf$/,
+      '%PDF-',
+      'Se descargó el archivo PDF.',
+    );
+
     // El período se aplica a la fecha de adquisición: en noviembre se adquirieron tres.
     await page.getByLabel('Desde', { exact: true }).fill('2026-11-01');
     await page.getByLabel('Hasta', { exact: true }).fill('2026-11-30');
@@ -120,6 +165,13 @@ test.describe('H.1 H.2 H.3 reportes de tarjetas', () => {
     // Un filtro propio del reporte: no hay tarjetas de convenios.
     await elegir(page, 'Tipo de origen', 'Convenio');
     await expect(page.getByText('No hay resultados con estos parámetros')).toBeVisible();
+
+    // Sin filas no hay nada que exportar: los dos botones lo dicen una sola vez.
+    await expect(
+      page.getByRole('button', { name: 'Exportar a Excel', exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Exportar a PDF', exact: true })).toBeDisabled();
+    await expect(page.getByText('No hay filas que exportar con estos parámetros.')).toHaveCount(1);
 
     // H.2: las dos Disponibles de la unidad, con el vencimiento más cercano.
     await volverAlIndice(page);

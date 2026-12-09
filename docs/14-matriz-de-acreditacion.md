@@ -135,8 +135,8 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | H.9 | Reportes por región | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.10 | Reportes por Residencia Familiar o Programa de Familias de Acogida | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.11 | Reporte presupuestario-contable | Funcional | T9.2 | 14 | Pendiente | | |
-| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Pendiente | | |
-| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Pendiente | | |
+| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Construido | «Exportar a Excel» en cada reporte de `/reportes`: todas las filas, en el orden de la pantalla, con la fila «Total», y un encabezado con los parámetros, la fecha y hora de emisión y el usuario. También exportan a Excel la bitácora, el registro de accesos y el listado de tarjetas (llega a la DEMO al integrar el carril 3) | |
+| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Construido | «Exportar a PDF» en cada reporte de `/reportes`: carta apaisada, con el encabezado de la tabla en cada página, la fila «Total», los parámetros, la fecha y hora de emisión, el usuario y el número de página (llega a la DEMO al integrar el carril 3) | |
 
 ## I. Notificaciones, alertas y gestión documental
 

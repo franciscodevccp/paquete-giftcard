@@ -1,6 +1,8 @@
+import { readSheet } from 'read-excel-file/node';
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { leerParametrosDeListado, type ParametrosDeBusqueda } from '@/lib/listados';
+import { REGIONES } from '@/lib/regiones';
 import {
   crearClienteDeAcciones,
   transaccionDeLaAplicacion,
@@ -8,6 +10,8 @@ import {
 } from '@/server/acciones/cliente';
 import { accionesDeAsignaciones } from '@/server/acciones/definiciones/asignaciones';
 import { accionesDeCatalogosDeAdquisicion } from '@/server/acciones/definiciones/catalogos-de-adquisicion';
+import { accionesDeReportes } from '@/server/acciones/definiciones/reportes';
+import { accionesDeTarjetas } from '@/server/acciones/definiciones/tarjetas';
 import { accionesDeUnidades } from '@/server/acciones/definiciones/unidades';
 import { bitacoraDeLaAplicacion } from '@/server/auditoria/bitacora';
 import { sincronizarConfiguracion } from '@/server/configuracion/sincronizar';
@@ -16,6 +20,7 @@ import { LISTADO_DE_TARJETAS, listarTarjetas } from '@/server/consultas/listado-
 import { consultarReporte, opcionesDeReporte } from '@/server/consultas/reportes';
 import { db } from '@/server/db';
 import type { ResultadoDeAccion } from '@/server/errores';
+import { archivoDelReporte } from '@/server/exportaciones/reportes';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { crearRegistro } from '@/server/registro';
 import { buscarReporte, REPORTES } from '@/server/reportes/catalogo';
@@ -24,6 +29,7 @@ import { leerParametrosDeReporte } from '@/server/reportes/parametros';
 import { REPORTE_DE_TARJETAS_ADQUIRIDAS } from '@/server/reportes/tarjetas-adquiridas';
 import { REPORTE_DE_TARJETAS_ASIGNADAS } from '@/server/reportes/tarjetas-asignadas';
 import { REPORTE_DE_TARJETAS_DISPONIBLES } from '@/server/reportes/tarjetas-disponibles';
+import { motivoParaNoExportarReporte } from '@/server/servicios/exportacion-de-reportes';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
 
 import { anularAsignacionDePrueba, asignarDePrueba } from './utilidades/asignaciones';
@@ -33,7 +39,8 @@ import { crearUsuarioDePrueba } from './utilidades/usuarios';
 /**
  * Reportes de tarjetas (T9.2: H.1, H.2, H.3; RN-125, RN-126, RN-129): cada uno compara sus filas y
  * sus totales con un cálculo independiente sobre la base y con el listado equivalente, respeta el
- * alcance de `reportes.ver` y responde en menos de 5 segundos con 32.500 tarjetas. Las tarjetas se
+ * alcance de `reportes.ver` y responde en menos de 5 segundos con 32.500 tarjetas. Cada uno se exporta
+ * a Excel y a PDF con las mismas filas y totales (T9.3: H.12, H.13; RN-127, RN-128). Las tarjetas se
  * cargan directo en la base; las asignaciones, la entrega y la anulación pasan por los servicios. El
  * reloj queda fijo el 07-12-2026 a mediodía en Chile, salvo al asignar.
  */
@@ -126,6 +133,8 @@ function accionesComo(usuario: ContextoDeUsuario) {
     crearImputacion: definirAccion(accionesDeCatalogosDeAdquisicion.crearImputacion),
     crearCuenta: definirAccion(accionesDeCatalogosDeAdquisicion.crearCuenta),
     registrarEntrega: definirAccion(accionesDeAsignaciones.registrarEntrega),
+    exportarReporte: definirAccion(accionesDeReportes.exportarReporte),
+    exportarTarjetas: definirAccion(accionesDeTarjetas.exportarTarjetas),
   };
 }
 
@@ -781,4 +790,283 @@ describe('H.1 H.2 H.3 volumen', () => {
       expect((await calcular(REPORTE_DE_TARJETAS_ASIGNADAS)).total).toBe(asignadas);
     },
   );
+});
+
+describe('H.12 H.13 exportación de los reportes', () => {
+  /** Ve y exporta los reportes de todo el país. */
+  function exportadora(): ContextoDeUsuario {
+    return contexto(gestion, ['reportes.ver', 'reportes.exportar']);
+  }
+
+  /** Ve los reportes de todo el país, pero exporta solo los del Biobío. */
+  function exportaSoloElBiobio(permisos: readonly ClaveDePermiso[]): ContextoDeUsuario {
+    return {
+      ...contexto(gestion, [...permisos, 'reportes.exportar']),
+      alcances: new Map([
+        ...permisos.map((permiso): [ClaveDePermiso, readonly string[]] => [permiso, TODO_EL_PAIS]),
+        ['reportes.exportar', BIOBIO],
+      ]),
+    };
+  }
+
+  /** El reporte exportado con los parámetros de la URL, como lo pide el botón. */
+  function exportar(
+    usuario: ContextoDeUsuario,
+    reporte: Reporte,
+    formato: string,
+    parametros: Record<string, string> = {},
+  ) {
+    return accionesComo(usuario).exportarReporte({ reporte: reporte.clave, formato, parametros });
+  }
+
+  function eventosDeReportes() {
+    return db.eventoAuditoria.findMany({
+      where: { modulo: 'reportes' },
+      orderBy: { id: 'asc' },
+      select: { accion: true, resultado: true, descripcion: true, datosDespues: true },
+    });
+  }
+
+  test('H.12 RN-126 RN-129 cada reporte se exporta a Excel con las mismas filas, en el mismo orden, y los mismos totales que la pantalla, de todas sus páginas', async () => {
+    const ids = await crearTarjetas(TARJETAS);
+    await asignar(ids);
+
+    for (const reporte of REPORTES) {
+      const [primera] = reporte.columnas;
+      const orden = reporte.columnas.filter((columna) => columna.ordenable).at(-1)?.clave ?? '';
+      const parametros = { orden, dir: 'asc' };
+      const pantalla = await calcular(reporte, nacional(), parametros);
+      expect(pantalla.total, reporte.clave).toBeGreaterThan(1);
+
+      // Pedida desde la página 2: la exportación trae todas las páginas.
+      const exportado = datos(
+        await exportar(exportadora(), reporte, 'excel', { ...parametros, pagina: '2' }),
+      );
+      expect(exportado.filas, reporte.clave).toEqual(pantalla.filas);
+      expect(exportado.totales, reporte.clave).toEqual(pantalla.totales);
+
+      const { archivo, nombre, mime } = await archivoDelReporte(exportado, { demo: false });
+      expect(nombre).toBe(`reporte-${reporte.clave}-2026-12-07-1200.xlsx`);
+      expect(mime).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      const hoja = await readSheet(Buffer.from(archivo));
+      expect(hoja[0]?.[0]).toBe(reporte.titulo);
+      const titulos = hoja.findIndex((fila) => fila[0] === primera?.titulo);
+      expect(hoja[titulos]).toEqual(reporte.columnas.map((columna) => columna.titulo));
+      const cuerpo = hoja.slice(titulos + 1);
+      expect(cuerpo).toHaveLength(pantalla.total + 1);
+      expect(cuerpo.slice(0, -1).map((fila) => fila[0])).toEqual(
+        pantalla.filas.map((fila) => fila.celdas[primera?.clave ?? '']),
+      );
+      // La fila «Total», al final, con los totales de la pantalla.
+      const total = cuerpo.at(-1) ?? [];
+      expect(total[0]).toBe('Total');
+      reporte.columnas.forEach((columna, indice) => {
+        if (columna.totalizar) expect(total[indice]).toBe(pantalla.totales[columna.clave]);
+      });
+    }
+  });
+
+  test('H.13 RN-126 el reporte se exporta a PDF con las mismas filas y totales que la pantalla', async () => {
+    const ids = await crearTarjetas(TARJETAS);
+    await asignar(ids);
+    const pantalla = await calcular(REPORTE_DE_TARJETAS_ASIGNADAS);
+
+    const exportado = datos(await exportar(exportadora(), REPORTE_DE_TARJETAS_ASIGNADAS, 'pdf'));
+    expect(exportado.filas).toEqual(pantalla.filas);
+    expect(exportado.totales).toEqual(pantalla.totales);
+
+    const { archivo, nombre, mime } = await archivoDelReporte(exportado, { demo: false });
+    expect(nombre).toBe('reporte-tarjetas-asignadas-2026-12-07-1200.pdf');
+    expect(mime).toBe('application/pdf');
+    expect(Buffer.from(archivo.subarray(0, 5)).toString('latin1')).toBe('%PDF-');
+  });
+
+  test('H.12 H.13 RN-127 RN-128 el encabezado nombra los parámetros aplicados, la fecha de emisión y el usuario, y cada exportación deja su evento en la bitácora', async () => {
+    const ids = await crearTarjetas(TARJETAS);
+    await asignar(ids);
+    const r13 = await unidad('R13');
+    const region = r13.regionCodigo ?? '';
+    const centro = await db.centroResponsabilidad.findFirstOrThrow({
+      where: { codigo: 'CR-PRUEBA-R13' },
+    });
+
+    const exportado = datos(
+      await exportar(exportadora(), REPORTE_DE_TARJETAS_ASIGNADAS, 'excel', {
+        desde: '2026-12-01',
+        hasta: '2026-12-07',
+        region,
+        unidad: r13.id,
+        estado: 'EMITIDA',
+        centro: centro.id,
+      }),
+    );
+    const filtros = [
+      'Período según la fecha de asignación: del 01-12-2026 al 07-12-2026',
+      `Región: ${REGIONES.find((valor) => valor.codigo === region)?.nombre}`,
+      `Unidad: R13 · ${r13.nombre}`,
+      'Estado de la asignación: Emitida',
+      'Centro de responsabilidad: CR-PRUEBA-R13 · Centro de prueba de R13',
+    ];
+    expect(exportado.encabezado).toEqual({ filtros, emitidoEn: T0, emitidoPor: gestion.nombre });
+    expect(exportado.filas.map((fila) => fila.celdas.identificador)).toEqual(['GC-A6']);
+
+    datos(await exportar(exportadora(), REPORTE_DE_TARJETAS_DISPONIBLES, 'pdf'));
+    expect(await eventosDeReportes()).toEqual([
+      {
+        accion: 'EXPORTAR',
+        resultado: 'OK',
+        descripcion: 'Exportó el reporte de tarjetas asignadas a Excel: 1 fila',
+        datosDespues: { formato: 'Excel', filas: 1, filtros: filtros.join('; ') },
+      },
+      {
+        accion: 'EXPORTAR',
+        resultado: 'OK',
+        descripcion: 'Exportó el reporte de tarjetas disponibles a PDF: 2 filas',
+        datosDespues: { formato: 'PDF', filas: 2, filtros: 'Sin filtros' },
+      },
+    ]);
+  });
+
+  test('H.12 RN-125 el archivo trae solo las unidades del alcance de reportes.ver y de reportes.exportar a la vez', async () => {
+    await crearTarjetas(TARJETAS);
+    const usuario = exportaSoloElBiobio(['reportes.ver']);
+    const [r08, rf041, r13] = await Promise.all([unidad('R08'), unidad('RF-041'), unidad('R13')]);
+
+    // La pantalla muestra todo el país; el archivo, solo el Biobío.
+    const pantalla = await calcular(REPORTE_DE_TARJETAS_DISPONIBLES, usuario);
+    expect(pantalla.totales).toEqual({ cantidad: 6, monto: 210_000 });
+    const exportado = datos(await exportar(usuario, REPORTE_DE_TARJETAS_DISPONIBLES, 'excel'));
+    expect(exportado.filas.map((fila) => fila.celdas.unidad).sort()).toEqual(
+      [`R08 · ${r08.nombre}`, `RF-041 · ${rf041.nombre}`].sort(),
+    );
+    expect(exportado.totales).toEqual({ cantidad: 5, monto: 150_000 });
+
+    // Una unidad que ve, pero que no puede exportar, no trae filas.
+    const fuera = datos(
+      await exportar(usuario, REPORTE_DE_TARJETAS_DISPONIBLES, 'pdf', { unidad: r13.id }),
+    );
+    expect(fuera.filas).toEqual([]);
+    expect(fuera.totales).toEqual({ cantidad: 0, monto: 0 });
+  });
+
+  test('H.12 H.13 sin reportes.exportar, o sin reportes.ver, la exportación se rechaza y queda como denegada', async () => {
+    const sinExportar = await exportar(
+      contexto(gestion, ['reportes.ver']),
+      REPORTE_DE_TARJETAS_ADQUIRIDAS,
+      'excel',
+    );
+    const sinVer = await exportar(
+      contexto(gestion, ['reportes.exportar']),
+      REPORTE_DE_TARJETAS_ADQUIRIDAS,
+      'pdf',
+    );
+
+    expect(sinExportar).toMatchObject({ ok: false, error: { tipo: 'SIN_PERMISO' } });
+    expect(sinVer).toMatchObject({ ok: false, error: { tipo: 'SIN_PERMISO' } });
+    expect(
+      (await eventosDeReportes()).map(({ accion, resultado }) => ({ accion, resultado })),
+    ).toEqual([
+      { accion: 'EXPORTAR', resultado: 'DENEGADO' },
+      { accion: 'EXPORTAR', resultado: 'DENEGADO' },
+    ]);
+  });
+
+  test('H.12 H.13 un reporte que no existe responde «no encontrado», un formato desconocido se rechaza y un período invertido pide corregirlo', async () => {
+    const acciones = accionesComo(exportadora());
+
+    expect(
+      await acciones.exportarReporte({ reporte: 'no-existe', formato: 'excel', parametros: {} }),
+    ).toMatchObject({ ok: false, error: { tipo: 'NO_ENCONTRADO' } });
+    expect(await exportar(exportadora(), REPORTE_DE_TARJETAS_ADQUIRIDAS, 'csv')).toMatchObject({
+      ok: false,
+      error: { tipo: 'VALIDACION' },
+    });
+    expect(
+      await exportar(exportadora(), REPORTE_DE_TARJETAS_ADQUIRIDAS, 'excel', {
+        desde: '2026-12-07',
+        hasta: '2026-12-01',
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        tipo: 'REGLA_DE_NEGOCIO',
+        mensaje:
+          'La fecha «Desde» es posterior a la fecha «Hasta». Corrija el período para exportar el reporte.',
+      },
+    });
+  });
+
+  test('H.12 H.13 el Excel admite hasta 30.000 filas y el PDF hasta 5.000: con más, pide acotar los parámetros y no arma el archivo', async () => {
+    const espia = vi.spyOn(REPORTE_DE_TARJETAS_ASIGNADAS, 'ejecutar');
+    try {
+      espia.mockResolvedValue({ filas: [], total: 5_001, totales: { monto: 0 } });
+      expect(await exportar(exportadora(), REPORTE_DE_TARJETAS_ASIGNADAS, 'pdf')).toMatchObject({
+        ok: false,
+        error: {
+          tipo: 'REGLA_DE_NEGOCIO',
+          mensaje:
+            'El PDF admite hasta 5.000 filas y el reporte tiene 5.001. Acote el período u otro parámetro, o expórtelo a Excel.',
+        },
+      });
+      // Se pide una sola página con todas las filas, hasta el máximo del formato.
+      expect(espia).toHaveBeenLastCalledWith(
+        expect.anything(),
+        { clave: 'fecha', direccion: 'desc' },
+        { saltar: 0, tomar: 5_000 },
+      );
+
+      espia.mockResolvedValue({ filas: [], total: 30_001, totales: { monto: 0 } });
+      expect(await exportar(exportadora(), REPORTE_DE_TARJETAS_ASIGNADAS, 'excel')).toMatchObject({
+        ok: false,
+        error: {
+          tipo: 'REGLA_DE_NEGOCIO',
+          mensaje:
+            'El archivo de Excel admite hasta 30.000 filas y el reporte tiene 30.001. Acote el período u otro parámetro.',
+        },
+      });
+      expect(espia).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), {
+        saltar: 0,
+        tomar: 30_000,
+      });
+    } finally {
+      espia.mockRestore();
+    }
+    expect(
+      (await eventosDeReportes()).map(({ accion, resultado }) => ({ accion, resultado })),
+    ).toEqual([
+      { accion: 'EXPORTAR', resultado: 'ERROR' },
+      { accion: 'EXPORTAR', resultado: 'ERROR' },
+    ]);
+
+    // Lo que la pantalla dice junto a cada botón desactivado.
+    expect(motivoParaNoExportarReporte('excel', 0, false)).toBe(
+      'No hay filas que exportar con estos parámetros.',
+    );
+    expect(motivoParaNoExportarReporte('pdf', 3, true)).toBe(
+      'Corrija el período para exportar el reporte.',
+    );
+    expect(motivoParaNoExportarReporte('pdf', 5_000, false)).toBeNull();
+    expect(motivoParaNoExportarReporte('excel', 30_000, false)).toBeNull();
+    expect(motivoParaNoExportarReporte('pdf', 30_001, false)).toBe(
+      'El PDF admite hasta 5.000 filas y el reporte tiene 30.001. Acote el período u otro parámetro.',
+    );
+  });
+
+  test('C.8 RN-127 el listado de tarjetas se exporta solo con las tarjetas que el usuario ve con tarjetas.ver y con reportes.exportar a la vez', async () => {
+    await crearTarjetas(TARJETAS);
+    const usuario = exportaSoloElBiobio(['tarjetas.ver']);
+
+    const listado = await listarTarjetas(usuario, leerParametrosDeListado({}, LISTADO_DE_TARJETAS));
+    expect(listado.total).toBe(TARJETAS.length);
+    const { filas } = datos(
+      await accionesComo(usuario).exportarTarjetas({ orden: 'identificador', dir: 'asc' }),
+    );
+    expect(filas.map((fila) => fila.identificador)).toEqual([
+      'GC-A1',
+      'GC-A2',
+      'GC-A3',
+      'GC-A4',
+      'GC-A5',
+    ]);
+  });
 });

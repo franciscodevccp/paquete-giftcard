@@ -218,6 +218,16 @@ El motor de reportes (T9.1) arma esa estructura a partir de la definición de ca
 - «Reporte de tarjetas asignadas» (H.3): una fila por tarjeta de una asignación vigente, en la unidad de destino, con el folio, la fecha de asignación, el responsable, el centro de responsabilidad, el estado de la asignación, la fecha de entrega y el monto asignado. No cuenta las asignaciones anuladas ni las tarjetas que salieron de la suya al anularse (RN-06). Filtros propios: «Estado de la asignación» (Emitida, Entregada o Recibida) y «Centro de responsabilidad», con los centros del alcance. El identificador lleva a la ficha de la tarjeta, y el folio, al detalle de la asignación.
 - Los reportes de H.4 a H.11 se suman al índice cuando existan las rendiciones, los gastos y los saldos (fases 4 a 6).
 
+«Exportar a Excel» y «Exportar a PDF» (T9.3; H.12, H.13) aparecen en cada reporte a quien tiene `reportes.exportar`, y descargan el reporte con los parámetros de la pantalla. Un reporte nuevo se exporta sin código propio. Supuestos, porque las bases no los precisan:
+
+- El archivo trae todas las filas, de todas las páginas, en el orden de la pantalla, con sus mismas columnas y la fila «Total» (RN-126). Entran solo las unidades del alcance de `reportes.ver` y de `reportes.exportar` a la vez (`docs/03`, «Regla central»): con un alcance menor para exportar, el archivo trae menos filas que la pantalla.
+- Arriba van el título, los parámetros en palabras (el período con su fecha de referencia, la región, la unidad y los filtros propios, con las etiquetas del panel), la fecha y hora de emisión, el usuario (RN-127) y la cantidad de filas.
+- El Excel llega hasta 30.000 filas, como las demás exportaciones, con los montos y las fechas como números y fechas de la planilla. El PDF llega hasta 5.000 filas, en carta apaisada: repite el encabezado de la tabla en cada página, numera las páginas, lleva la institución arriba y, en la DEMO, la marca de datos ficticios. No lleva código de verificación, porque es un listado y no un documento emitido (O.4).
+- En el PDF, cada columna mide lo que su contenido. Si no caben, un texto con espacios se parte entre palabras, y una palabra de más de 24 caracteres, como un identificador largo, donde haga falta. Un identificador, un folio, una fecha o un monto más cortos no se parten.
+- Con más filas que el máximo, sin filas o con el período invertido, el botón queda deshabilitado y la pantalla dice por qué y qué hacer. Si los dos botones comparten el motivo, lo dice una sola vez.
+- Cada exportación deja en la bitácora el evento «Exportar» del módulo «Reportes», con el formato, la cantidad de filas y los parámetros, y cuenta para el límite de 30 exportaciones por hora (`docs/08`, sección 9).
+- El archivo se llama `reporte-<clave>-AAAA-MM-DD-HHMM.xlsx` o `.pdf`, con la fecha y hora de Chile.
+
 ## 11. Auditoría
 
 | Ruta | Pantalla | Contenido y acciones | Requisitos |

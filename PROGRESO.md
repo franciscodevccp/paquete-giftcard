@@ -69,7 +69,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 ### Fase 9. Reportes (sáb 12/12)
 - [x] T9.1 Motor de reportes · H.8, H.9, H.10
 - [~] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
-- [ ] T9.3 Exportación a Excel y PDF · H.12, H.13
+- [x] T9.3 Exportación a Excel y PDF · H.12, H.13
 ### Fase 10. Soporte, entrega de información y ayuda (dom 13/12)
 - [ ] T10.1 Plataforma de tickets · K.2, K.3, K.4, K.5, K.6, K.7, K.9
 - [ ] T10.2 Niveles de servicio · K.8, K.10, K.11, K.12, K.13
@@ -435,6 +435,19 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T6.2, T6.3 y T6.4: si un reintegro, una reemisión o el cierre cambian la unidad de la tarjeta o la sacan de las manos de una persona, su movimiento lleva la unidad y la persona de origen y de destino, y se suma a `TIPOS_DE_LA_CADENA` (`src/server/consultas/cadena-de-custodia.ts`) y a la prueba que recorre todas las tarjetas. La tarjeta nueva de una reemisión no tiene registro de proveedor: T6.3 decide con qué eslabón empieza su cadena y ajusta `vaciosDeLaCadena`.
   - T14.1: la prueba de RN-34 recorre también las tarjetas de la semilla (`docs/05`): correr la semilla en la base de pruebas y revisar la cadena de cada tarjeta.
   - T14.3: la cadena lee todos los movimientos de custodia de la tarjeta para buscar vacíos y pagina en memoria, en el servidor. Una tarjeta tiene pocos eslabones; medirla igual con el volumen.
+- 09/12 · Carril 3 · Exportación a Excel y PDF (T9.3). Decisiones y supuestos, ya pasados a `docs/06` («10. Reportes»):
+  - Cada reporte ofrece «Exportar a Excel» y «Exportar a PDF» a quien tiene `reportes.exportar`, por la ruta común `/api/exportaciones/reportes/<clave>/<excel|pdf>` y la acción `exportarReporte`, con los parámetros de la pantalla. El motor ejecuta el reporte sin página: el archivo trae todas las filas, en el orden de la pantalla, con la fila «Total» (RN-126). Un reporte nuevo se exporta sin código propio, y la prueba que compara la pantalla con el archivo recorre todo el catálogo.
+  - Entran las unidades del alcance de `reportes.ver` y de `reportes.exportar` a la vez (`docs/03`, «Regla central»). El encabezado (RN-127) trae los parámetros en palabras, con las etiquetas del panel (`describirParametrosDeReporte`), la fecha y hora de emisión, el usuario y la cantidad de filas, que ahora dice «1 fila» en todas las exportaciones.
+  - Máximos: 30.000 filas en Excel, como las demás exportaciones, y 5.000 en PDF. Medido en este equipo: sin carga, 1.000 filas en 0,8 s y 5.000 en 4,9 s; con los cinco carriles corriendo pruebas, 1.000 en 4,3 s y 5.000 en 24 s. Con más filas, sin filas o con el período invertido, el botón queda deshabilitado con su motivo, dicho una sola vez si los dos botones lo comparten.
+  - PDF con `pdfmake`, sin dependencias nuevas: carta apaisada, encabezado de la tabla en cada página, número de página, institución y, en la DEMO, la marca de datos ficticios. Sin código de verificación, porque es un listado y no un documento emitido (O.4). Al dibujar un PDF de muestra se vio que con anchos «*» un identificador de 50 caracteres sin espacios sacaba media tabla de la página: ahora cada columna mide su contenido, un texto corto sin espacios no se parte y una palabra de más de 24 caracteres se parte donde haga falta. Con eso el PDF también es más corto (45 filas: 3 páginas en vez de 4).
+  - Neutralización de fórmulas (`docs/08`, sección 4): en toda exportación a Excel, un texto que empieza con `=`, `+`, `-`, `@`, una tabulación o un retorno lleva un apóstrofo delante. Las celdas ya iban como texto; el apóstrofo las protege también si la persona edita la celda o guarda el archivo como CSV. Se ajustaron las pruebas de T1.6 y T2.4 que esperaban el texto sin apóstrofo y «1 filas».
+  - Se cierra el aviso de la revisión de T2.4 para T9.3: la exportación del listado de tarjetas trae solo las tarjetas que el usuario ve con `tarjetas.ver` y con `reportes.exportar` a la vez, con la prueba de dos roles de alcance distinto. **Para el carril 1 (regla común):** precisarlo en `docs/03` («Regla central» o fila «Tarjeta»), como pedía el aviso.
+  - La bitácora suma el módulo «Reportes» (`MODULOS_DE_LA_BITACORA`): cada exportación deja el evento «Exportar» con el formato, la cantidad de filas y los parámetros.
+  - Piezas comunes: `armarExcel` acepta la fila «Total»; `nombreDeArchivo` acepta otra extensión, y `MIME_DE_EXCEL`; `prepararMotor` del motor de PDF se exporta; `BotonExportar` acepta `idDelMotivo`, para que otro componente muestre el motivo; `entradaDelReporte` acepta otros permisos.
+- 09/12 · Carril 3 · Avisos para tareas siguientes, derivados de T9.3:
+  - Fases 4 a 6: H.4 a H.11 se exportan solos al sumarse al catálogo. La prueba que compara la pantalla con el archivo exige más de una fila por reporte: sumar sus datos a la preparación de `tests/integracion/reportes-de-tarjetas.test.ts` o a la de su propio archivo.
+  - T14.3: el PDF se arma en la petición, fuera de la transacción, y ocupa el proceso del servidor mientras dura (5.000 filas: 4,9 s sin carga). Medir en la DEMO el Excel de 30.000 filas, con el plazo de 30 s de la acción, y el PDF de 5.000. Si hace falta, bajar el máximo del PDF o pasar la generación a la cola de trabajos.
+  - T15.4: el botón se habilita con el total que ve la pantalla, con el alcance de `reportes.ver`. Si alguien tiene `reportes.exportar` con un alcance menor (dos roles), el archivo puede traer menos filas, o ninguna, y un total sobre el máximo deshabilita el botón aunque con el alcance de exportar cupiera. Con los roles iniciales no pasa.
 
 ## Bitácora de sesiones
 

@@ -19,6 +19,7 @@ import {
   ordenDeTarjetas,
   type ParametrosDeTarjetas,
 } from '@/server/consultas/listado-de-tarjetas';
+import { tarjetasVisibles } from '@/server/consultas/visibilidad-de-tarjetas';
 import { ErrorDeNegocio } from '@/server/errores';
 import { exigirPermiso } from '@/server/permisos/verificar';
 
@@ -172,13 +173,19 @@ function porId<T extends { id: string }>(filas: readonly T[]): (id: string) => T
 }
 
 /**
- * Exporta el listado de tarjetas (C.8): exige además `tarjetas.ver`, y trae solo las tarjetas de su
- * alcance, con los filtros y el orden de la pantalla. Dentro de la transacción, las relaciones se
+ * Exporta el listado de tarjetas (C.8): exige además `tarjetas.ver`, y trae solo las tarjetas que el
+ * usuario ve con ese permiso y con `reportes.exportar` a la vez (docs/03-roles-y-permisos.md, «Regla
+ * central»), con los filtros y el orden de la pantalla. Dentro de la transacción, las relaciones se
  * leen aparte y una tras otra (docs/07-arquitectura-y-stack.md, trampas de Prisma 7).
  */
 export async function exportarTarjetas(parametros: ParametrosDeTarjetas, ctx: ContextoDeServicio) {
   exigirPermiso(ctx.usuario, 'tarjetas.ver');
-  const where = condicionDeTarjetas(ctx.usuario, parametros);
+  const where: Prisma.TarjetaWhereInput = {
+    AND: [
+      condicionDeTarjetas(ctx.usuario, parametros),
+      tarjetasVisibles(ctx.usuario, 'reportes.exportar'),
+    ],
+  };
   const total = await ctx.tx.tarjeta.count({ where });
   exigirTamano(total);
   const tarjetas = await ctx.tx.tarjeta.findMany({
