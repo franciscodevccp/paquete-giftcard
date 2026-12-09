@@ -19,6 +19,7 @@ export const MODULOS_DE_LA_BITACORA = {
   tarjetas: 'Tarjetas',
   asignaciones: 'Asignación y entrega',
   documentos: 'Documentos',
+  reportes: 'Reportes',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {

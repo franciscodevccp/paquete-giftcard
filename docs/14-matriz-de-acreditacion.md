@@ -124,9 +124,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Pendiente | | |
-| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Pendiente | | |
-| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Pendiente | | |
+| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-adquiridas`, desde el índice `/reportes`: cantidad y monto por proveedor y orden de compra, con período, región, unidad, proveedor y tipo de origen, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-disponibles`: cantidad, monto y próximo vencimiento de las tarjetas Disponibles por unidad que las custodia, con enlace al listado de tarjetas y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-asignadas`: cada tarjeta asignada con su folio, responsable, centro de responsabilidad, estado de la asignación, fecha de entrega y monto, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
 | H.4 | Reporte de tarjetas rendidas | Funcional | T9.2 | 14 | Pendiente | | |
 | H.5 | Reporte de tarjetas pendientes de rendición | Funcional | T9.2 | 14 | Pendiente | | |
 | H.6 | Reporte de saldos no utilizados | Funcional | T9.2 | 14 | Pendiente | | |
@@ -135,8 +135,8 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | H.9 | Reportes por región | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.10 | Reportes por Residencia Familiar o Programa de Familias de Acogida | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.11 | Reporte presupuestario-contable | Funcional | T9.2 | 14 | Pendiente | | |
-| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Pendiente | | |
-| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Pendiente | | |
+| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Construido | «Exportar a Excel» en cada reporte de `/reportes`: todas las filas, en el orden de la pantalla, con la fila «Total», y un encabezado con los parámetros, la fecha y hora de emisión y el usuario. También exportan a Excel la bitácora, el registro de accesos y el listado de tarjetas (llega a la DEMO al integrar el carril 3) | |
+| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Construido | «Exportar a PDF» en cada reporte de `/reportes`: carta apaisada, con el encabezado de la tabla en cada página, la fila «Total», los parámetros, la fecha y hora de emisión, el usuario y el número de página (llega a la DEMO al integrar el carril 3) | |
 
 ## I. Notificaciones, alertas y gestión documental
 

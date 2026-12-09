@@ -20,6 +20,7 @@ import {
 import { accionesDeAuditoria } from '@/server/acciones/definiciones/auditoria';
 import { accionesDeCatalogosDeAdquisicion } from '@/server/acciones/definiciones/catalogos-de-adquisicion';
 import { accionesDeConfiguracion } from '@/server/acciones/definiciones/configuracion';
+import { accionesDeReportes } from '@/server/acciones/definiciones/reportes';
 import { accionesDeRoles } from '@/server/acciones/definiciones/roles';
 import { accionesDeTarjetas } from '@/server/acciones/definiciones/tarjetas';
 import { accionesDeUnidades } from '@/server/acciones/definiciones/unidades';
@@ -634,7 +635,7 @@ describe('B.3 B.4 exportación a Excel', () => {
     ]);
   });
 
-  test('B.4 RN-127 el archivo guarda los textos como texto: una fórmula no se ejecuta y los caracteres de control se quitan', async () => {
+  test('B.4 RN-127 el archivo guarda los textos como texto: una fórmula lleva un apóstrofo delante y no se ejecuta, y los caracteres de control se quitan', async () => {
     await escribirEventosDePrueba();
     const exportador = contexto(administracion, PERMISOS_DE_AUDITORIA);
     const { encabezado, filas } = datos(
@@ -646,7 +647,7 @@ describe('B.3 B.4 exportación a Excel', () => {
     );
     const fila = hoja.at(-1);
     expect(fila?.[2]).toBe('Sistema');
-    expect(fila?.[7]).toBe('=HYPERLINK("https://ejemplo.cl") con uncontrol');
+    expect(fila?.[7]).toBe(`'=HYPERLINK("https://ejemplo.cl") con uncontrol`);
     expect(fila?.[8]).toBe('Error');
   });
 
@@ -771,6 +772,7 @@ describe('B.3 B.4 nombres visibles', () => {
       ...Object.values(accionesDeConfiguracion),
       ...Object.values(accionesDeCatalogosDeAdquisicion),
       ...Object.values(accionesDeTarjetas),
+      ...Object.values(accionesDeReportes),
     ];
     for (const { modulo, accion } of definiciones) {
       expect(MODULOS_DE_LA_BITACORA, modulo).toHaveProperty(modulo);

@@ -43,23 +43,24 @@ export function respuestaDeOtroSitio(que = 'La exportación'): Response {
   });
 }
 
-/** Nombre del archivo con la fecha y hora de Chile: `bitacora-2026-12-02-1530.xlsx`. */
-export function nombreDeArchivo(base: string, instante: Date): string {
+/**
+ * Nombre del archivo con la fecha y hora de Chile: `bitacora-2026-12-02-1530.xlsx`, o con otra
+ * extensión, como `pdf`.
+ */
+export function nombreDeArchivo(base: string, instante: Date, extension = 'xlsx'): string {
   const marca = horaDeChileComoUtc(instante)
     .toISOString()
     .slice(0, 16)
     .replace('T', '-')
     .replace(':', '');
-  return `${base}-${marca}.xlsx`;
+  return `${base}-${marca}.${extension}`;
 }
+
+export const MIME_DE_EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** El archivo de Excel, como descarga. */
 export function descargaDeExcel(archivo: Uint8Array<ArrayBuffer>, nombre: string): Response {
-  return descargaDeArchivo(
-    archivo,
-    nombre,
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  );
+  return descargaDeArchivo(archivo, nombre, MIME_DE_EXCEL);
 }
 
 /**

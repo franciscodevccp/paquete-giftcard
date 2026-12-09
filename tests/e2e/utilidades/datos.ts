@@ -158,3 +158,21 @@ export function prepararEntregaDePrueba(sufijo: string, clave: string, correo: s
     tarjeta: (numero: number) => `E2R-${sufijo}-${String(numero).padStart(2, '0')}`,
   };
 }
+
+/**
+ * Unidad con un centro de responsabilidad, una encargada y cuatro tarjetas de $10.000, $20.000,
+ * $30.000 y $40.000, propias de la prueba de los reportes (T9.2): la 3 y la 4 quedan asignadas a la
+ * encargada. La cuenta `correo` recibe el rol «Auditor» solo sobre esa unidad, así que los reportes
+ * le muestran solo lo de la prueba. Devuelve el folio y cómo se muestran la unidad y las personas.
+ */
+export function prepararReportesDePrueba(sufijo: string, correo: string) {
+  const folio = preparar(['reportes', sufijo, correo]).trim();
+  const unidad = `RP-${sufijo}`;
+  return {
+    folio,
+    unidad: `${unidad} · Unidad de reportes ${sufijo}`,
+    centro: `CP-${sufijo} · Centro de reportes ${sufijo}`,
+    encargada: `Encargada reportes ${sufijo}`,
+    tarjeta: (numero: number) => `E2P-${sufijo}-${String(numero).padStart(2, '0')}`,
+  };
+}
