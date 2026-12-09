@@ -1,6 +1,7 @@
 import { TIPOS_DE_ARCHIVO, type CargaDeDocumento } from '@/lib/documentos';
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
 import { almacen, nuevaClaveDeAlmacen } from '@/server/almacenamiento';
+import { exigirTopeDiarioDeSubidas } from '@/server/demo/topes';
 import { ErrorDeValidacion, ErrorNoEncontrado } from '@/server/errores';
 import { leerParametros } from '@/server/parametros';
 import { estaEnAlcance } from '@/server/permisos/verificar';
@@ -61,6 +62,7 @@ export async function cargarDocumento(
     ctx.tx,
   );
   const archivo = await prepararArchivo(await contenidoDe(entrada.archivo), maximoMb);
+  await exigirTopeDiarioDeSubidas(ctx.tx, archivo.tamanoBytes, ahora);
 
   const clave = nuevaClaveDeAlmacen(ahora);
   const documento = await ctx.tx.documento.create({

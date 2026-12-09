@@ -343,6 +343,7 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | `SEMILLA_ADMINISTRADOR_CORREO`, `SEMILLA_ADMINISTRADOR_CLAVE` | Cuenta del administrador que crea la semilla (`pnpm db:sembrar`). Las lee solo la semilla. Fuera de desarrollo no acepta la contraseña de ejemplo |
 | `VERSION_DE_LA_APLICACION` | Commit desplegado. Lo fija el despliegue y lo informa `/api/salud` con `MONITOR_TOKEN`. Opcional |
 | `RESPALDO_CLAVE`, `RESPALDO_RUTA_LOCAL` | Respaldo de la base (T8.3): la clave con que se cifran los respaldos, de al menos 32 caracteres, y la carpeta del almacén de respaldos con `ALMACEN_PROVEEDOR=local`. Las recibe solo el servicio `respaldo`, que las valida al arrancar (`src/server/respaldo/entorno.ts`): la aplicación y el proceso de trabajos no las conocen. Fuera de desarrollo, la clave de `.env.example` se rechaza |
+| `DEMO_TOPE_SUBIDAS_MB_DIA` | Tope, en MB, de lo que suben todos los usuarios de la DEMO juntos entre un reinicio diario y el siguiente (T14.2). Opcional: si falta, 1.024. Fuera de la DEMO no se usa |
 
 ## Base de datos
 
@@ -368,6 +369,8 @@ Un solo archivo de Docker Compose describe todo. Sirve igual para la DEMO y para
 | `db` | `postgres:18.7` | Volumen persistente. No expone puerto al exterior |
 | `proxy` | Proxy inverso con TLS | Único servicio con puertos públicos |
 | `respaldo` | La misma imagen de `app`, con otro comando | No queda corriendo: lo ejecutan los scripts de respaldo y de restauración (T8.3). Sin red y sin los secretos de la aplicación mientras el almacén de respaldos sea local |
+| `entrega` | La imagen de la semilla | Solo en la DEMO y a mano: genera la entrega de información al término del contrato (T10.4) |
+| `reinicio` | La imagen de la semilla | Solo en la DEMO: lo ejecuta el reinicio diario para registrar el reinicio, comprobar las cuentas de demostración y limpiar el almacén (T14.2) |
 
 | Ambiente | Servidor | Datos | Estado |
 |---|---|---|---|
@@ -394,6 +397,13 @@ Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 - La semilla corre en cada despliegue, después de las migraciones, en un contenedor que se borra al terminar: la etapa `semilla` de `docker/Dockerfile`, con el usuario de migraciones y la configuración de la aplicación. La contraseña del administrador la genera el servidor la primera vez y queda solo en `/srv/giftcard/semilla.env`, que solo root puede leer (`docs/operacion/despliegue.md`, «Semilla»).
 - nginx entrega la IP del usuario en `X-Real-IP`, y la aplicación solo confía en esa cabecera.
 - El procedimiento completo está en `docs/operacion/despliegue.md`.
+
+Protección de la DEMO (T14.2; `docs/09-datos-demo.md`, «Reinicio diario», y `docs/operacion/reinicio-diario.md`):
+
+- **Reinicio diario.** `giftcard-reinicio.timer` corre `/srv/giftcard/reiniciar-demo.sh` a las 03:00 de Chile. El script arma la base `giftcard_siguiente` con los servicios `migraciones` y `semilla` (la variable `BASE_DE_DATOS` de Compose elige la base; si falta, es `giftcard`) y, con el servicio `reinicio` (`pnpm reinicio-demo comprobar`), comprueba que cada cuenta de demostración puede ingresar con la contraseña de `semilla.env`. Copia la medición de disponibilidad mientras la DEMO atiende. Recién entonces detiene el proceso de trabajos y la aplicación, copia los minutos que faltan y los informes de disponibilidad, cambia los nombres de las dos bases en una sola transacción (la del día queda como `giftcard_anterior_aaaammdd_hhmm`) y las vuelve a levantar. Si no quedan sanas, vuelve a la base del día, y la nueva queda como `giftcard_fallida_aaaammdd_hhmm` para revisarla. Al final, el servicio `reinicio` (`pnpm reinicio-demo cerrar`) borra del almacén local los archivos que la base nueva no usa y registra el evento «Reiniciar la DEMO». El reinicio y el despliegue no corren a la vez: los dos toman el candado `/srv/giftcard/operacion.lock`.
+- **Página de mantención.** Cuando la aplicación no responde (el reinicio, un cambio de versión o una caída), nginx responde 503 con una página estática que no depende de la aplicación ni de la base (`docker/demo/mantencion.html`, en `/var/www/giftcard/`). La regla es `error_page 502 504 =503` en `docker/demo/nginx-giftcard.conf`, que el despliegue copia a `/etc/nginx/snippets/giftcard-demo.conf` y que el sitio incluye una vez. Los 503 de la propia aplicación (por ejemplo, `/mantencion`) pasan tal cual.
+- **IP real detrás de Cloudflare.** El despliegue genera `/etc/nginx/snippets/giftcard-cloudflare.conf` con las direcciones que publica Cloudflare (si no las puede descargar, conserva las anteriores): con el proxy activo, nginx toma la IP del usuario de `CF-Connecting-IP` solo si la petición viene de ellas, y la aplicación la sigue recibiendo en `X-Real-IP`.
+- **Buscadores y franja.** Con `ENTORNO=demo`, cada página lleva `noindex` y la franja «Ambiente de demostración con datos ficticios», también las de acceso, y `robots.txt` no permite nada.
 
 ## Respaldo y recuperación
 

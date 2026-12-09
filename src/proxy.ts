@@ -6,6 +6,7 @@ import {
   RUTA_DE_RECUPERACION,
   RUTA_DE_RESTABLECIMIENTO,
 } from '@/lib/acceso';
+import { INDICACION_A_LOS_BUSCADORES } from '@/lib/demo';
 import { validarSesion, type SesionValida } from '@/server/acceso';
 import { entorno } from '@/server/entorno';
 import { generarNonce, politicaDeContenido } from '@/server/politica-de-contenido';
@@ -21,6 +22,8 @@ import { registro } from '@/server/registro';
  *   en cada petición, también al navegar dentro de la plataforma: así vence por inactividad aunque
  *   la página no se recargue. Las acciones de servidor la comprueban ellas mismas.
  * - Quien debe cambiar su contraseña solo llega a `/cambiar-clave` hasta que la cambie (B.7).
+ * - En la DEMO, cada respuesta pide a los buscadores que no la indexen (`X-Robots-Tag`, T14.2), y
+ *   `robots.txt` se entrega sin sesión.
  */
 
 /** Pantallas que se ven sin sesión. */
@@ -29,6 +32,7 @@ const RUTAS_PUBLICAS = [
   RUTA_DE_RECUPERACION,
   RUTA_DE_RESTABLECIMIENTO,
   '/mantencion',
+  '/robots.txt',
 ];
 
 function esPublica(ruta: string): boolean {
@@ -59,6 +63,15 @@ function direccionDeIngreso(peticion: NextRequest): URL {
   return destino;
 }
 
+/** Cabeceras de cada respuesta: la política de contenido y, en la DEMO, la de los buscadores. */
+function conCabeceras(respuesta: NextResponse, politica: string): NextResponse {
+  respuesta.headers.set('Content-Security-Policy', politica);
+  if (entorno().ENTORNO === 'demo') {
+    respuesta.headers.set('X-Robots-Tag', INDICACION_A_LOS_BUSCADORES);
+  }
+  return respuesta;
+}
+
 export async function proxy(peticion: NextRequest) {
   const nonce = generarNonce();
   const politica = politicaDeContenido(nonce, process.env.NODE_ENV === 'development');
@@ -71,20 +84,14 @@ export async function proxy(peticion: NextRequest) {
       : sesion.debeCambiarClave && ruta !== RUTA_DE_CAMBIO_OBLIGATORIO
         ? new URL(RUTA_DE_CAMBIO_OBLIGATORIO, entorno().APP_URL)
         : null;
-    if (destino) {
-      const respuesta = NextResponse.redirect(destino);
-      respuesta.headers.set('Content-Security-Policy', politica);
-      return respuesta;
-    }
+    if (destino) return conCabeceras(NextResponse.redirect(destino), politica);
   }
 
   const cabecerasDePeticion = new Headers(peticion.headers);
   cabecerasDePeticion.set('x-nonce', nonce);
   cabecerasDePeticion.set('Content-Security-Policy', politica);
 
-  const respuesta = NextResponse.next({ request: { headers: cabecerasDePeticion } });
-  respuesta.headers.set('Content-Security-Policy', politica);
-  return respuesta;
+  return conCabeceras(NextResponse.next({ request: { headers: cabecerasDePeticion } }), politica);
 }
 
 export const config = {

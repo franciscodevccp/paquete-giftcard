@@ -122,7 +122,12 @@ describe('K.23 servicio de la entrega en la DEMO', () => {
 
   test('K.23 el servicio `entrega` corre solo a mano, lee el almacén sin poder cambiarlo y escribe en su carpeta', () => {
     const compose = readFileSync('docker/demo/compose.yml', 'utf8');
-    const servicio = compose.slice(compose.indexOf('\n  entrega:'), compose.indexOf('\n  app:'));
+    // Hasta el servicio siguiente o su comentario, sea cual sea: desde T14.2 lo sigue `reinicio`,
+    // no `app`.
+    const inicio = compose.indexOf('\n  entrega:\n');
+    expect(inicio).toBeGreaterThan(0);
+    const fin = compose.slice(inicio + 1).search(/\n {2}\S|\n\S/);
+    const servicio = compose.slice(inicio, inicio + 1 + fin);
     expect(servicio).toContain("profiles: ['entrega']");
     expect(servicio).toContain("command: ['pnpm', 'exportar-todo', '--destino', '/entrega']");
     expect(servicio).toContain('- almacen:/datos/almacen:ro');

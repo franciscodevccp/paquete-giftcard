@@ -51,7 +51,10 @@ function esCredencialIncorrecta(error: unknown): boolean {
  * 2. Una cuenta inactiva, bloqueada o con bloqueo temporal vigente se rechaza sin revisar la
  *    contraseña, pero tardando lo mismo que con una contraseña incorrecta.
  * 3. Tras `seguridad.intentos_fallidos_max` fallos seguidos, la cuenta se bloquea por
- *    `seguridad.bloqueo_minutos`. Un ingreso correcto vuelve el contador a cero.
+ *    `seguridad.bloqueo_minutos`. Un ingreso correcto vuelve el contador a cero. Una cuenta de
+ *    demostración no se bloquea (T14.2, docs/08-seguridad.md, sección 12): su contraseña se publica
+ *    con la oferta, y el bloqueo solo serviría para que alguien la dejara inutilizable. Sus fallos
+ *    cuentan para el límite por IP y quedan en el registro de accesos.
  *
  * Todo rechazo responde lo mismo («Correo o contraseña incorrectos»), salvo el límite por IP.
  */
@@ -79,7 +82,7 @@ export async function ingresar(
   // 2. Cuenta que no puede ingresar
   const usuario = await db.user.findUnique({
     where: { email: correoIntentado },
-    select: { id: true, estado: true, bloqueadoHasta: true },
+    select: { id: true, estado: true, bloqueadoHasta: true, esCuentaDemo: true },
   });
   const impedimento = !usuario
     ? null
@@ -128,10 +131,11 @@ export async function ingresar(
   await limite.contarFallo(claveDeLimite);
   const { intentosFallidosMax, bloqueoMinutos } = await leerParametrosDeSeguridad();
   await db.$transaction(async (tx) => {
-    if (!usuario) {
+    if (!usuario || usuario.esCuentaDemo) {
       await registrarAcceso(tx, {
         ...base,
         evento: 'INGRESO_FALLIDO',
+        ...(usuario ? { usuarioId: usuario.id } : {}),
         detalle: { motivo: 'CREDENCIALES' },
       });
       return;

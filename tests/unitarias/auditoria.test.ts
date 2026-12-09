@@ -150,6 +150,7 @@ describe('B.3 B.4 textos de la auditoría', () => {
         'gastos',
       ],
       ...['archivos', 'documentos', 'huella', 'problemas'],
+      ...['baseAnterior', 'minutosDeMedicion', 'informesDeDisponibilidad', 'archivosBorrados'],
     ];
     const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});
     expect(campos).toHaveLength(claves.length);
