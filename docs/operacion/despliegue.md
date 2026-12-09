@@ -17,12 +17,13 @@ Contenido de `/srv/giftcard`:
 
 | Archivo o carpeta | Para qué |
 |---|---|
-| `.env` | Versión desplegada (`VERSION`), claves de la base y clave de los respaldos (`RESPALDO_CLAVE`). Lo genera `preparar-servidor.sh`. Si una versión nueva necesita una clave más, el despliegue la genera y la agrega (así llegaron `GIFTCARD_TRABAJOS_CLAVE` en T0.6 y `RESPALDO_CLAVE` en T8.3) |
+| `.env` | Versión desplegada (`VERSION`), claves de la base y clave de los respaldos (`RESPALDO_CLAVE`), y el nombre del bucket de los respaldos (`RESPALDO_GCS_BUCKET`), que agrega la persona. Lo genera `preparar-servidor.sh`. Si una versión nueva necesita una clave más, el despliegue la genera y la agrega (así llegaron `GIFTCARD_TRABAJOS_CLAVE` en T0.6 y `RESPALDO_CLAVE` en T8.3) |
 | `aplicacion.env` | Configuración de la aplicación y del proceso de trabajos, con sus secretos. Lo genera `preparar-servidor.sh` |
 | `semilla.env` | Correo y contraseña de la cuenta del administrador que crea la semilla. El despliegue lo genera la primera vez, con una contraseña aleatoria, y después no lo toca (ver «Semilla») |
-| `compose.yml`, `postgres/` | Copias de `docker/demo/compose.yml` y `docker/postgres/` de la versión desplegada |
+| `compose.yml`, `compose.bucket.yml`, `postgres/` | Copias de `docker/demo/compose.yml`, `docker/demo/compose.bucket.yml` y `docker/postgres/` de la versión desplegada |
 | `versiones/<commit>/` | Código de las tres últimas versiones subidas |
-| `respaldar.sh`, `restaurar.sh` | Respaldo y restauración de la base (`docs/operacion/respaldo.md` y `recuperacion.md`). Copias de `docker/demo/` de la versión desplegada |
+| `respaldar.sh`, `restaurar.sh`, `respaldo.sh` | Respaldo y restauración de la base, y la entrada al servicio `respaldo` (`docs/operacion/respaldo.md` y `recuperacion.md`). Copias de `docker/demo/` de la versión desplegada |
+| `gcs-respaldos.json` | Credencial de la cuenta de servicio del bucket de los respaldos, legible solo por el usuario de los contenedores. La deja la persona (`respaldo.md`, «Pasos de la persona», paso 5); sin ella, los respaldos quedan en el volumen `respaldos` |
 | `respaldos/` | Los diez últimos volcados de la base tomados antes de un despliegue, sin cifrar. Los respaldos cifrados están en el almacén de respaldos (`respaldo.md`) |
 
 Los secretos se generaron en el servidor y no están en ningún otro lugar: ni en el repositorio, ni en este documento.

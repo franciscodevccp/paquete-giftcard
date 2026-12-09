@@ -47,6 +47,7 @@ const esquema = z
     ),
     RESPALDO_RUTA_LOCAL: z.preprocess(vacioComoAusente, z.string().trim().optional()),
     GCS_BUCKET: z.preprocess(vacioComoAusente, z.string().trim().optional()),
+    GOOGLE_APPLICATION_CREDENTIALS: z.preprocess(vacioComoAusente, z.string().trim().optional()),
   })
   .superRefine((e, ctx) => {
     if (e.ALMACEN_PROVEEDOR === 'local' && !e.RESPALDO_RUTA_LOCAL) {
@@ -56,12 +57,15 @@ const esquema = z
         message: 'es obligatoria con ALMACEN_PROVEEDOR=local',
       });
     }
-    if (e.ALMACEN_PROVEEDOR === 'gcs' && !e.GCS_BUCKET) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['GCS_BUCKET'],
-        message: 'es obligatoria con ALMACEN_PROVEEDOR=gcs',
-      });
+    // Con el bucket, el nombre y la credencial, como en el almacén de documentos.
+    for (const variable of ['GCS_BUCKET', 'GOOGLE_APPLICATION_CREDENTIALS'] as const) {
+      if (e.ALMACEN_PROVEEDOR === 'gcs' && !e[variable]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [variable],
+          message: 'es obligatoria con ALMACEN_PROVEEDOR=gcs',
+        });
+      }
     }
     // La clave de .env.example es pública: fuera de desarrollo se exige una propia.
     if (

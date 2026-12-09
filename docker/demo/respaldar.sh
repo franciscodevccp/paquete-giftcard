@@ -9,8 +9,9 @@
 # 1. Vuelca la base con el pg_dump del contenedor de la base: la misma versión del servidor, como
 #    superusuario, con los dueños y los permisos de cada objeto.
 # 2. Lee el volcado completo con pg_restore: uno truncado o dañado se detiene aquí.
-# 3. Se lo entrega al servicio `respaldo` (src/respaldo.ts), que lo cifra, lo guarda en el almacén
-#    de respaldos, lo vuelve a leer para verificarlo y aplica la retención.
+# 3. Se lo entrega al servicio `respaldo` (src/respaldo.ts) con respaldo.sh, que elige el almacén de
+#    respaldos. El servicio lo cifra, lo guarda, lo vuelve a leer para verificarlo y aplica la
+#    retención.
 #
 # El volcado sin cifrar existe solo mientras corre el script, en una carpeta que solo root lee.
 set -euo pipefail
@@ -40,4 +41,4 @@ echo "== Lectura completa del volcado ($(stat --format=%s "$volcado") bytes)"
 compose exec -T db pg_restore --file=/dev/null < "$volcado"
 
 echo "== Cifrado, guardado y verificación del respaldo $TIPO"
-compose --profile respaldo run --rm -T respaldo guardar "$TIPO" < "$volcado"
+bash "$BASE/respaldo.sh" guardar "$TIPO" < "$volcado"

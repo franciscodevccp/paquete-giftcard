@@ -16,7 +16,7 @@ El almacén de respaldos depende del ambiente:
 | Ambiente | Almacén de respaldos | ¿Fuera del servidor? |
 |---|---|---|
 | Producción | El bucket (`GCS_BUCKET`), en la carpeta `respaldos/` | Sí |
-| DEMO, hoy | El volumen `respaldos` del servidor | No, hasta que exista el bucket: ver «Pasos de la persona» |
+| DEMO, hoy | El volumen `respaldos` del servidor; con la credencial del bucket, la carpeta `respaldos/` del bucket | Sí, desde que la persona entrega la credencial: ver «Pasos de la persona» |
 | Desarrollo | La carpeta `respaldos-local/` del repositorio, que Git ignora | No corresponde |
 
 ## Cómo funciona
@@ -24,7 +24,7 @@ El almacén de respaldos depende del ambiente:
 1. Cada día a las 02:00 de Chile, el temporizador `giftcard-respaldo.timer` ejecuta `/srv/giftcard/respaldar.sh diario`. Si a esa hora el servidor estaba apagado, el respaldo corre al encenderlo. El despliegue instala el temporizador y lo actualiza.
 2. `respaldar.sh` vuelca la base con `pg_dump --format=custom` dentro del contenedor de la base: la misma versión de PostgreSQL que el servidor, como superusuario, con los dueños y los permisos de cada objeto y el esquema de las colas. El volcado sin cifrar queda en un archivo temporal de `/srv/giftcard/respaldos/`, que solo root lee, y se borra al terminar, también si algo falla.
 3. Lee el volcado completo con `pg_restore`: uno truncado o dañado se detiene aquí.
-4. Se lo entrega al servicio `respaldo` (`node respaldo.mjs guardar diario`), que no tiene red ni recibe los secretos de la aplicación. El servicio:
+4. Se lo entrega al servicio `respaldo` (`node respaldo.mjs guardar diario`) con `respaldo.sh`, que elige el almacén: el bucket si existe `/srv/giftcard/gcs-respaldos.json`, con `compose.bucket.yml` (red por omisión de Docker, sin acceso a la base, y solo esa credencial); si no, el volumen `respaldos`, sin red. Nunca recibe los secretos de la aplicación. El servicio:
    - comprueba que sea un volcado de `pg_dump` en formato personalizado: una entrada vacía, o el texto de un error, se rechaza;
    - lo cifra con AES-256-GCM, con una llave que deriva de `RESPALDO_CLAVE`, y lo guarda en el almacén de respaldos. El archivo se escribe completo antes de publicarse con su nombre, y un nombre nunca se reemplaza;
    - lo vuelve a leer del almacén y lo descifra completo: la huella SHA-256 del volcado descifrado debe ser la del original. Si no lo es, borra el respaldo y termina con error;
@@ -78,8 +78,8 @@ Como root, en el servidor de la DEMO (`ssh vps2`):
 | Para qué | Comando |
 |---|---|
 | Respaldar ahora, por ejemplo antes de una mantención | `bash /srv/giftcard/respaldar.sh` |
-| Listar los respaldos, del más reciente al más antiguo | `docker compose --file /srv/giftcard/compose.yml --profile respaldo run --rm -T respaldo listar` |
-| Verificar uno: lo descifra completo y compara sus huellas con las de su ficha | `docker compose --file /srv/giftcard/compose.yml --profile respaldo run --rm -T respaldo verificar 20261209T050000Z-diario` |
+| Listar los respaldos, del más reciente al más antiguo | `bash /srv/giftcard/respaldo.sh listar` |
+| Verificar uno: lo descifra completo y compara sus huellas con las de su ficha | `bash /srv/giftcard/respaldo.sh verificar 20261209T050000Z-diario` |
 | Ver cuándo corre el próximo respaldo diario | `systemctl list-timers giftcard-respaldo.timer` |
 | Ver el resultado del último respaldo diario | `journalctl --unit giftcard-respaldo.service --since yesterday` |
 
@@ -121,7 +121,7 @@ Claude Code no opera el servidor. Estos pasos los hace la persona; los comandos 
 
 3. **Comprobar** el primer respaldo con `listar` y `verificar` (ver «Comandos en el servidor»), y al día siguiente, que el temporizador dejó el respaldo de las 02:00.
 4. **Crear el bucket** de Google Cloud Storage (T0.7), si todavía no existe: en Santiago (`southamerica-west1`), privado, con acceso uniforme y sin acceso público, con versionado de objetos y con una regla de ciclo de vida que borre las versiones no actuales de la carpeta `respaldos/` a los 30 días. Así un respaldo borrado por error se recupera durante 30 días, y la retención de la plataforma sigue mandando. La cuenta de servicio de la plataforma necesita crear, leer, listar y borrar objetos en ese bucket.
-5. **Pasar los respaldos al bucket.** Lo hace Claude Code cuando la tarea T4.1 traiga el adaptador de Google Cloud Storage: el almacén de respaldos usará el mismo bucket que los documentos, en la carpeta `respaldos/`, y el servicio `respaldo` recibirá la red y las credenciales del bucket. Hasta entonces, los respaldos de la DEMO quedan en el mismo servidor (K.20 pide un respaldo fuera del servidor). Mientras tanto, la persona puede copiar los respaldos cifrados a su equipo, fuera del repositorio, porque sin la clave no se leen:
+5. **Pasar los respaldos al bucket.** El adaptador ya existe (`respaldos-gcs.ts`). La persona crea una clave JSON de la cuenta de servicio y la deja en el servidor, legible solo por el usuario de los contenedores (uid 1000): `ssh vps2 "install -o 1000 -g 1000 -m 0400 /dev/stdin /srv/giftcard/gcs-respaldos.json" < clave.json`. Agrega el nombre del bucket a `/srv/giftcard/.env` (`RESPALDO_GCS_BUCKET=<nombre>`), respalda a mano (`bash /srv/giftcard/respaldar.sh`) y comprueba con `bash /srv/giftcard/respaldo.sh listar`. Desde entonces los respaldos salen del servidor (K.20); los que quedaron en el volumen `respaldos` no se mueven. Antes de entregar la credencial, la persona puede copiar los respaldos cifrados a su equipo, fuera del repositorio, porque sin la clave no se leen:
 
    ```bash
    scp -r vps2:/var/lib/docker/volumes/giftcard-demo_respaldos/_data "$HOME/respaldos-demo"

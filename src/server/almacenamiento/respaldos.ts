@@ -1,3 +1,5 @@
+import { bucketDelEntorno } from './gcs';
+import { crearAlmacenDeRespaldosGcs } from './respaldos-gcs';
 import { crearAlmacenDeRespaldosLocal } from './respaldos-local';
 
 /**
@@ -33,26 +35,15 @@ export type ConfiguracionDelAlmacenDeRespaldos =
   { proveedor: 'local'; carpeta: string } | { proveedor: 'gcs'; bucket: string };
 
 /**
- * El almacén de respaldos que eligen las variables de entorno (`src/server/respaldo/entorno.ts`).
- * El adaptador de Google Cloud Storage se agrega cuando la tarea T4.1 traiga el de documentos.
+ * El almacén de respaldos que eligen las variables de entorno (`src/server/respaldo/entorno.ts`): la
+ * carpeta `respaldos/` del bucket con `ALMACEN_PROVEEDOR=gcs`, o una carpeta del disco.
  */
 export function crearAlmacenDeRespaldos(
   configuracion: ConfiguracionDelAlmacenDeRespaldos,
 ): AlmacenDeRespaldos {
   if (configuracion.proveedor === 'gcs') {
-    const pendiente = () =>
-      new Error(
-        'El almacén de respaldos en Google Cloud Storage llega después de la tarea T4.1: ' +
-          'use ALMACEN_PROVEEDOR=local con RESPALDO_RUTA_LOCAL',
-      );
-    return {
-      guardar: () => Promise.reject(pendiente()),
-      leer: () => ({
-        [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(pendiente()) }),
-      }),
-      listar: () => Promise.reject(pendiente()),
-      borrar: () => Promise.reject(pendiente()),
-    };
+    const { bucket } = configuracion;
+    return crearAlmacenDeRespaldosGcs(() => bucketDelEntorno(bucket));
   }
   return crearAlmacenDeRespaldosLocal(configuracion.carpeta);
 }

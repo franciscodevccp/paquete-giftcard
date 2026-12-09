@@ -63,8 +63,11 @@ docker build --file "$FUENTE/docker/Dockerfile" --target semilla \
 
 paso "Configuración de Compose"
 install -m 644 "$FUENTE/docker/demo/compose.yml" compose.yml
-# Scripts de respaldo y de restauración de la base (T8.3; docs/operacion/respaldo.md).
-install -m 700 "$FUENTE/docker/demo/respaldar.sh" "$FUENTE/docker/demo/restaurar.sh" .
+# Scripts de respaldo y de restauración de la base, y el almacén de respaldos en el bucket, que
+# respaldo.sh usa cuando existe su credencial (T8.3; docs/operacion/respaldo.md).
+install -m 700 "$FUENTE/docker/demo/respaldar.sh" "$FUENTE/docker/demo/restaurar.sh" \
+  "$FUENTE/docker/demo/respaldo.sh" .
+install -m 644 "$FUENTE/docker/demo/compose.bucket.yml" compose.bucket.yml
 rm -rf postgres
 cp -r "$FUENTE/docker/postgres" postgres
 # Clave del usuario de las colas de trabajo (T0.6).

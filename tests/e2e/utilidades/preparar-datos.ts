@@ -20,6 +20,7 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts ticket-demo
  *   tsx tests/e2e/utilidades/preparar-datos.ts rendicion <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts respaldos <sufijo> <clave>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts repositorio <sufijo> <correo>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -61,6 +62,10 @@
  * tarjeta. `respaldos` prepara lo mismo que `rendicion` y, a nombre de la responsable, crea la
  * rendición en borrador con un gasto de hoy de $18.990, para adjuntarle respaldos (T4.3). Escribe en
  * JSON el identificador de la tarjeta, el id y el folio de la rendición, y el id del gasto.
+ * `repositorio` crea, bajo la Dirección Regional del Biobío, una unidad propia de la prueba con un
+ * centro de responsabilidad, una responsable y una tarjeta que la cuenta asigna con el servicio real,
+ * y genera el comprobante de la asignación, para el repositorio de documentos (T8.1). Escribe en JSON
+ * los datos de la tarjeta y de la asignación y el id del tipo documental «Boleta».
  */
 import { randomBytes } from 'node:crypto';
 
@@ -75,6 +80,7 @@ import { registrarEnBitacora } from '../../../src/server/auditoria/bitacora';
 import { db } from '../../../src/server/db';
 import { cargarContexto } from '../../../src/server/permisos/contexto';
 import { crearAsignacion } from '../../../src/server/servicios/asignaciones';
+import { emitirDocumentosDe } from '../../../src/server/servicios/documentos-generados';
 import { registrarEntrega } from '../../../src/server/servicios/entregas';
 import { agregarGasto, crearRendicion } from '../../../src/server/servicios/rendiciones';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
@@ -1098,6 +1104,91 @@ async function prepararRespaldos(sufijo: string, clave: string): Promise<string>
   });
 }
 
+/**
+ * Unidad, centro de responsabilidad, persona y tarjeta propias de la prueba del repositorio de
+ * documentos (T8.1): `RY-<sufijo>` bajo el Biobío, con el centro `CY-<sufijo>`, la «Responsable
+ * repositorio <sufijo>» y la tarjeta `E2Y-<sufijo>`, que la cuenta `correo` le asigna con el servicio
+ * real (T3.2). Después genera el comprobante de la asignación, como cuando se asigna desde la
+ * plataforma (T3.4). Devuelve, en JSON, el id y el identificador de la tarjeta, el id y el folio de la
+ * asignación y el id del tipo documental «Boleta».
+ */
+async function prepararRepositorio(sufijo: string, correo: string): Promise<string> {
+  const adquisicion = await adquisicionDemo();
+  const identificador = `E2Y-${sufijo}`;
+  const { tarjetaId, centroId, responsableId } = await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true, ruta: true, regionCodigo: true },
+    });
+    const codigo = `RY-${sufijo}`;
+    const unidad = await tx.unidadOrganizacional.create({
+      data: {
+        tipo: 'RESIDENCIA_FAMILIAR',
+        codigo,
+        nombre: `Unidad del repositorio ${sufijo}`,
+        padreId: biobio.id,
+        regionCodigo: biobio.regionCodigo,
+        ruta: rutaHija(biobio.ruta, codigo),
+      },
+      select: { id: true },
+    });
+    const centro = await tx.centroResponsabilidad.create({
+      data: {
+        codigo: `CY-${sufijo}`,
+        nombre: `Centro del repositorio ${sufijo}`,
+        unidadId: unidad.id,
+      },
+      select: { id: true },
+    });
+    const responsable = await crearUsuarioConClave(tx, {
+      nombre: `Responsable repositorio ${sufijo}`,
+      correo: `responsable-repositorio-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave: `clave-del-repositorio-${sufijo}`,
+      unidadPrincipalId: unidad.id,
+    });
+    const tarjeta = await tx.tarjeta.create({
+      data: {
+        identificador,
+        ...adquisicion,
+        montoInicial: 50_000,
+        fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
+        fechaVencimiento: new Date('2028-12-31T00:00:00.000Z'),
+        estado: 'DISPONIBLE',
+        unidadCustodiaId: unidad.id,
+      },
+      select: { id: true },
+    });
+    await tx.movimientoTarjeta.create({
+      data: {
+        tarjetaId: tarjeta.id,
+        tipo: 'REGISTRO',
+        estadoNuevo: 'DISPONIBLE',
+        unidadDestinoId: unidad.id,
+        monto: 50_000,
+        fecha: new Date(),
+      },
+    });
+    return { tarjetaId: tarjeta.id, centroId: centro.id, responsableId: responsable.id };
+  });
+  const folio = await asignarComo(correo, { tarjetas: [tarjetaId], centroId, responsableId });
+  const asignacion = await db.asignacion.findUniqueOrThrow({
+    where: { folio },
+    select: { id: true },
+  });
+  await emitirDocumentosDe({ asignacionId: asignacion.id, folio });
+  const boleta = await db.itemCatalogo.findFirstOrThrow({
+    where: { catalogo: { clave: 'TIPO_DOCUMENTAL' }, codigo: 'BOLETA' },
+    select: { id: true },
+  });
+  return JSON.stringify({
+    tarjetaId,
+    identificador,
+    asignacionId: asignacion.id,
+    folio,
+    boleta: boleta.id,
+  });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -1274,6 +1365,13 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [clave] = resto;
     if (!clave) throw new Error('Falta la contraseña');
     process.stdout.write(await prepararRespaldos(correo, clave));
+    return;
+  }
+
+  if (comando === 'repositorio') {
+    const [cuenta] = resto;
+    if (!cuenta) throw new Error('Falta el correo');
+    process.stdout.write(await prepararRepositorio(correo, cuenta));
     return;
   }
 
