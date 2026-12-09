@@ -161,7 +161,7 @@ Un permiso nuevo que se separa de otro se agrega una sola vez, cuando aparece en
 | Documento | Unidad del registro al que está vinculado. Desde T3.4, el documento de una asignación o de un traspaso se consulta y se verifica con `documentos.ver`, y se descarga con `documentos.descargar`, sobre la unidad de origen o la de destino del registro, como el registro mismo. Fuera de alcance, «no encontrado», también al verificar un código |
 | Movimiento de saldo | Unidad que custodia o custodió la tarjeta |
 | Alerta | Unidad del registro que la origina |
-| Ticket | Unidad de quien lo creó |
+| Ticket | Unidad de quien lo creó. Desde T10.1, la unidad principal de quien lo registra, al registrarlo. Quien lo registró lo ve y lo comenta con `soporte.crear_ticket`, con cualquier alcance. Soporte lo ve con `soporte.ver_todos` y lo atiende con `soporte.gestionar`, cada uno sobre la unidad del ticket; el responsable se elige entre las personas activas con `soporte.gestionar` sobre esa unidad. Para los demás, «no encontrado» (supuestos de T10.1) |
 | Bitácora y accesos | Sin filtro de unidad: se controla solo por permiso. Exportarlos exige `auditoria.exportar` y además el permiso para consultarlos. El historial de una ficha (`docs/06`, regla 8) lo ve quien puede ver la ficha (supuesto de T1.6) |
 | Unidad organizacional, centro de responsabilidad | La propia unidad; la del centro, en su caso |
 | Rol y su matriz de permisos | Toda la institución: se consultan, crean, editan y desactivan con `admin.roles` de alcance nacional. Sin ese alcance, la pantalla y las acciones responden «sin permiso» |

@@ -142,3 +142,28 @@ export function prepararEntregaDePrueba(sufijo: string, clave: string, correo: s
     tarjeta: (numero: number) => `E2R-${sufijo}-${String(numero).padStart(2, '0')}`,
   };
 }
+
+/**
+ * Personas propias de la prueba de soporte (T10.1): quien registra tickets, en una unidad propia bajo
+ * el Biobío, y una persona de soporte con alcance en el Biobío. Las dos ingresan con `clave`.
+ */
+export function prepararSoporteDePrueba(sufijo: string, clave: string) {
+  preparar(['soporte', sufijo, clave]);
+  return {
+    correoDeQuienRegistra: `registra-${sufijo.toLowerCase()}@ejemplo.cl`,
+    nombreDeQuienRegistra: `Registra ${sufijo}`,
+    correoDeSoporte: `soporte-${sufijo.toLowerCase()}@ejemplo.cl`,
+    nombreDeSoporte: `Soporte ${sufijo}`,
+    unidad: `SU-${sufijo} · Unidad de soporte ${sufijo}`,
+  };
+}
+
+/** Registra con el servicio de la plataforma, a nombre de la cuenta, un ticket de nivel Medio. */
+export function registrarTicketDePrueba(correo: string, titulo: string): string {
+  return preparar(['ticket', correo, titulo]).trim();
+}
+
+/** Deja el caso C-15, el ticket `TKT-DEMO-0001` «En atención» (docs/09-datos-demo.md), si no existe. */
+export function prepararTicketDemo(): void {
+  preparar(['ticket-demo']);
+}

@@ -176,13 +176,13 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 |---|---|---|---|---|---|---|---|
 | K.1 | Servicio formal de soporte técnico durante toda la vigencia contractual | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
 | K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | | |
-| K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Pendiente | | |
+| K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Construido | `/soporte`, con «Mis tickets» para quien registra y «Gestión de tickets» (`/soporte/gestion`) para soporte, con búsqueda, filtros y orden (llega a la DEMO al cerrar la fase 10) | |
 | K.4 | Registro de incidencias | Mixto | T10.1 | 21 | Pendiente | | |
-| K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Pendiente | | |
-| K.6 | Identificación del responsable asignado a cada caso | Mixto | T10.1 | 21 | Pendiente | | |
-| K.7 | Historial de atención y cierre de incidentes | Mixto | T10.1 | 21 | Pendiente | | |
+| K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Construido | La columna «Estado» de `/soporte` y el estado en `/soporte/[id]`: Abierto, En atención, En espera del usuario, Resuelto o Cerrado, con «Responder», «Agregar comentario», «Resolver», «Cerrar» y «Reabrir» (llega a la DEMO al cerrar la fase 10) | |
+| K.6 | Identificación del responsable asignado a cada caso | Mixto | T10.1 | 21 | Construido | «Responsable» en `/soporte`, `/soporte/gestion` y `/soporte/[id]`, con «Asignar responsable» para soporte (llega a la DEMO al cerrar la fase 10) | |
+| K.7 | Historial de atención y cierre de incidentes | Mixto | T10.1 | 21 | Construido | «Historial de atención y cierre» en `/soporte/[id]`, con cada evento, su autor y su fecha, y la pestaña «Historial» con la bitácora (llega a la DEMO al cerrar la fase 10) | |
 | K.8 | Soporte mínimo de lunes a viernes, en horario hábil, excluidos festivos | Servicio | T10.2 | 21 | Pendiente | | |
-| K.9 | Clasificación de incidentes en crítico, alto, medio y bajo | Mixto | T10.1 | 21 | Pendiente | | |
+| K.9 | Clasificación de incidentes en crítico, alto, medio y bajo | Mixto | T10.1 | 21 | Construido | «Nivel del incidente» en `/soporte/nuevo`, con la definición de cada nivel, y «Reclasificar» con motivo en `/soporte/[id]` (llega a la DEMO al cerrar la fase 10) | |
 | K.10 | Incidente crítico: respuesta máxima 4 horas hábiles y solución máxima 24 horas hábiles | Mixto | T10.2 | 21 | Pendiente | | |
 | K.11 | Incidente alto: respuesta máxima 8 horas hábiles y solución máxima 3 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |
 | K.12 | Incidente medio: respuesta máxima 1 día hábil y solución máxima 5 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |

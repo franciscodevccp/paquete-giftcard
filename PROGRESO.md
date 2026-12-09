@@ -71,7 +71,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T9.2 Los once reportes · H.1, H.2, H.3, H.4, H.5, H.6, H.7, H.8, H.9, H.10, H.11
 - [ ] T9.3 Exportación a Excel y PDF · H.12, H.13
 ### Fase 10. Soporte, entrega de información y ayuda (dom 13/12)
-- [ ] T10.1 Plataforma de tickets · K.2, K.3, K.4, K.5, K.6, K.7, K.9
+- [~] T10.1 Plataforma de tickets · K.2, K.3, K.4, K.5, K.6, K.7, K.9
 - [ ] T10.2 Niveles de servicio · K.8, K.10, K.11, K.12, K.13
 - [ ] T10.3 Avisos de mantención y disponibilidad · K.15, K.16, K.14, K.17, K.18
 - [ ] T10.4 Entrega de información al término · K.23, K.24, K.25, K.26, K.27
@@ -405,6 +405,21 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Supuesto: solo el carril 1 integra las ramas en `main`, en el equipo y sin subirlas, con la autorización de la persona.
   - Windows no borra con Git una copia de trabajo con `node_modules` (rutas largas). La copia temporal se vació con `robocopy` y una carpeta vacía (`/MIR`).
 - 08/12 · Carril 2 · `pnpm verificar` fallaba en todo carril: `tests/integracion/base-de-datos.test.ts` esperaba la base `giftcard_pruebas`, y en el carril 2 es `giftcard_c2_pruebas` (las otras 508 pruebas pasaban). Se corrigió solo esa prueba, en un commit aparte de la rama del carril 2: la base esperada sale de `carrilDeLaCopia()` (`tests/entorno-local.mts`). El carril 3 tiene la misma falla hasta que la corrección llegue a `main`.
+- 09/12 · Carril 2 · Plataforma de tickets (T10.1). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05` y `docs/06`:
+  - T10.1 queda `[~]`: faltan los adjuntos de K.4, que esperan el almacén de documentos de T4.1 (carril 1). Entonces se agrega `ticketId` a `Documento`, con su `CHECK` de vínculo, y la subida en `/soporte/nuevo` y en el detalle. K.4 sigue «Pendiente» hasta entonces.
+  - K.2 sigue «Pendiente»: la casilla de soporte está en `/soporte` y en el pie de página, y cada cambio escribe a quien registró el ticket y a su responsable con el adaptador de correo, pero el envío real llega con T7.3 (carril 4) y la clave de Resend (T0.7, persona).
+  - Tablas `ticket` y `ticket_evento`. La aplicación cambia del ticket solo su atención (privilegio por columna), y el historial es solo de inserción. Folio `TKT-AAAA-NNNNNN` con `folio_ticket()` y el disparador del año de su fecha, como las asignaciones. El caso C-15 lleva el folio fijo `TKT-DEMO-0001` (`registrarTicket` con la opción `folio`), que la base acepta como única otra forma.
+  - Supuestos (`docs/05`, sección 9): título de 5 a 150 caracteres y descripción de 10 a 4.000; el ticket es de la unidad principal de quien lo registra; quien lo registró comenta y reabre, y soporte con `soporte.gestionar` sobre la unidad del ticket asigna, responde, reclasifica, resuelve y cierra; un comentario a un ticket «En espera del usuario» lo devuelve a «En atención»; quien responde o resuelve un ticket sin responsable queda a cargo; solo se cierra un ticket Resuelto. Comentar y responder no comparan la versión, para no perder lo escrito; las demás acciones sí.
+  - El correo de cada cambio sale después de confirmar, sin el texto de la conversación y nunca a una cuenta inactiva. Si falla, el cambio queda y el error va al registro del servidor.
+  - Pruebas de extremo a extremo: `comoLaCuenta` (`tests/e2e/utilidades/preparar-datos.ts`) corre un servicio a nombre de una cuenta, con su bitácora. Comandos nuevos: `soporte`, `ticket` y `ticket-demo`.
+- 09/12 · Carril 2 · Avisos para tareas siguientes, derivados de T10.1:
+  - T10.2: los vencimientos (`respuestaVenceEn`, `solucionVenceEn`) y los indicadores de cumplimiento quedan nulos. T10.2 los calcula al registrar y al reclasificar, fija el cumplimiento al responder y al resolver, y los muestra en `/soporte`, `/soporte/gestion` y el detalle.
+  - T7.3 (carril 4): `notificarCambioDeTicket` (`src/server/servicios/correos-de-tickets.ts`) envía con `correo()` dentro de la petición, después de confirmar. Con el canal real, conviene pasarlo a la cola `correo.enviar`.
+  - T14.1: la semilla crea el caso C-15 a cargo de la cuenta `soporte`. Hoy lo crea en la base local la preparación de las pruebas de extremo a extremo, con dos cuentas propias del caso (`caso-c15@ejemplo.cl` y `soporte-c15@ejemplo.cl`), y no lo duplica.
+  - T14.2: el reinicio diario de la DEMO restaura los tickets y el caso C-15.
+  - Las pruebas de extremo a extremo de soporte crean en la base local, por corrida y perfil, una unidad bajo el Biobío, dos personas y dos tickets, y con `E2E_URL` se omiten.
+  - Para el carril 1: con cinco carriles, el equipo llegó al 93 % de CPU y a 0,6 GB de memoria libre, y la preparación de las pruebas (`tests/e2e/sesion.setup.ts`) no alcanzó a ingresar en 5 s mientras el servidor de desarrollo compilaba: falló dos veces seguidas. Pasó al levantar antes el servidor del carril (`pnpm entorno pnpm dev`) y abrir `/ingresar`, porque Playwright lo reutiliza. Evaluar un plazo mayor en esa espera, en el archivo común, que no se tocó.
+  - Para el carril 1: al cerrar T10.1, `pnpm verificar` dio 537 pruebas aprobadas y 1 fallida, de T3.4: «O.4 los registros anteriores a los documentos reciben los suyos al iniciar el servidor» (`tests/integracion/documentos.test.ts`) superó el plazo de 5 s de Vitest con el equipo cargado (la suite tardó 11,6 minutos). Pasó al repetir el archivo solo (12 de 12, 34 s). Si se repite, darle un plazo propio a esa prueba.
 
 ## Bitácora de sesiones
 
