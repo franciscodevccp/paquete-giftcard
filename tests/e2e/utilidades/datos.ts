@@ -142,3 +142,18 @@ export function prepararEntregaDePrueba(sufijo: string, clave: string, correo: s
     tarjeta: (numero: number) => `E2R-${sufijo}-${String(numero).padStart(2, '0')}`,
   };
 }
+
+/**
+ * Prepara la prueba de las alertas (T7.2): una unidad bajo el Biobío con una tarjeta que vence en 10
+ * días, entregada hoy a la responsable, y el motor de alertas ya corrió. La responsable ingresa con
+ * `clave` y tiene una notificación sin leer, la de «Tarjeta por vencer».
+ */
+export function prepararAlertasDePrueba(sufijo: string, clave: string) {
+  const tarjeta = preparar(['alertas', sufijo, clave]).trim();
+  return {
+    tarjeta,
+    correoDeLaResponsable: `responsable-alertas-${sufijo.toLowerCase()}@ejemplo.cl`,
+    unidad: `AL-${sufijo} · Unidad de alertas ${sufijo}`,
+    alerta: `Tarjeta por vencer: ${tarjeta}`,
+  };
+}

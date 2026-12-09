@@ -50,6 +50,8 @@ export type DefinicionDeAlerta = {
   severidad: SeveridadAlerta;
   /** Si el administrador puede desactivar su regla. La de la bitácora alterada no (`CHECK`). */
   seDesactiva: boolean;
+  /** Parámetro con su umbral en días, si tiene uno: se muestra y se cambia en su regla (T7.2). */
+  umbral: (typeof PARAMETROS_DE_LAS_ALERTAS)[number] | null;
   /** Valores con que se crea la regla: si avisa al responsable y a qué roles (por su nombre). */
   reglaInicial: { alResponsable: boolean; roles: readonly string[] };
   evaluar: (contexto: ContextoDeEvaluacion) => Promise<CondicionDeAlerta[]>;
@@ -149,6 +151,7 @@ const rendicionPendiente: DefinicionDeAlerta = {
   tipo: 'RENDICION_PENDIENTE',
   severidad: 'ADVERTENCIA',
   seDesactiva: true,
+  umbral: 'alerta.rendicion_pendiente_dias',
   reglaInicial: { alResponsable: true, roles: [ENCARGADO_REGIONAL] },
   async evaluar({ tx, hoy, parametros }) {
     const dias = parametros['alerta.rendicion_pendiente_dias'];
@@ -170,6 +173,7 @@ const plazoPorVencer: DefinicionDeAlerta = {
   tipo: 'PLAZO_POR_VENCER',
   severidad: 'ADVERTENCIA',
   seDesactiva: true,
+  umbral: 'rendicion.aviso_anticipacion_dias',
   reglaInicial: { alResponsable: true, roles: [] },
   async evaluar({ tx, hoy, parametros }) {
     const dias = parametros['rendicion.aviso_anticipacion_dias'];
@@ -193,6 +197,7 @@ const plazoVencido: DefinicionDeAlerta = {
   tipo: 'PLAZO_VENCIDO',
   severidad: 'CRITICA',
   seDesactiva: true,
+  umbral: null,
   reglaInicial: { alResponsable: true, roles: [ENCARGADO_REGIONAL] },
   async evaluar({ tx, hoy }) {
     const tarjetas = await tarjetasEntregadas(tx, { fechaLimiteRendicion: { lt: hoy } });
@@ -224,6 +229,7 @@ const tarjetaPorVencer: DefinicionDeAlerta = {
   tipo: 'TARJETA_POR_VENCER',
   severidad: 'ADVERTENCIA',
   seDesactiva: true,
+  umbral: 'tarjeta.aviso_vencimiento_dias',
   reglaInicial: { alResponsable: true, roles: [ENCARGADO_REGIONAL] },
   async evaluar({ tx, hoy, parametros }) {
     const dias = parametros['tarjeta.aviso_vencimiento_dias'];
@@ -274,6 +280,7 @@ const bitacoraAlterada: DefinicionDeAlerta = {
   tipo: 'BITACORA_ALTERADA',
   severidad: 'CRITICA',
   seDesactiva: false,
+  umbral: null,
   reglaInicial: { alResponsable: false, roles: ['Administrador de plataforma', 'Auditor'] },
   async evaluar({ tx }) {
     const ejecucion = await tx.ejecucionTarea.findFirst({

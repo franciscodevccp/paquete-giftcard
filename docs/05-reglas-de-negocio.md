@@ -388,6 +388,17 @@ Supuestos y decisiones de T7.1 (motor de alertas):
 - Alerta adicional «Bitácora alterada» (aviso de T1.6, RN-110): de la Dirección Nacional, para los roles «Administrador de plataforma» y «Auditor». Se genera cuando la última verificación diaria encuentra alterada la cadena de huellas, y se resuelve cuando una posterior la encuentra íntegra. Su regla no se desactiva: es un control de seguridad.
 - Los tipos que dependen de las rendiciones, los gastos y los saldos («Saldo por recuperar», «Saldo pendiente de devolución», «Observación sin subsanar» y «Revisión pendiente») se definen, con su regla, cuando existan sus modelos (fases 4 a 6).
 
+Supuestos y decisiones de T7.2 (centro de alertas y notificaciones):
+
+- RN-96: el centro de alertas muestra las alertas de las unidades en el alcance de `alertas.ver` del usuario. Nadie cierra una alerta a mano: se resuelve sola cuando su caso deja de cumplirse (RN-92), y la pestaña «Resueltas» la muestra con la fecha de resolución.
+- Cada alerta enlaza a su registro: la de una tarjeta, a su ficha, y «Bitácora alterada», a la bitácora. La página de destino comprueba su propio permiso y su alcance.
+- Filtro «Antigüedad» (supuesto): generadas hoy (día de Chile), en los últimos 7 días, hace más de 7 días y hace más de 30 días.
+- Las notificaciones son personales: cada persona ve, en la campana y en «Mis notificaciones», solo las suyas, y las marca como leídas, una o todas. La de otra persona responde «no encontrado». Abrir una notificación sin leer la marca como leída antes de llevar a su registro. Marcarlas queda en la bitácora, como toda acción.
+- La campana muestra el contador de las no leídas y las seis últimas (supuesto). Se actualiza al navegar y al abrirla, con `GET /api/notificaciones`, que exige sesión y `alertas.ver` y responde sin guardarse en el navegador.
+- RN-95: editar una regla exige `alertas.configurar` con alcance nacional, porque vale para toda la institución. Compara y aumenta su versión: si otra persona la cambió, pide recargar. Los roles destinatarios deben estar activos y dar `alertas.ver`; uno sin ese permiso no recibiría avisos. «Bitácora alterada» no se desactiva. El cambio rige desde la evaluación siguiente y queda en la bitácora con los valores anteriores y los nuevos.
+- Los umbrales y el recordatorio son parámetros (sección 11): la regla y la lista de reglas los muestran, y quien tiene `admin.parametros` los cambia ahí mismo, con la acción de los parámetros y su historial. Un cambio rige desde la evaluación siguiente.
+- Inicio muestra las alertas activas por tipo a quien tiene `alertas.ver`, con el enlace al centro de alertas.
+
 ## 7. Documentos (I.5 a I.8)
 
 | RN | Regla |

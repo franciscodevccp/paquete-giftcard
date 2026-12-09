@@ -143,7 +143,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
 | I.1 | Generación de alertas automáticas de rendiciones pendientes | Funcional | T0.6, T7.1, T7.2 | 16 | Pendiente | | |
-| I.2 | Alertas por vencimiento de plazos de rendición | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
+| I.2 | Alertas por vencimiento de plazos de rendición | Funcional | T7.1, T7.2 | 16 | Construido | «Plazo por vencer» y «Plazo vencido» en `/alertas`, que la tarea de cada hora genera sola con los días de los parámetros, que se cambian en `/administracion/alertas`; avisan al responsable y al encargado regional en la campana de notificaciones y en `/notificaciones` (llegan a la DEMO al cerrar la fase 7) | |
 | I.3 | Alertas por saldos pendientes de devolución | Funcional | T7.1, T7.2 | 16 | Pendiente | | |
 | I.4 | Alertas por observaciones pendientes de subsanación | Funcional | T5.3, T7.1, T7.2 | 16 | Pendiente | | |
 | I.5 | Almacenamiento de documentación electrónica | Funcional | T4.1, T8.1 | 18 | Pendiente | | |

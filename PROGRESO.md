@@ -60,7 +60,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T6.4 Cierre definitivo · A.2, O.4
 ### Fase 7. Alertas y notificaciones (vie 11/12)
 - [~] T7.1 Motor de alertas · F.6, F.7, I.1, I.2, I.3, I.4
-- [ ] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
+- [x] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
 - [ ] T7.3 Alertas por correo · O.14, K.2
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
 - [ ] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
@@ -425,6 +425,16 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Carril 1, T14.3: `docs/04` pide un índice en `tarjeta.fecha_limite_rendicion` que el esquema no tiene, y las tres alertas de plazos filtran por esa columna. Agregarlo (la tabla es del carril 1) y medir `alertas.evaluar` con el volumen de la prueba (plazo de 5 minutos).
   - Carril 2, T10.1: las notificaciones de tickets (K.2) pueden ser filas de `notificacion` sin `alertaId`, con un enlace interno, para que las muestre la campana de T7.2.
   - T14.2: el reinicio diario de la DEMO también restaura las reglas de alerta y vacía las alertas y las notificaciones.
+- 09/12 · Carril 4 · Centro de alertas y notificaciones (T7.2). Decisiones y supuestos, ya pasados a `docs/03`, `docs/05` y `docs/06`:
+  - `/alertas` (activas, contadas por tipo) y `/alertas/resueltas` muestran las alertas de las unidades del alcance de `alertas.ver` (RN-96), con búsqueda por título, filtros por tipo, unidad y antigüedad (generadas hoy, últimos 7 días, más de 7 y más de 30, supuesto), orden y paginación en el servidor. Cada alerta enlaza a su registro (`enlaceDeAlerta`, `src/lib/alertas.ts`). Inicio muestra las activas por tipo (`ContadoresDeAlertas`).
+  - La campana de la barra superior, a quien tiene `alertas.ver`: el contador de las no leídas y las seis últimas (supuesto). Se actualiza al navegar y al abrirla con `GET /api/notificaciones`, que exige sesión y `alertas.ver` y responde sin caché. `/notificaciones` tiene búsqueda, filtro por estado, «Marcar como leída» y «Marcar todas como leídas». Abrir una notificación sin leer la marca antes de navegar, para que la campana no la vuelva a contar. Cada persona ve y marca solo las suyas: la de otra responde «no encontrado».
+  - `/administracion/alertas` y la ficha `/administracion/alertas/[id]`, con «Historial»: editar una regla exige `alertas.configurar` nacional, compara y aumenta su versión, acepta solo roles activos que dan `alertas.ver` y no desactiva «Bitácora alterada». El umbral y el recordatorio son parámetros: quien tiene `admin.parametros` los cambia ahí mismo, con `editarParametro`, y el cambio rige desde la evaluación siguiente.
+  - El panel de la campana es el `Popover` de shadcn/ui (`src/components/ui/popover.tsx`), sobre `radix-ui`, que ya estaba en `docs/07`: no se agregó ninguna dependencia.
+  - Matriz: I.2 pasa a «Construido». F.6 e I.1 siguen «Pendiente» aunque «Rendición pendiente» ya se genera cada hora y se ve en las pantallas: falta que excluya las tarjetas con una rendición enviada (T4.4). F.7, I.3 e I.4 esperan sus tipos de alerta (fases 4 a 6); las pantallas de T7.2 los mostrarán sin cambios cuando el motor los defina, con su enlace en `enlaceDeAlerta`.
+- 09/12 · Carril 4 · Avisos para tareas siguientes, derivados de T7.2:
+  - Carril 1: `/inicio` suma la sección «Alertas activas». Los pendientes y los accesos directos se agregan sin quitarla.
+  - Carril 2, T10.1: una notificación de ticket (fila de `notificacion` con `url` interna y sin `alertaId`) aparece sola en la campana y en `/notificaciones`, y se marca como leída con las mismas acciones (`src/server/acciones/alertas.ts`).
+  - T14.3: medir `/alertas`, sus contadores y la campana con el volumen de la prueba. Filtran por la ruta de la unidad con `startsWith`, como el resto de los listados, y usan los índices (`estado`, `unidad_id`) y (`tipo`, `estado`) de `alerta`.
 
 ## Bitácora de sesiones
 

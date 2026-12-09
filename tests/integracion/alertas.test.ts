@@ -1,12 +1,14 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { TipoAlerta } from '@/generated/prisma/client';
+import type { EstadoAlerta, TipoAlerta } from '@/generated/prisma/client';
 import { inicioDelDiaDe } from '@/lib/fechas';
+import { leerParametrosDeListado } from '@/lib/listados';
 import {
   crearClienteDeAcciones,
   transaccionDeLaAplicacion,
   type ContextoDeUsuario,
 } from '@/server/acciones/cliente';
+import { accionesDeAlertas } from '@/server/acciones/definiciones/alertas';
 import { accionesDeAsignaciones } from '@/server/acciones/definiciones/asignaciones';
 import { accionesDeCatalogosDeAdquisicion } from '@/server/acciones/definiciones/catalogos-de-adquisicion';
 import { accionesDeConfiguracion } from '@/server/acciones/definiciones/configuracion';
@@ -16,6 +18,18 @@ import { DEFINICIONES_DE_ALERTA } from '@/server/alertas/definiciones';
 import { evaluarAlertas } from '@/server/alertas/motor';
 import { bitacoraDeLaAplicacion } from '@/server/auditoria/bitacora';
 import { sincronizarConfiguracion } from '@/server/configuracion/sincronizar';
+import {
+  contadoresDeAlertas,
+  LISTADO_DE_ALERTAS,
+  LISTADO_DE_NOTIFICACIONES,
+  listarAlertas,
+  listarNotificaciones,
+  listarReglasDeAlerta,
+  obtenerReglaDeAlerta,
+  opcionesDelCentroDeAlertas,
+  resumenDeNotificaciones,
+  rolesParaDestinatarios,
+} from '@/server/consultas/alertas';
 import { db } from '@/server/db';
 import type { ResultadoDeAccion } from '@/server/errores';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
@@ -54,6 +68,7 @@ type Catalogos = { proveedorId: string; origenId: string; imputacionId: string; 
 
 let nacional: Unidad;
 let r08: Unidad;
+let r16: Unidad;
 let residencia: Unidad;
 let administracion: Persona;
 let auditora: Persona;
@@ -73,7 +88,7 @@ beforeEach(async () => {
   await db.$transaction((tx) => sincronizarConfiguracion(tx));
   nacional = await unidad('NAC');
   r08 = await unidad('R08');
-  const r16 = await unidad('R16');
+  r16 = await unidad('R16');
   administracion = await persona('Administración de prueba', 'administracion@ejemplo.cl');
   residencia = await crearResidencia('RF-041');
   auditora = await persona('Auditora de prueba', 'auditora@ejemplo.cl');
@@ -174,6 +189,9 @@ function accionesComo(usuario: ContextoDeUsuario) {
     registrarEntrega: definirAccion(accionesDeAsignaciones.registrarEntrega),
     anularAsignacion: definirAccion(accionesDeAsignaciones.anularAsignacion),
     editarParametro: definirAccion(accionesDeConfiguracion.editarParametro),
+    editarReglaDeAlerta: definirAccion(accionesDeAlertas.editarReglaDeAlerta),
+    marcarNotificacionLeida: definirAccion(accionesDeAlertas.marcarNotificacionLeida),
+    marcarTodas: definirAccion(accionesDeAlertas.marcarTodasLasNotificacionesLeidas),
   };
 }
 
@@ -249,8 +267,12 @@ async function crearCatalogos(): Promise<Catalogos> {
   return { proveedorId, origenId, imputacionId, cuentaId };
 }
 
-/** Registra una tarjeta Disponible de $50.000 en el Biobío. */
-async function registrar(identificador: string, fechaVencimiento = '2027-06-30'): Promise<Tarjeta> {
+/** Registra una tarjeta Disponible de $50.000 en el Biobío, o en la unidad indicada. */
+async function registrar(
+  identificador: string,
+  fechaVencimiento = '2027-06-30',
+  custodia: Unidad = r08,
+): Promise<Tarjeta> {
   const { id } = datos(
     await accionesComo(contexto(gestion, ['tarjetas.ver', 'tarjetas.crear'])).registrarTarjeta({
       identificador,
@@ -261,7 +283,7 @@ async function registrar(identificador: string, fechaVencimiento = '2027-06-30')
       cuentaContableId: catalogos.cuentaId,
       fechaAdquisicion: '2026-10-25',
       fechaVencimiento,
-      unidadCustodiaId: r08.id,
+      unidadCustodiaId: custodia.id,
     }),
   );
   return { id, identificador };
@@ -933,5 +955,548 @@ describe('F.6 F.7 I.1 a I.4 motor de alertas', () => {
         data: { tipo: 'PLAZO_POR_VENCER' },
       }),
     ).rejects.toThrow(/permission denied/);
+  });
+});
+
+// Centro de alertas, notificaciones y reglas (T7.2)
+
+function rechazo<T>(resultado: ResultadoDeAccion<T>) {
+  if (resultado.ok) throw new Error('Se esperaba que la acción se rechazara.');
+  return resultado.error;
+}
+
+/** Ve las alertas con el alcance indicado, como los roles iniciales que dan `alertas.ver`. */
+function quienVeAlertas(quien: Persona, alcance: readonly string[]): ContextoDeUsuario {
+  return contexto(quien, ['alertas.ver'], alcance);
+}
+
+function administraLasAlertas(): ContextoDeUsuario {
+  return contexto(administracion, ['alertas.ver', 'alertas.configurar']);
+}
+
+async function centro(
+  usuario: ContextoDeUsuario,
+  busqueda: Record<string, string> = {},
+  estado: EstadoAlerta = 'ACTIVA',
+) {
+  const { filas, total } = await listarAlertas(
+    usuario,
+    estado,
+    leerParametrosDeListado(busqueda, LISTADO_DE_ALERTAS),
+  );
+  expect(filas).toHaveLength(total);
+  return filas.map(({ titulo }) => titulo).sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+async function regla(tipo: TipoAlerta) {
+  return db.reglaAlerta.findUniqueOrThrow({
+    where: { tipo },
+    select: { id: true, version: true },
+  });
+}
+
+async function rolId(nombre: string): Promise<string> {
+  const { id } = await db.rol.findUniqueOrThrow({ where: { nombre }, select: { id: true } });
+  return id;
+}
+
+/**
+ * Alertas de dos regiones el 27-11-2026: en el Biobío, «Tarjeta por vencer» de una tarjeta sin
+ * entregar y, de una tarjeta entregada el 02-11 a la directora, «Plazo por vencer» (plazo 02-12) y
+ * «Rendición pendiente» (más de 15 días); en Ñuble, «Tarjeta por vencer».
+ */
+async function alertasDeDosRegiones() {
+  const porVencer = await registrar('GC-CENTRO-0001', '2026-12-10');
+  const deNuble = await registrar('GC-CENTRO-0002', '2026-12-15', r16);
+  const entregada = await registrar('GC-CENTRO-0003');
+  await entregar(entregada);
+  vi.setSystemTime(en('2026-11-27'));
+  await evaluar();
+  return { porVencer, deNuble, entregada };
+}
+
+describe('F.6 F.7 I.1 a I.4 centro de alertas', () => {
+  test('F.6 I.1 I.2 RN-96 el centro muestra las alertas activas de las unidades a cargo del usuario, contadas por tipo, y cada una enlaza a su registro', async () => {
+    const { porVencer, deNuble, entregada } = await alertasDeDosRegiones();
+    const delBiobio = quienVeAlertas(encargado, BIOBIO);
+    const deTodoElPais = quienVeAlertas(gestion, TODO_EL_PAIS);
+
+    expect(await centro(delBiobio)).toEqual([
+      'Plazo de rendición por vencer: GC-CENTRO-0003',
+      'Rendición pendiente: GC-CENTRO-0003',
+      'Tarjeta por vencer: GC-CENTRO-0001',
+    ]);
+    expect(await centro(quienVeAlertas(encargadaDeNuble, ['/nac/r16/']))).toEqual([
+      'Tarjeta por vencer: GC-CENTRO-0002',
+    ]);
+    expect(await centro(deTodoElPais)).toHaveLength(4);
+
+    const { filas } = await listarAlertas(
+      deTodoElPais,
+      'ACTIVA',
+      leerParametrosDeListado({}, LISTADO_DE_ALERTAS),
+    );
+    expect(Object.fromEntries(filas.map((fila) => [fila.titulo, fila.enlace]))).toEqual({
+      'Tarjeta por vencer: GC-CENTRO-0001': `/tarjetas/${porVencer.id}`,
+      'Tarjeta por vencer: GC-CENTRO-0002': `/tarjetas/${deNuble.id}`,
+      'Plazo de rendición por vencer: GC-CENTRO-0003': `/tarjetas/${entregada.id}`,
+      'Rendición pendiente: GC-CENTRO-0003': `/tarjetas/${entregada.id}`,
+    });
+    expect(filas.find((fila) => fila.titulo.startsWith('Rendición'))).toMatchObject({
+      tipo: 'Rendición pendiente',
+      severidad: { etiqueta: 'Advertencia', tono: 'advertencia' },
+      unidad: 'RF-041 · Residencia Familiar RF-041',
+      responsable: directora.nombre,
+      generadaEn: en('2026-11-27'),
+      ultimoAvisoEn: en('2026-11-27'),
+      resueltaEn: null,
+    });
+
+    const contados = (lista: Awaited<ReturnType<typeof contadoresDeAlertas>>) =>
+      lista.map(({ nombre, total }) => [nombre, total]);
+    expect(contados(await contadoresDeAlertas(delBiobio))).toEqual([
+      ['Rendición pendiente', 1],
+      ['Plazo por vencer', 1],
+      ['Tarjeta por vencer', 1],
+    ]);
+    expect(contados(await contadoresDeAlertas(deTodoElPais))).toEqual([
+      ['Rendición pendiente', 1],
+      ['Plazo por vencer', 1],
+      ['Tarjeta por vencer', 2],
+    ]);
+
+    // Las opciones de los filtros: los tipos que evalúa la plataforma y las unidades con alertas.
+    const opciones = await opcionesDelCentroDeAlertas(delBiobio);
+    expect(opciones.tipos.map(({ etiqueta }) => etiqueta)).toEqual([
+      'Rendición pendiente',
+      'Plazo por vencer',
+      'Plazo vencido',
+      'Tarjeta por vencer',
+      'Bitácora alterada',
+    ]);
+    expect(opciones.unidades.map(({ etiqueta }) => etiqueta)).toEqual([
+      'R08 · Dirección Regional del Biobío',
+      'RF-041 · Residencia Familiar RF-041',
+    ]);
+
+    // Sin «alertas.ver», el centro no responde.
+    const sinPermiso = contexto(encargado, ['tarjetas.ver'], BIOBIO);
+    await expect(centro(sinPermiso)).rejects.toMatchObject({ tipo: 'SIN_PERMISO' });
+    await expect(contadoresDeAlertas(sinPermiso)).rejects.toMatchObject({ tipo: 'SIN_PERMISO' });
+  });
+
+  test('F.6 I.1 RN-92 RN-96 el centro filtra por tipo, unidad, antigüedad y texto, y la pestaña «Resueltas» muestra las que se resolvieron solas', async () => {
+    await alertasDeDosRegiones();
+    const deTodoElPais = quienVeAlertas(gestion, TODO_EL_PAIS);
+    const delBiobio = quienVeAlertas(encargado, BIOBIO);
+
+    expect(await centro(deTodoElPais, { tipo: 'TARJETA_POR_VENCER' })).toEqual([
+      'Tarjeta por vencer: GC-CENTRO-0001',
+      'Tarjeta por vencer: GC-CENTRO-0002',
+    ]);
+    expect(await centro(deTodoElPais, { unidad: r16.id })).toEqual([
+      'Tarjeta por vencer: GC-CENTRO-0002',
+    ]);
+    // Una unidad fuera del alcance no muestra nada.
+    expect(await centro(delBiobio, { unidad: r16.id })).toEqual([]);
+    expect(await centro(deTodoElPais, { q: 'centro-0003' })).toEqual([
+      'Plazo de rendición por vencer: GC-CENTRO-0003',
+      'Rendición pendiente: GC-CENTRO-0003',
+    ]);
+    expect(await centro(deTodoElPais, { antiguedad: 'HOY' })).toHaveLength(4);
+    expect(await centro(deTodoElPais, { antiguedad: 'MAS_DE_7' })).toEqual([]);
+
+    // El 05-12 venció el plazo: «Plazo por vencer» se resolvió sola y nació «Plazo vencido».
+    vi.setSystemTime(en('2026-12-05'));
+    await evaluar();
+    expect(await centro(deTodoElPais, {}, 'RESUELTA')).toEqual([
+      'Plazo de rendición por vencer: GC-CENTRO-0003',
+    ]);
+    const { filas } = await listarAlertas(
+      deTodoElPais,
+      'RESUELTA',
+      leerParametrosDeListado({}, LISTADO_DE_ALERTAS),
+    );
+    expect(filas[0]?.resueltaEn).toEqual(en('2026-12-05'));
+    expect(await centro(deTodoElPais, { antiguedad: 'SEMANA' })).toEqual([
+      'Plazo de rendición vencido: GC-CENTRO-0003',
+    ]);
+    expect(await centro(deTodoElPais, { antiguedad: 'MAS_DE_7' })).toHaveLength(3);
+    expect(await centro(deTodoElPais, { antiguedad: 'MAS_DE_30' })).toEqual([]);
+    expect(await centro(quienVeAlertas(encargadaDeNuble, ['/nac/r16/']), {}, 'RESUELTA')).toEqual(
+      [],
+    );
+  });
+});
+
+describe('I.1 notificaciones', () => {
+  test('I.1 cada persona ve sus notificaciones en la campana y en «Mis notificaciones», y las marca como leídas, una o todas, con su evento en la bitácora', async () => {
+    await alertasDeDosRegiones();
+    const deLaDirectora = contexto(directora, ['alertas.ver'], ['/nac/r08/rf-041/']);
+    const delEncargado = quienVeAlertas(encargado, BIOBIO);
+
+    const campana = await resumenDeNotificaciones(deLaDirectora);
+    expect(campana?.noLeidas).toBe(2);
+    expect(campana?.ultimas.map(({ titulo, leida }) => [titulo, leida]).sort()).toEqual([
+      ['Plazo de rendición por vencer: GC-CENTRO-0003', false],
+      ['Rendición pendiente: GC-CENTRO-0003', false],
+    ]);
+    expect(campana?.ultimas[0]?.creadaEn).toBe(en('2026-11-27').toISOString());
+
+    const lista = (usuario: ContextoDeUsuario, busqueda: Record<string, string> = {}) =>
+      listarNotificaciones(usuario, leerParametrosDeListado(busqueda, LISTADO_DE_NOTIFICACIONES));
+    expect(await lista(deLaDirectora)).toMatchObject({ total: 2, noLeidas: 2 });
+    expect(await lista(deLaDirectora, { lectura: 'LEIDAS' })).toMatchObject({ total: 0 });
+    expect((await lista(deLaDirectora, { q: 'pendiente' })).filas).toHaveLength(1);
+    // El encargado regional recibe «Rendición pendiente» y las dos «Tarjeta por vencer» del Biobío.
+    const delEncargadoAntes = await lista(delEncargado);
+    expect(delEncargadoAntes.noLeidas).toBe(2);
+
+    const pendiente = (await lista(deLaDirectora, { q: 'pendiente' })).filas[0]!;
+    datos(
+      await accionesComo(deLaDirectora).marcarNotificacionLeida({ notificacionId: pendiente.id }),
+    );
+    expect(await lista(deLaDirectora, { lectura: 'LEIDAS' })).toMatchObject({
+      total: 1,
+      noLeidas: 1,
+    });
+    expect((await resumenDeNotificaciones(deLaDirectora))?.noLeidas).toBe(1);
+    // Marcarla de nuevo no cambia la fecha en que se leyó.
+    const { leidaEn } = await db.notificacion.findUniqueOrThrow({ where: { id: pendiente.id } });
+    vi.setSystemTime(en('2026-11-27', '13:00'));
+    datos(
+      await accionesComo(deLaDirectora).marcarNotificacionLeida({ notificacionId: pendiente.id }),
+    );
+    expect(
+      (await db.notificacion.findUniqueOrThrow({ where: { id: pendiente.id } })).leidaEn,
+    ).toEqual(leidaEn);
+
+    // La notificación de otra persona no existe para quien no la recibió.
+    const ajena = delEncargadoAntes.filas[0]!;
+    expect(
+      rechazo(
+        await accionesComo(deLaDirectora).marcarNotificacionLeida({ notificacionId: ajena.id }),
+      ),
+    ).toMatchObject({ tipo: 'NO_ENCONTRADO' });
+    expect(
+      (await db.notificacion.findUniqueOrThrow({ where: { id: ajena.id } })).leidaEn,
+    ).toBeNull();
+
+    expect(datos(await accionesComo(deLaDirectora).marcarTodas({}))).toEqual({ marcadas: 1 });
+    expect((await resumenDeNotificaciones(deLaDirectora))?.noLeidas).toBe(0);
+    expect((await lista(delEncargado)).noLeidas).toBe(2);
+
+    const eventos = await db.eventoAuditoria.findMany({
+      where: { modulo: 'alertas', resultado: 'OK' },
+      orderBy: { id: 'asc' },
+      select: {
+        usuarioId: true,
+        accion: true,
+        entidadTipo: true,
+        entidadId: true,
+        descripcion: true,
+        datosDespues: true,
+      },
+    });
+    expect(eventos).toEqual([
+      {
+        usuarioId: directora.id,
+        accion: 'MARCAR_LEIDA',
+        entidadTipo: 'Notificacion',
+        entidadId: pendiente.id,
+        descripcion: 'Marcó como leída la notificación «Rendición pendiente: GC-CENTRO-0003»',
+        datosDespues: null,
+      },
+      expect.objectContaining({ accion: 'MARCAR_LEIDA', entidadId: pendiente.id }),
+      {
+        usuarioId: directora.id,
+        accion: 'MARCAR_TODAS_LEIDAS',
+        entidadTipo: null,
+        entidadId: null,
+        descripcion: 'Marcó como leída 1 notificación',
+        datosDespues: { notificaciones: 1 },
+      },
+    ]);
+  });
+
+  test('I.1 sin «alertas.ver» no hay campana ni notificaciones, y las acciones responden «sin permiso»', async () => {
+    await alertasDeDosRegiones();
+    const sinPermiso = contexto(directora, ['tarjetas.ver'], ['/nac/r08/rf-041/']);
+    const suya = await db.notificacion.findFirstOrThrow({ where: { usuarioId: directora.id } });
+
+    expect(await resumenDeNotificaciones(sinPermiso)).toBeNull();
+    await expect(
+      listarNotificaciones(sinPermiso, leerParametrosDeListado({}, LISTADO_DE_NOTIFICACIONES)),
+    ).rejects.toMatchObject({ tipo: 'SIN_PERMISO' });
+    expect(
+      rechazo(await accionesComo(sinPermiso).marcarNotificacionLeida({ notificacionId: suya.id })),
+    ).toMatchObject({ tipo: 'SIN_PERMISO' });
+    expect(rechazo(await accionesComo(sinPermiso).marcarTodas({}))).toMatchObject({
+      tipo: 'SIN_PERMISO',
+    });
+    expect(await db.notificacion.count({ where: { leidaEn: { not: null } } })).toBe(0);
+  });
+});
+
+describe('I.1 RN-95 reglas de alerta', () => {
+  test('I.1 RN-95 las reglas se listan con su estado, su umbral, sus canales y sus destinatarios, y el umbral cambia con su parámetro', async () => {
+    const admin = administraLasAlertas();
+    const { reglas, recordatorio } = await listarReglasDeAlerta(admin);
+    expect(
+      reglas.map(({ nombre, activa, umbral, canales, destinatarios }) => ({
+        nombre,
+        activa,
+        umbral,
+        canales,
+        destinatarios,
+      })),
+    ).toEqual([
+      {
+        nombre: 'Rendición pendiente',
+        activa: true,
+        umbral: '15 días',
+        canales: 'Plataforma y correo',
+        destinatarios: ['Responsable', 'Encargado regional'],
+      },
+      {
+        nombre: 'Plazo por vencer',
+        activa: true,
+        umbral: '5 días',
+        canales: 'Plataforma y correo',
+        destinatarios: ['Responsable'],
+      },
+      {
+        nombre: 'Plazo vencido',
+        activa: true,
+        umbral: null,
+        canales: 'Plataforma y correo',
+        destinatarios: ['Responsable', 'Encargado regional'],
+      },
+      {
+        nombre: 'Tarjeta por vencer',
+        activa: true,
+        umbral: '30 días',
+        canales: 'Plataforma y correo',
+        destinatarios: ['Responsable', 'Encargado regional'],
+      },
+      {
+        nombre: 'Bitácora alterada',
+        activa: true,
+        umbral: null,
+        canales: 'Plataforma y correo',
+        destinatarios: ['Administrador de plataforma', 'Auditor'],
+      },
+    ]);
+    expect(recordatorio.valor).toBe('3 días');
+
+    const porVencer = await obtenerReglaDeAlerta(admin, (await regla('TARJETA_POR_VENCER')).id);
+    const parametro = await db.parametro.findUniqueOrThrow({
+      where: { clave: 'tarjeta.aviso_vencimiento_dias' },
+      select: { id: true, nombre: true },
+    });
+    expect(porVencer).toMatchObject({ seDesactiva: true, parametroDelUmbral: parametro });
+    expect(await obtenerReglaDeAlerta(admin, (await regla('BITACORA_ALTERADA')).id)).toMatchObject({
+      seDesactiva: false,
+      parametroDelUmbral: null,
+    });
+
+    await editarParametro('tarjeta.aviso_vencimiento_dias', '45');
+    await editarParametro('alerta.recordatorio_cada_dias', '1');
+    const despues = await listarReglasDeAlerta(admin);
+    expect(despues.reglas.find(({ tipo }) => tipo === 'TARJETA_POR_VENCER')?.umbral).toBe(
+      '45 días',
+    );
+    expect(despues.recordatorio.valor).toBe('1 día');
+
+    // Los roles que se ofrecen como destinatarios: los activos que ven alertas.
+    expect((await rolesParaDestinatarios(admin)).map(({ etiqueta }) => etiqueta)).toEqual([
+      'Administrador de plataforma',
+      'Aprobador',
+      'Auditor',
+      'Encargado regional',
+      'Gestión nacional',
+      'Responsable de rendición',
+      'Revisor',
+    ]);
+  });
+
+  test('I.1 RN-94 RN-95 editar una regla cambia su estado, sus canales, el aviso al responsable y sus roles, deja su evento en la bitácora y rige desde la evaluación siguiente', async () => {
+    const admin = administraLasAlertas();
+    const { id, version } = await regla('TARJETA_POR_VENCER');
+    const gestionNacional = await rolId('Gestión nacional');
+
+    expect(
+      datos(
+        await accionesComo(admin).editarReglaDeAlerta({
+          id,
+          version,
+          activa: true,
+          canalPlataforma: true,
+          canalCorreo: false,
+          alResponsable: false,
+          roles: [gestionNacional],
+        }),
+      ),
+    ).toEqual({ id });
+    expect(
+      await db.reglaAlerta.findUniqueOrThrow({
+        where: { id },
+        select: {
+          canalCorreo: true,
+          alResponsable: true,
+          version: true,
+          actualizadoPorId: true,
+          actualizadoEn: true,
+          roles: { select: { rol: { select: { nombre: true } } } },
+        },
+      }),
+    ).toEqual({
+      canalCorreo: false,
+      alResponsable: false,
+      version: version + 1,
+      actualizadoPorId: administracion.id,
+      actualizadoEn: en('2026-11-02'),
+      roles: [{ rol: { nombre: 'Gestión nacional' } }],
+    });
+    expect(await obtenerReglaDeAlerta(admin, id)).toMatchObject({
+      canales: 'Plataforma',
+      destinatarios: ['Gestión nacional'],
+      actualizadoPor: administracion.nombre,
+    });
+    expect(
+      await db.eventoAuditoria.findMany({
+        where: { modulo: 'alertas' },
+        select: {
+          accion: true,
+          resultado: true,
+          entidadTipo: true,
+          entidadId: true,
+          entidadFolio: true,
+          descripcion: true,
+          datosAntes: true,
+          datosDespues: true,
+        },
+      }),
+    ).toEqual([
+      {
+        accion: 'EDITAR',
+        resultado: 'OK',
+        entidadTipo: 'ReglaAlerta',
+        entidadId: id,
+        entidadFolio: 'Tarjeta por vencer',
+        descripcion: 'Editó la regla de alerta «Tarjeta por vencer»',
+        datosAntes: {
+          canalCorreo: true,
+          alResponsable: true,
+          rolesDestinatarios: ['Encargado regional'],
+        },
+        datosDespues: {
+          canalCorreo: false,
+          alResponsable: false,
+          rolesDestinatarios: ['Gestión nacional'],
+        },
+      },
+    ]);
+
+    // La evaluación siguiente avisa a Gestión nacional, y no al encargado ni a la responsable.
+    const tarjeta = await registrar('GC-REGLA-0001', '2026-11-20');
+    await entregar(tarjeta);
+    await evaluar();
+    const [alerta] = await activas('TARJETA_POR_VENCER');
+    expect(await avisos(alerta!.id)).toEqual([
+      { nombre: gestion.nombre, titulo: 'Tarjeta por vencer: GC-REGLA-0001' },
+    ]);
+
+    // Desactivada, resuelve la suya en la evaluación siguiente.
+    datos(
+      await accionesComo(admin).editarReglaDeAlerta({
+        id,
+        version: version + 1,
+        activa: false,
+        canalPlataforma: true,
+        canalCorreo: false,
+        alResponsable: false,
+        roles: [gestionNacional],
+      }),
+    );
+    vi.setSystemTime(en('2026-11-02', '13:00'));
+    await evaluar();
+    expect(await activas('TARJETA_POR_VENCER')).toEqual([]);
+  });
+
+  test('I.1 RN-95 editar una regla exige «alertas.configurar» con alcance nacional, rechaza un cambio simultáneo y solo acepta roles activos que ven alertas', async () => {
+    const { id, version } = await regla('RENDICION_PENDIENTE');
+    const cambio = {
+      id,
+      version,
+      activa: false,
+      canalPlataforma: true,
+      canalCorreo: false,
+      alResponsable: true,
+      roles: [] as string[],
+    };
+
+    // Sin permiso y con alcance regional: «sin permiso», porque la regla vale para todo el país.
+    expect(
+      rechazo(await accionesComo(quienVeAlertas(encargado, BIOBIO)).editarReglaDeAlerta(cambio)),
+    ).toMatchObject({ tipo: 'SIN_PERMISO' });
+    const regional = contexto(encargado, ['alertas.ver', 'alertas.configurar'], BIOBIO);
+    expect(rechazo(await accionesComo(regional).editarReglaDeAlerta(cambio))).toMatchObject({
+      tipo: 'SIN_PERMISO',
+    });
+    expect(await obtenerReglaDeAlerta(regional, id)).toBeNull();
+    await expect(listarReglasDeAlerta(regional)).rejects.toMatchObject({ tipo: 'SIN_PERMISO' });
+
+    const admin = accionesComo(administraLasAlertas());
+    expect(
+      rechazo(
+        await admin.editarReglaDeAlerta({ ...cambio, id: '0193b2a4-0000-7000-8000-000000000000' }),
+      ),
+    ).toMatchObject({ tipo: 'NO_ENCONTRADO' });
+
+    // Solo roles activos que dan «alertas.ver».
+    const soporte = await rolId('Soporte del proveedor');
+    const inactivo = await db.rol.create({
+      data: {
+        nombre: 'Rol desactivado de prueba',
+        activo: false,
+        permisos: { create: { permiso: { connect: { clave: 'alertas.ver' } } } },
+      },
+      select: { id: true },
+    });
+    for (const roles of [[soporte], [inactivo.id]]) {
+      expect(rechazo(await admin.editarReglaDeAlerta({ ...cambio, roles }))).toMatchObject({
+        tipo: 'VALIDACION',
+        campos: {
+          roles: [
+            'Elija roles activos que puedan ver alertas. Recargue la página e intente de nuevo.',
+          ],
+        },
+      });
+    }
+
+    // «Bitácora alterada» es un control de seguridad: no se desactiva.
+    const bitacora = await regla('BITACORA_ALTERADA');
+    expect(
+      rechazo(
+        await admin.editarReglaDeAlerta({ ...cambio, id: bitacora.id, version: bitacora.version }),
+      ),
+    ).toMatchObject({
+      tipo: 'VALIDACION',
+      campos: {
+        activa: ['La alerta «Bitácora alterada» no se desactiva: es un control de seguridad.'],
+      },
+    });
+
+    // Dos personas con el mismo formulario abierto: la segunda recibe el aviso de cambio simultáneo.
+    datos(await admin.editarReglaDeAlerta(cambio));
+    expect(rechazo(await admin.editarReglaDeAlerta({ ...cambio, activa: true }))).toMatchObject({
+      tipo: 'CONFLICTO',
+    });
+    expect(await db.reglaAlerta.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      activa: false,
+      version: version + 1,
+    });
+    expect(await db.reglaAlertaRol.count({ where: { reglaId: id } })).toBe(0);
   });
 });
