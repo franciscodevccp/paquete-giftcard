@@ -233,6 +233,17 @@ Flujos de la semilla (supuesto S-07):
 - **General:** nivel 1, Revisor de la Dirección Regional; nivel 2, Aprobador de la Dirección Regional.
 - **Monto alto:** para rendiciones sobre un monto configurable, agrega un nivel 3 con Aprobador nacional.
 
+Desde T5.1, «General» tiene la prioridad 1 y no tiene condiciones: «Revisión regional» y «Aprobación regional», esta con firma. «Monto alto» tiene la prioridad 10 y rige desde $500.000 de total declarado: los mismos dos niveles, el segundo sin firma, y «Aprobación nacional», con firma. Todos los niveles tienen 5 días hábiles. La semilla los crea solo si no hay flujos, para no pisar los cambios del administrador.
+
+Supuestos de T5.1 (regla 13):
+
+- Las condiciones miran la unidad del responsable que rinde, su tipo y su región, y el total declarado de la rendición. El rango de montos incluye sus dos extremos. Un flujo se aplica si la rendición cumple todas sus condiciones; sin condiciones, es general.
+- Gana la prioridad mayor. Dos flujos activos no comparten la prioridad, y la base lo sostiene. Un flujo general de mayor prioridad deja sin efecto a los activos de menor prioridad: la pantalla lo avisa.
+- RN-50, «siempre un flujo general»: no se crea un flujo con condiciones si no hay un general activo, y al único general activo no se le ponen condiciones ni se desactiva. Si al enviar no corresponde ningún flujo, la rendición no se envía y el mensaje pide revisar los flujos.
+- El alcance de un nivel dice dónde tiene el rol quien lo resuelve, respecto de la unidad de la rendición: «Misma unidad», en esa unidad; «Dirección Regional», en su dirección regional; «Nacional», con alcance nacional. T5.2 lo aplica a la bandeja.
+- El límite de $500.000 de «Monto alto» es un supuesto: deja los casos de la DEMO, con tarjetas de $50.000 y $100.000, en el flujo general de dos niveles. El administrador lo cambia editando el flujo.
+- Desactivar un flujo no cambia las rendiciones que ya lo usan. Para reactivarlo, su prioridad debe estar libre entre los activos y los roles de sus niveles, activos.
+
 ### 4.2 Acciones de quien revisa
 
 | RN | Acción | Efecto | Requisito |

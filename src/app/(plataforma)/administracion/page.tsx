@@ -69,6 +69,14 @@ const SECCIONES: readonly {
     permiso: 'admin.parametros',
     nacional: true,
   },
+  {
+    titulo: 'Flujos de aprobación',
+    descripcion:
+      'Niveles de revisión y aprobación de las rendiciones, con sus condiciones y su prioridad.',
+    ruta: '/administracion/flujos',
+    permiso: 'admin.flujos',
+    nacional: true,
+  },
 ];
 
 /** Administración: entrada a las secciones que permite el perfil del usuario. */

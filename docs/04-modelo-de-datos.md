@@ -341,10 +341,15 @@ Una tarjeta tiene como máximo una rendición abierta (`BORRADOR`, `EN_REVISION`
 
 | Entidad | Campos |
 |---|---|
-| `FlujoAprobacion` | `nombre`, `activo`, `prioridad`, `tipoUnidad` (opcional), `regionCodigo` (opcional), `montoDesde`, `montoHasta` |
+| `FlujoAprobacion` | `nombre`, `activo`, `prioridad`, `tipoUnidad` (opcional), `regionCodigo` (opcional), `montoDesde` (opcional), `montoHasta` (opcional), `version`, `creadoPorId` (vacío si lo creó la semilla), `creadoEn`, `actualizadoEn` |
 | `NivelFlujo` | `flujoId`, `orden`, `nombre`, `rolId`, `alcance` (`MISMA_UNIDAD`, `DIRECCION_REGIONAL`, `NACIONAL`), `plazoDiasHabiles`, `requiereFirma` |
 
-Requisitos G.1, L.3 y J.12.
+Requisitos G.1, L.3 y J.12. Reglas y supuestos de T5.1 (las reglas de la elección están en `docs/05`, sección 4.1):
+
+- Supuestos de formato: el nombre del flujo y el de cada nivel, de 3 a 80 caracteres, y el del flujo, único sin distinguir mayúsculas (índice sobre `lower(nombre)`). Prioridad de 1 a 999, única entre los flujos activos (índice único parcial). De 2 a 10 niveles, cada uno con un plazo de 1 a 60 días hábiles. Montos en pesos, mayores que cero, y `montoHasta` no menor que `montoDesde`.
+- La base sostiene con `CHECK` la prioridad, la región (de `01` a `16`), los montos, el orden desde 1 y el plazo positivo. Un disparador diferido hasta confirmar la transacción exige que todo flujo tenga dos o más niveles, numerados desde 1 y sin saltos (RN-49).
+- Un flujo no se borra: se desactiva y se reactiva. Al editarlo, sus niveles se reemplazan completos (la aplicación tiene `DELETE` solo sobre `nivel_flujo`): cada rendición enviada guarda su copia en `RendicionNivel` (RN-51).
+- Un nivel conserva su rol aunque el rol se desactive después. La ficha del flujo lo avisa, y para reactivar el flujo hay que cambiar ese rol.
 
 ### RendicionNivel
 
