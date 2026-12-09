@@ -106,6 +106,9 @@ services:
       ENTORNO: ${ENTORNO_DE_LA_APLICACION:-demo}
       VERSION_DE_LA_APLICACION: ${VERSION}
       DATABASE_URL_TRABAJOS: postgresql://giftcard_trabajos:${GIFTCARD_TRABAJOS_CLAVE:?falta GIFTCARD_TRABAJOS_CLAVE en .env}@db:5432/giftcard
+    # El mismo almacén de la aplicación: el proceso genera los documentos pendientes (D.5, O.4).
+    volumes:
+      - almacen:/datos/almacen
     read_only: true
     tmpfs:
       - /tmp

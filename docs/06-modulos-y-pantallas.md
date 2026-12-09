@@ -50,7 +50,7 @@ La barra superior muestra el nombre de la plataforma, la unidad del usuario, la 
 | `/cambiar-clave` | Cambio obligatorio | Aparece cuando el usuario debe cambiar su contraseña | B.7 |
 | `/mi-cuenta` | Mi cuenta | Datos personales, cambio de contraseña y sesiones abiertas con opción de cerrarlas | B.7, B.3 |
 | `/mi-cuenta/seguridad` | Seguridad | Activar o desactivar el segundo factor y regenerar códigos de respaldo | O.2 |
-| `/mi-cuenta/notificaciones` | Notificaciones | Qué alertas recibe y por qué canal | O.14 |
+| `/mi-cuenta/notificaciones` | Notificaciones | Qué alertas recibe y por qué canal. Desde T7.3: por cada tipo de alerta que le llega, «En la plataforma», «Por correo» y cuándo llega el correo («Al momento» o «Resumen diario, a las 08:00»), con «Guardar preferencias». Se llega desde «Mi cuenta» y desde «Mis notificaciones», con «Elegir cómo recibo las alertas» | O.14 |
 
 ## 2. Inicio
 
@@ -291,7 +291,7 @@ Ninguna de las pantallas tiene botones para editar o borrar. Una navegación arr
 | `/administracion/avisos` | Avisos de mantención | Ver el módulo 12 | K.16 |
 | `/administracion/autenticacion` | Autenticación | Proveedor de inicio de sesión único, política de contraseñas y segundo factor obligatorio por rol | O.1, O.2 |
 | `/administracion/firma` | Firma electrónica | Ambiente y modo de FirmaGob, y prueba de conexión | O.3 |
-| `/administracion/correos` | Correos enviados | Bandeja de salida con estado, y «Enviar alerta de prueba» | O.14 |
+| `/administracion/correos` | Correos enviados | Bandeja de salida con estado, y «Enviar alerta de prueba». Desde T7.3: «Enviar alerta de prueba a mi correo», con el correo de la cuenta propuesto; la bandeja con destinatario, asunto y tipo de correo, estado (con su motivo), fecha e intentos, búsqueda por destinatario o asunto, filtros por estado y tipo, y orden por fecha o destinatario. En la DEMO muestra sus límites. Exige `admin.correos` nacional | O.14 |
 | `/administracion/panel` | Panel por defecto | Panel inicial de cada rol | O.9 |
 
 ## 14. Ayuda

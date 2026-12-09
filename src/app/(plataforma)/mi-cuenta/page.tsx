@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import { FormularioDeCambioDeClave } from '@/components/acceso/formulario-de-cambio-de-clave';
 import { AvisoDeAcceso } from '@/components/acceso/pantalla-de-acceso';
@@ -14,13 +15,15 @@ import { BotonCerrarSesionPropia } from '@/components/usuarios/boton-cerrar-sesi
 import { formatearFechaHora } from '@/lib/formato';
 import { miCuenta, misSesiones } from '@/server/consultas/usuarios';
 import { leerParametrosDeSeguridad } from '@/server/parametros';
-import { exigirSesion } from '@/server/sesion';
+import { tienePermiso } from '@/server/permisos/verificar';
+import { exigirSesion, obtenerContextoDeUsuario } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Mi cuenta' };
 
 /**
  * Mi cuenta (B.3, B.7; docs/06-modulos-y-pantallas.md, «Acceso»): datos personales, cambio de
- * contraseña y sesiones abiertas, con la opción de cerrar las de otros equipos. Una cuenta de
+ * contraseña y sesiones abiertas, con la opción de cerrar las de otros equipos. Quien recibe alertas
+ * llega desde aquí a sus preferencias de notificación (O.14). Una cuenta de
  * demostración no cambia su contraseña ni cierra sesiones, y no muestra las IP de sus sesiones: la
  * usan varias personas.
  */
@@ -31,11 +34,13 @@ export default async function MiCuenta({
 }) {
   const { aviso } = await searchParams;
   const sesion = await exigirSesion();
-  const [{ claveLargoMinimo }, cuenta, sesiones] = await Promise.all([
+  const [{ claveLargoMinimo }, cuenta, sesiones, usuario] = await Promise.all([
     leerParametrosDeSeguridad(),
     miCuenta(sesion.usuario.id),
     misSesiones(sesion),
+    obtenerContextoDeUsuario(),
   ]);
+  const recibeAlertas = usuario !== null && tienePermiso(usuario, 'alertas.ver');
 
   return (
     <div className="space-y-8">
@@ -56,6 +61,24 @@ export default async function MiCuenta({
           <dd>{cuenta.unidad}</dd>
         </dl>
       </section>
+
+      {recibeAlertas && (
+        <section aria-labelledby="notificaciones" className="space-y-1">
+          <h2 id="notificaciones" className="text-lg font-semibold">
+            Notificaciones
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Qué alertas recibe en la plataforma y por correo, y si el correo llega al momento o en
+            un resumen diario.
+          </p>
+          <Link
+            href="/mi-cuenta/notificaciones"
+            className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline md:min-h-9"
+          >
+            Elegir cómo recibo las alertas
+          </Link>
+        </section>
+      )}
 
       <section aria-labelledby="cambio-de-clave" className="space-y-3">
         <h2 id="cambio-de-clave" className="text-lg font-semibold">

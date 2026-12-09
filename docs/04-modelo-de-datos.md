@@ -456,8 +456,8 @@ T4.3 agrega `rendicionId`, `gastoId` y `ticketId` (este, para los adjuntos de un
 | `ReglaAlertaRol` | `reglaId`, `rolId` (clave compuesta): los roles destinatarios de la regla |
 | `Alerta` | `tipo`, `severidad` (`INFORMATIVA`, `ADVERTENCIA`, `CRITICA`), `clave`, `estado` (`ACTIVA`, `RESUELTA`), `unidadId`, `tarjetaId` (opcional), `responsableId` (opcional), `titulo`, `detalle`, `generadaEn`, `ultimoRecordatorioEn`, `resueltaEn` |
 | `Notificacion` | `usuarioId`, `alertaId` (opcional), `titulo`, `cuerpo`, `url`, `leidaEn`, `creadaEn` |
-| `PreferenciaNotificacion` | `usuarioId`, `tipoAlerta`, `plataforma`, `correo`, `modoCorreo` (`INMEDIATO`, `RESUMEN_DIARIO`) |
-| `CorreoEnviado` | `destinatario`, `asunto`, `plantilla`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `alertaId`, `creadoEn`, `enviadoEn` |
+| `PreferenciaNotificacion` | `usuarioId`, `tipoAlerta` (únicos juntos), `plataforma`, `correo`, `modoCorreo` (`INMEDIATO`, `RESUMEN_DIARIO`), `actualizadoEn` |
+| `CorreoEnviado` | `destinatario`, `usuarioId` (opcional), `asunto`, `plantilla` (`ALERTA`, `RESUMEN_DIARIO`, `ALERTA_DE_PRUEBA`, `RECUPERACION_DE_ACCESO`), `texto`, `html`, `estado` (`EN_COLA`, `ENVIADO`, `ERROR`, `BLOQUEADO_DEMO`), `idProveedor`, `error`, `intentos`, `alertaId`, `creadoEn`, `ultimoIntentoEn`, `enviadoEn` |
 
 Tipos de alerta: `RENDICION_PENDIENTE`, `PLAZO_POR_VENCER`, `PLAZO_VENCIDO`, `SALDO_POR_RECUPERAR`, `SALDO_PENDIENTE_DEVOLUCION`, `OBSERVACION_SIN_SUBSANAR`, `TARJETA_POR_VENCER`, `REVISION_PENDIENTE` y `BITACORA_ALTERADA` (adicional de T7.1: la verificación diaria encontró alterada la cadena de la bitácora).
 
@@ -468,6 +468,13 @@ T7.1 crea `ReglaAlerta`, `ReglaAlertaRol`, `Alerta` y `Notificacion`:
 - `responsableId` es la persona a cargo del registro cuando se generó la alerta. `rendicionId` se agrega con las alertas de las rendiciones (fase 4).
 - La base sostiene con `CHECK` que la clave empiece con su tipo, el largo de los textos, que una alerta de tarjeta traiga su tarjeta, la fecha de resolución según el estado y las fechas en orden; que la regla de la bitácora alterada siga activa, y que una notificación enlace dentro de la plataforma (una ruta que empieza con una sola `/` y no tiene `\`).
 - La aplicación solo cambia el estado, la resolución y el último recordatorio de una alerta, la fecha de lectura de una notificación y los campos editables de una regla (privilegios por columna). Un rol deja de ser destinatario de una regla borrando su fila de `ReglaAlertaRol`, como los permisos de un rol en `RolPermiso`.
+
+T7.3 crea `PreferenciaNotificacion` y `CorreoEnviado` (O.14):
+
+- Una persona tiene a lo más una preferencia por tipo de alerta. Sin fila rige la inicial: en la plataforma y por correo, al momento. La de «Bitácora alterada» siempre lleva `plataforma` (`CHECK`). La aplicación solo cambia `plataforma`, `correo`, `modoCorreo` y `actualizadoEn` (privilegio por columna): una preferencia no cambia de dueño ni de tipo, y no se borra.
+- `CorreoEnviado` es la bandeja de salida: cada correo que la plataforma envía o intenta enviar, con su estado. `usuarioId` es la cuenta destinataria, si la hay (no la tiene la alerta de prueba a otra casilla). `alertaId` va solo en los correos de alerta (`CHECK`). `texto` y `html` guardan el contenido para enviarlo y reintentarlo, salvo en la recuperación de acceso, que no lo guarda porque su enlace vale como una contraseña (`CHECK`).
+- La base sostiene con `CHECK` el largo del destinatario (con `@`), del asunto y del error; que `enviadoEn` y `idProveedor` vayan solo en un correo «Enviado»; que un correo con «Error» o «Bloqueado en la DEMO» traiga su motivo, y que uno bloqueado no tenga intentos; de 0 a 10 intentos, con `ultimoIntentoEn` si hubo alguno, y las fechas en orden.
+- La aplicación solo cambia `estado`, `idProveedor`, `error`, `intentos`, `ultimoIntentoEn` y `enviadoEn` (privilegio por columna), y ningún correo se borra. Un índice parcial sobre los correos «En cola» sirve a la tarea que los envía.
 
 ---
 

@@ -101,6 +101,10 @@ model User {
   gastosRegistrados          Gasto[]        @relation("GastosRegistrados")
   gastosAnulados             Gasto[]        @relation("GastosAnulados")
 
+  /// Sus preferencias de notificación y los correos que se le enviaron (T7.3).
+  preferenciasDeNotificacion PreferenciaNotificacion[] @relation("PreferenciasDeNotificacion")
+  correosRecibidos           CorreoEnviado[]           @relation("CorreosRecibidos")
+
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
   /// texto; el tipo UUID, la relación y el índice se escriben aquí, y la CLI los conserva.
@@ -1099,6 +1103,7 @@ model Alerta {
   ultimoRecordatorioEn DateTime?            @map("ultimo_recordatorio_en") @db.Timestamptz(3)
   resueltaEn           DateTime?            @map("resuelta_en") @db.Timestamptz(3)
   notificaciones       Notificacion[]
+  correos              CorreoEnviado[]
 
   /// Centro de alertas: las activas o resueltas del alcance (RN-96).
   @@index([estado, unidadId])
@@ -1129,6 +1134,88 @@ model Notificacion {
   @@index([usuarioId, creadaEn])
   @@index([alertaId])
   @@map("notificacion")
+}
+
+/// Cómo recibe una persona el correo de un tipo de alerta (O.14).
+enum ModoCorreo {
+  /// Un correo por alerta, apenas se genera o se recuerda.
+  INMEDIATO
+  /// Un resumen diario, a las 08:00, con sus alertas activas de los tipos que lo eligió.
+  RESUMEN_DIARIO
+}
+
+/// Preferencia de una persona para un tipo de alerta (O.14; docs/04, «PreferenciaNotificacion»). Sin
+/// fila rige la inicial: en la plataforma y por correo, al momento. La regla del tipo manda: sin su
+/// canal, nadie recibe el aviso por ese canal.
+model PreferenciaNotificacion {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  usuarioId     String     @map("usuario_id") @db.Uuid
+  usuario       User       @relation("PreferenciasDeNotificacion", fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tipoAlerta    TipoAlerta @map("tipo_alerta")
+  /// Notificación en la campana y en `/notificaciones`. «Bitácora alterada» siempre la tiene
+  /// (`CHECK`): es un control de seguridad.
+  plataforma    Boolean
+  correo        Boolean
+  modoCorreo    ModoCorreo @map("modo_correo")
+  actualizadoEn DateTime   @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  @@unique([usuarioId, tipoAlerta])
+  @@map("preferencia_notificacion")
+}
+
+/// Estado de un correo de la bandeja de salida (O.14).
+enum EstadoCorreo {
+  /// Espera su envío, o un nuevo intento después de un error que se puede reintentar.
+  EN_COLA
+  /// El proveedor de correo lo recibió.
+  ENVIADO
+  /// No se pudo enviar: el error no se resuelve reintentando, o se agotaron los intentos.
+  ERROR
+  /// No se envió por los límites de la DEMO: destinatario fuera de los dominios permitidos o tope
+  /// diario alcanzado.
+  BLOQUEADO_DEMO
+}
+
+/// Plantilla de un correo de la plataforma (O.14).
+enum PlantillaCorreo {
+  ALERTA
+  RESUMEN_DIARIO
+  ALERTA_DE_PRUEBA
+  RECUPERACION_DE_ACCESO
+}
+
+/// Correo de la bandeja de salida (O.14; docs/04, «CorreoEnviado»): cada correo que la plataforma
+/// envía o intenta enviar, con su estado. Ninguno se borra, y la aplicación solo cambia su estado y
+/// sus intentos (privilegio por columna).
+model CorreoEnviado {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  destinatario    String
+  /// Cuenta destinataria, si el correo va a una persona de la plataforma.
+  usuarioId       String?         @map("usuario_id") @db.Uuid
+  usuario         User?           @relation("CorreosRecibidos", fields: [usuarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  asunto          String
+  plantilla       PlantillaCorreo
+  /// Contenido, para enviarlo y reintentarlo. El de la recuperación de acceso no se guarda: su enlace
+  /// vale como una contraseña (`CHECK`).
+  texto           String?
+  html            String?
+  estado          EstadoCorreo    @default(EN_COLA)
+  /// Identificador del correo en el proveedor, cuando lo recibió.
+  idProveedor     String?         @map("id_proveedor")
+  /// Motivo del último error o del bloqueo en la DEMO.
+  error           String?
+  intentos        Int             @default(0)
+  /// Alerta que avisa un correo de alerta.
+  alertaId        String?         @map("alerta_id") @db.Uuid
+  alerta          Alerta?         @relation(fields: [alertaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  creadoEn        DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  ultimoIntentoEn DateTime?       @map("ultimo_intento_en") @db.Timestamptz(3)
+  enviadoEn       DateTime?       @map("enviado_en") @db.Timestamptz(3)
+
+  @@index([estado, creadoEn])
+  @@index([creadoEn])
+  @@index([alertaId])
+  @@map("correo_enviado")
 }
 
 // 8. Auditoría

@@ -146,3 +146,94 @@ export const esquemaDeNotificacion = z.object({ notificacionId: z.uuid() });
 
 /** Acciones que no reciben datos, como «Marcar todas como leídas». */
 export const esquemaSinDatos = z.object({});
+
+// Correo de las alertas (T7.3, O.14).
+
+export type ModoDeCorreo = 'INMEDIATO' | 'RESUMEN_DIARIO';
+
+export const MODOS_DE_CORREO = {
+  INMEDIATO: 'Al momento',
+  RESUMEN_DIARIO: 'Resumen diario, a las 08:00',
+} as const satisfies Record<ModoDeCorreo, string>;
+
+/** Preferencia de una persona para un tipo de alerta (O.14). */
+export type PreferenciaDeNotificacion = {
+  /** Notificación en la campana y en «Mis notificaciones». */
+  plataforma: boolean;
+  correo: boolean;
+  modoCorreo: ModoDeCorreo;
+};
+
+/** La preferencia de quien no eligió otra: en la plataforma y por correo, al momento. */
+export const PREFERENCIA_INICIAL: PreferenciaDeNotificacion = {
+  plataforma: true,
+  correo: true,
+  modoCorreo: 'INMEDIATO',
+};
+
+/** Tipo de alerta que siempre llega en la plataforma: es un control de seguridad. */
+export const SIEMPRE_EN_LA_PLATAFORMA: TipoDeAlerta = 'BITACORA_ALTERADA';
+
+const TIPOS = Object.keys(TIPOS_DE_ALERTA) as [TipoDeAlerta, ...TipoDeAlerta[]];
+
+export const esquemaDePreferencias = z.object({
+  preferencias: z
+    .array(
+      z.object({
+        tipo: z.enum(TIPOS, 'Elija un tipo de alerta de la lista.'),
+        plataforma: z.boolean(),
+        correo: z.boolean(),
+        modoCorreo: z.enum(['INMEDIATO', 'RESUMEN_DIARIO'], 'Elija cuándo recibe el correo.'),
+      }),
+    )
+    .min(1, 'Elija al menos un tipo de alerta.')
+    .max(TIPOS.length, 'Hay más tipos de alerta de los que existen.')
+    .refine(
+      (preferencias) => new Set(preferencias.map(({ tipo }) => tipo)).size === preferencias.length,
+      'Cada tipo de alerta va una sola vez.',
+    ),
+});
+
+export type EdicionDePreferencias = z.output<typeof esquemaDePreferencias>;
+
+/** Texto breve de una preferencia, para la bitácora. */
+export function textoDeLaPreferencia({
+  plataforma,
+  correo,
+  modoCorreo,
+}: PreferenciaDeNotificacion): string {
+  const canales = [
+    ...(plataforma ? ['en la plataforma'] : []),
+    ...(correo ? [`por correo (${MODOS_DE_CORREO[modoCorreo].toLowerCase()})`] : []),
+  ];
+  return canales.length === 0 ? 'no la recibe' : canales.join(' y ');
+}
+
+export type EstadoDeCorreo = 'EN_COLA' | 'ENVIADO' | 'ERROR' | 'BLOQUEADO_DEMO';
+
+export const ESTADOS_DE_CORREO = {
+  EN_COLA: { etiqueta: 'En cola', tono: 'informacion' },
+  ENVIADO: { etiqueta: 'Enviado', tono: 'exito' },
+  ERROR: { etiqueta: 'Error', tono: 'peligro' },
+  BLOQUEADO_DEMO: { etiqueta: 'Bloqueado en la DEMO', tono: 'advertencia' },
+} as const satisfies Record<EstadoDeCorreo, { etiqueta: string; tono: TonoDeEstado }>;
+
+export type PlantillaDeCorreo =
+  'ALERTA' | 'RESUMEN_DIARIO' | 'ALERTA_DE_PRUEBA' | 'RECUPERACION_DE_ACCESO';
+
+export const PLANTILLAS_DE_CORREO = {
+  ALERTA: 'Alerta',
+  RESUMEN_DIARIO: 'Resumen diario de alertas',
+  ALERTA_DE_PRUEBA: 'Alerta de prueba',
+  RECUPERACION_DE_ACCESO: 'Recuperación de acceso',
+} as const satisfies Record<PlantillaDeCorreo, string>;
+
+export const esquemaDeAlertaDePrueba = z.object({
+  para: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.email('Escriba un correo válido, como nombre@institucion.cl.').max(320)),
+});
+
+export type AlertaDePrueba = z.output<typeof esquemaDeAlertaDePrueba>;
