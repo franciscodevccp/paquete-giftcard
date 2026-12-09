@@ -29,6 +29,7 @@ Los requisitos vienen de las bases de la licitación y están transcritos en `do
 | Guion del video y verificación final | `docs/12-guion-video-y-verificacion.md` |
 | Supuestos vigentes y dudas abiertas con el Servicio | `docs/13-pendientes-foro.md` |
 | Estado de cada requisito | `docs/14-matriz-de-acreditacion.md` |
+| Cómo avanzan varias sesiones a la vez (carriles) | `.claude/rules/trabajo-en-paralelo.md` |
 
 ## Reglas que no se rompen
 
@@ -50,16 +51,16 @@ Los requisitos vienen de las bases de la licitación y están transcritos en `do
 
 ## Ciclo de trabajo por tarea
 
-Usa `/siguiente-tarea`. En resumen:
+Usa `/siguiente-tarea`. Por decisión de la persona (08/12), se avanza tarea tras tarea sin pedir decisiones ni esperar el visto bueno del plan, verificando siempre. En resumen:
 
-1. Mira el estado en `PROGRESO.md` (cargado al final de este archivo) y toma la primera tarea sin marcar, salvo que se pida otra.
+1. Mira el estado en `PROGRESO.md` (cargado al final de este archivo) y toma la primera tarea sin marcar de tu carril (`.claude/rules/trabajo-en-paralelo.md`), salvo que se pida otra.
 2. Lee la sección de esa tarea en `docs/10-plan-de-trabajo.md`, sus requisitos y los documentos que indica «Leer antes».
-3. Si toca más de tres archivos o el esquema de datos, propón un plan breve y espera el visto bueno.
+3. Haz un plan breve antes de editar y síguelo sin esperar el visto bueno. Ante una ambigüedad, aplica la regla 13.
 4. Implementa en este orden: esquema y migración, servicio, acción, consulta, pantalla y pruebas.
-5. Ejecuta `pnpm verificar` y corrige hasta que pase.
+5. Ejecuta `pnpm verificar` y la prueba de extremo a extremo del flujo que cambió, y corrige hasta que pasen.
 6. Actualiza `PROGRESO.md` y el estado de los ID en `docs/14-matriz-de-acreditacion.md`.
 7. Haz un commit por tarea: `T2.3: carga masiva de tarjetas [C.2, L.5]`.
-8. Detente. No empieces otra tarea sin que te lo pidan.
+8. Sigue con la siguiente tarea de tu carril. Detente solo cuando se acabe tu lista, cuando la siguiente dependa de una tarea que no está cerrada, o ante algo que decide la persona: subir a GitHub, desplegar en la DEMO, agregar una dependencia fuera de `docs/07`, borrar datos o una tarea marcada «persona».
 
 Habilidades disponibles: `/siguiente-tarea`, `/revisar-tarea`, `/verificar-requisitos`, `/cerrar-sesion` y `/desplegar-demo`.
 
@@ -74,6 +75,8 @@ Habilidades disponibles: `/siguiente-tarea`, `/revisar-tarea`, `/verificar-requi
 - `pnpm db:generar`: regenera el cliente de Prisma.
 - `pnpm db:sembrar`: carga los datos ficticios de la demo.
 - `pnpm build`: compilación de producción.
+- `pnpm carril:preparar <número>`: prepara la copia de trabajo de una sesión en paralelo, con sus bases y su puerto.
+- `pnpm entorno <comando>`: ejecuta un comando con las variables de `.env.example` y, en un carril, con sus bases y su puerto.
 
 ## Stack
 

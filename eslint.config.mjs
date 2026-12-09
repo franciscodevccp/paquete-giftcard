@@ -31,5 +31,7 @@ export default defineConfig([
     'dist/**',
     'playwright-report/**',
     'test-results/**',
+    // Copias de trabajo de las sesiones en paralelo: cada una se revisa en su propia carpeta.
+    '.claude/worktrees/**',
   ]),
 ]);

@@ -24,6 +24,11 @@ next-env.d.ts
 # Almacén local de documentos (ALMACEN_RUTA_LOCAL de .env.example)
 /almacen-local/
 
+# Trabajo en paralelo (docs/operacion/trabajo-en-paralelo.md): las copias de trabajo de las sesiones
+# y el número de carril de cada una
+/.claude/worktrees/
+/carril.local.json
+
 # Variables de entorno: solo se sube el ejemplo, con valores falsos
 .env
 .env.*

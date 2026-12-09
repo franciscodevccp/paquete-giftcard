@@ -1,20 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-
-import { parse } from 'dotenv';
 
 import { digitoVerificador, formatearRut } from '../../../src/lib/rut';
+import { entornoLocalDeDesarrollo } from '../../entorno-local.mts';
 
 /**
- * Prepara datos en la base del equipo con tests/e2e/utilidades/preparar-datos.ts. Solo sirve sin
- * `E2E_URL`: contra otro servidor no hay acceso a su base.
+ * Prepara datos en la base del equipo con tests/e2e/utilidades/preparar-datos.ts (en un carril, en
+ * su base). Solo sirve sin `E2E_URL`: contra otro servidor no hay acceso a su base.
  */
 function preparar(argumentos: string[]): string {
   return execFileSync(
     process.execPath,
     ['--import', 'tsx', 'tests/e2e/utilidades/preparar-datos.ts', ...argumentos],
     {
-      env: { ...process.env, ...parse(readFileSync('.env.example', 'utf8')) },
+      env: { ...process.env, ...entornoLocalDeDesarrollo() },
       encoding: 'utf8',
     },
   );

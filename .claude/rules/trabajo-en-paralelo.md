@@ -1,0 +1,61 @@
+# Trabajo en paralelo
+
+Por decisión de la persona (08/12), hasta tres sesiones avanzan a la vez, cada una en su **carril**, sin pedir decisiones: siguen `CLAUDE.md`, `docs/` y estas reglas, y ante una ambigüedad aplican la regla 13.
+
+## Carriles y tareas
+
+| Carril | Sesión | Copia | Tareas, en este orden |
+|---|---|---|---|
+| 1 | Ruta crítica y coordinación | La principal, en `main` | T3.5, fases 4, 5 y 6, e integración de los demás carriles |
+| 2 | Soporte | Su copia de trabajo y su rama | T10.1, T10.2, T10.3, T10.4 y T14.2 |
+| 3 | Reportes | Su copia de trabajo y su rama | T9.1, T9.2 (por ahora H.1, H.2 y H.3) y T9.3 |
+
+- Una tarea de otro carril o de la persona no se toma. Al terminar su lista, el carril se detiene e informa: el carril 1 le asigna más en esta tabla.
+- T9.2 queda `[~]` hasta que existan las rendiciones y los saldos: H.4 a H.7 y H.11 se agregan después de las fases 4 a 6.
+
+## Aislamiento
+
+- Cada carril trabaja solo en su copia (`.claude/worktrees/<nombre>`) y en su rama. Nunca toca la carpeta ni la rama de otra copia.
+- Al iniciar la sesión: `pnpm install --frozen-lockfile`, `pnpm carril:preparar <número>` y `pnpm verificar`, que debe pasar antes de cambiar nada.
+- El carril N usa las bases `giftcard_cN` y `giftcard_cN_pruebas` y el puerto 3000 + N. Las pruebas los toman solas (`tests/entorno-local.mts`), y una copia de trabajo sin carril no corre pruebas.
+- Todo comando manual que necesita las variables va con `pnpm entorno <comando>`, por ejemplo `pnpm entorno pnpm dev`. Nunca se carga `.env.example` a mano: apunta a las bases de la copia principal.
+- Consultas a la base del carril: `docker exec giftcard-desarrollo-db-1 psql -U postgres -d giftcard_cN`.
+- `pnpm db:levantar` y `docker compose` solo desde la copia principal: el contenedor es uno para todos.
+
+## Ciclo de cada tarea
+
+Además del ciclo de `CLAUDE.md`:
+
+1. **Al empezar**, trae lo integrado: `git merge main`, resuelve los conflictos y corre `pnpm carril:preparar <número>`, que aplica las migraciones nuevas a tus bases.
+2. **Migraciones:** `pnpm entorno pnpm exec prisma migrate dev --create-only --name <nombre>`, agrega a mano lo que Prisma no conoce (`CHECK`, privilegios, disparadores) y aplícala con `pnpm entorno pnpm db:migrar`. Nunca edites una migración que ya está en `main`.
+3. **Verifica** con `pnpm verificar` y con la prueba de extremo a extremo del flujo que cambió (`pnpm test:e2e tests/e2e/<flujo>.spec.ts`, en los tres perfiles). La suite completa la corre el carril 1 al cerrar cada fase. Con tres carriles el equipo va cargado: una prueba que falla por tiempo se repite una vez, y si vuelve a fallar se busca la causa.
+4. **Cierra** con un commit por tarea, con el formato de siempre, y sigue con la siguiente de tu lista sin esperar a nadie.
+
+## Archivos compartidos
+
+Para que integrar no rompa el trabajo de otro:
+
+- `PROGRESO.md`: cada carril marca solo sus tareas y agrega sus notas al final de «Supuestos y decisiones nuevas», con el prefijo «dd/mm · Carril N ·». «Estado», «Próxima tarea» y «Bitácora de sesiones» los lleva el carril 1.
+- `docs/14-matriz-de-acreditacion.md`: cada carril cambia solo las filas de sus ID. Los totales los recalcula el carril 1.
+- En las listas comunes (catálogo de permisos, `CAMPOS` de la bitácora, menú, catálogos, parámetros, etiquetas), agrega al final de su sección y no reordenes ni reformatees lo que ya está.
+- En `docs/`, cada carril cambia las secciones de su módulo. Una regla común que hay que cambiar (`docs/03`, `docs/05`) se anota en `PROGRESO.md` para el carril 1.
+- Un archivo que no es de tu tarea no se toca. Si encuentras un error en código de otro carril, anótalo en `PROGRESO.md`.
+
+## Integración en `main` (carril 1)
+
+- Entre una tarea y la siguiente, el carril 1 revisa las ramas de los carriles (`git log main..refs/heads/<rama>`) e integra las tareas terminadas con `git merge`, solo en el equipo. Después aplica las migraciones, corre `pnpm verificar` y recalcula los totales de la matriz y el «Estado» de `PROGRESO.md`.
+- La revisión con contexto limpio (`/revisar-tarea`) se hace por fase, antes de desplegarla, no por tarea.
+
+## Nadie, en ningún carril
+
+- Sube a GitHub, despliega en la DEMO ni agrega una dependencia fuera de `docs/07`: lo decide la persona.
+- Borra bases o datos fuera de las bases de su carril, corre `prisma migrate reset` ni edita `.env`.
+- Hace las tareas marcadas «persona».
+
+## Cuándo se detiene un carril
+
+- Terminó su lista.
+- Su siguiente tarea depende de otra que todavía no está en `main`: la anota y pasa a la siguiente de su lista; si no queda ninguna, se detiene.
+- Necesita a la persona.
+
+Al detenerse, informa en cinco líneas o menos: tareas cerradas con su commit, lo que quedó pendiente y lo que necesita.

@@ -1,9 +1,8 @@
 import { execSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { expect, test as preparar } from '@playwright/test';
-import { parse } from 'dotenv';
 
 import {
   ARCHIVO_DE_SESION,
@@ -11,6 +10,7 @@ import {
   MOTIVO_SIN_CREDENCIALES,
   SIN_SESION,
 } from './utilidades/sesion';
+import { entornoLocalDeDesarrollo } from '../entorno-local.mts';
 
 /**
  * Preparación de las pruebas de extremo a extremo: ingresa una vez con la cuenta de prueba y guarda
@@ -25,9 +25,9 @@ preparar('ingresa con la cuenta de prueba y guarda su sesión', async ({ page })
   if (!credenciales) return;
 
   if (!process.env.E2E_URL) {
-    // En el equipo, la semilla crea la cuenta si todavía no existe.
+    // En el equipo, la semilla crea la cuenta si todavía no existe (en un carril, en su base).
     execSync('pnpm db:sembrar', {
-      env: { ...process.env, ...parse(readFileSync('.env.example', 'utf8')) },
+      env: { ...process.env, ...entornoLocalDeDesarrollo() },
       stdio: 'pipe',
     });
   }

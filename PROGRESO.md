@@ -6,6 +6,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 
 - **Fase en curso:** 3. Asignación y entrega. La fase 2 está cerrada en el equipo y falta desplegarla; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
 - **Próxima tarea:** T3.5
+- **Trabajo en paralelo:** desde el 08/12 avanzan tres carriles: el 1 en esta copia (T3.5 y fases 4 a 6), el 2 con Soporte (fase 10 y T14.2) y el 3 con Reportes (fase 9). Ver `.claude/rules/trabajo-en-paralelo.md`
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -395,6 +396,14 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.2: el reinicio diario de la DEMO vacía el almacén: los documentos de la semilla se generan de nuevo al iniciar el servidor.
   - Pruebas de extremo a extremo: la preparación registra las asignaciones con el servicio, sin documentos, como las anteriores a T3.4, y la entrega genera los dos. La verificación usa `crypto.subtle`, que el navegador da solo en `https` o `localhost`.
   - Para T15.3: el error de WebKit de los avisos de T2.4 se repitió con la suite completa, esta vez al anular un lote en iPhone: el diálogo no se cerró y el servidor de desarrollo registró «The destination stream errored while writing data». Pasó dos veces seguidas al repetirla.
+- 08/12 · Trabajo en paralelo. Decisión de la persona: varias sesiones avanzan a la vez, automatizadas, sin preguntar, con las reglas del proyecto. Ya pasado a `CLAUDE.md`, `.claude/rules/trabajo-en-paralelo.md` (nueva, se carga en toda sesión), `.claude/rules/base-de-datos.md`, la habilidad `/siguiente-tarea` y `docs/07`:
+  - Cada sesión en paralelo es un carril, con su copia de trabajo en `.claude/worktrees/` (ubicación que fija la aplicación) y su rama. El carril N usa las bases `giftcard_cN` y `giftcard_cN_pruebas` y el puerto 3000 + N, que toman solas las pruebas (`tests/entorno-local.mts`). `pnpm carril:preparar <N>` crea las bases, aplica las migraciones y siembra, y `pnpm entorno <comando>` corre un comando manual con esas variables. Una copia de trabajo sin carril no corre pruebas, para no vaciar las bases de la copia principal.
+  - Se probó en una copia temporal como carril 2: las pruebas de integración usaron `giftcard_c2_pruebas` y las 4 de extremo a extremo de asignaciones pasaron en el puerto 3002. Las bases del carril 2 quedaron para la sesión de Soporte.
+  - La base local acepta 300 conexiones (eran 100) y se recreó el contenedor, sin perder datos. Las pruebas de extremo a extremo de un carril corren con dos procesos: el equipo tiene 6 núcleos y 16 GB.
+  - Se avanza sin esperar el visto bueno del plan, y cada sesión sigue con la siguiente tarea de su lista. Por tarea se corre `pnpm verificar` y la prueba de extremo a extremo del flujo que cambió; la suite completa y la revisión con contexto limpio, al cerrar cada fase.
+  - Las migraciones se crean con `pnpm entorno pnpm exec prisma migrate dev --create-only` y se aplican con `pnpm entorno pnpm db:migrar`: se comprobó que corren sin terminal interactiva. Cada carril trae `main` antes de crear una, y dos carriles no cambian las mismas tablas.
+  - Supuesto: solo el carril 1 integra las ramas en `main`, en el equipo y sin subirlas, con la autorización de la persona.
+  - Windows no borra con Git una copia de trabajo con `node_modules` (rutas largas). La copia temporal se vació con `robocopy` y una carpeta vacía (`/MIR`).
 
 ## Bitácora de sesiones
 

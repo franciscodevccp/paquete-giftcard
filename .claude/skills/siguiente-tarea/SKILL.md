@@ -13,7 +13,7 @@ Si no se indicó ninguna, toma la primera tarea sin marcar de `PROGRESO.md`.
 ## 1. Ubícate
 
 - Confirma en `PROGRESO.md` cuál es la fase en curso y que las tareas anteriores están cerradas.
-- Si la tarea pedida depende de otra que no está cerrada, dilo y detente.
+- Si la tarea pedida depende de otra que no está cerrada, anótalo en `PROGRESO.md` y pasa a la siguiente de tu carril que no dependa de ella (`.claude/rules/trabajo-en-paralelo.md`). Si no queda ninguna, detente.
 - Si la tarea dice «Persona», no la ejecutes: entrega la lista de pasos que debe hacer la persona y detente.
 
 ## 2. Lee solo lo necesario
@@ -33,7 +33,7 @@ En menos de 25 líneas:
 - Pruebas que se escribirán, con su ID.
 - Dudas o supuestos.
 
-Si la tarea toca más de tres archivos o el esquema de datos, espera el visto bueno antes de editar.
+Por decisión de la persona (08/12), no esperes el visto bueno: escribe el plan en tu respuesta y sigue. Ante una duda, aplica la regla 13 de `CLAUDE.md`.
 
 ## 4. Consulta la documentación de terceros
 
@@ -57,7 +57,7 @@ En este orden: esquema y migración, servicio, acción, consulta, pantalla y pru
 ## 7. Verifica
 
 - Ejecuta `pnpm verificar` hasta que pase.
-- Si hay pantalla, ejecuta `pnpm test:e2e` para el flujo afectado.
+- Si hay pantalla, ejecuta `pnpm test:e2e` para el flujo afectado, en los tres perfiles. La suite completa se corre al cerrar cada fase.
 - Recorre la lista de control de `docs/08-seguridad.md` (sección 13).
 
 ## 8. Cierra
@@ -73,4 +73,4 @@ En este orden: esquema y migración, servicio, acción, consulta, pantalla y pru
 - Cómo probarlo a mano en tres pasos.
 - Qué quedó pendiente, si algo.
 
-No empieces otra tarea sin que te lo pidan.
+Después sigue con la siguiente tarea de tu carril, sin esperar a que te lo pidan. Detente solo en los casos de `.claude/rules/trabajo-en-paralelo.md`, «Cuándo se detiene un carril».

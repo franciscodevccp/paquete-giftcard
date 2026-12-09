@@ -18,12 +18,12 @@ paths:
 
 ## Migraciones
 
-- Siempre con `pnpm db:migrar`. Una migración por tarea, con nombre descriptivo.
+- Siempre con `pnpm db:migrar`. Una migración por tarea, con nombre descriptivo. En el equipo no hay `.env`: se corre con `pnpm entorno`, como dice `trabajo-en-paralelo.md`.
 - Nunca se edita una migración ya aplicada en la DEMO. Se crea otra.
 - Una migración que borra una columna, una tabla o datos se consulta antes de crearla.
 - El SQL manual va dentro de la migración: extensiones, índices parciales, disparadores, columna `tsvector` y restricciones `CHECK`.
 - Después de migrar, ejecuta `pnpm db:generar` y `pnpm verificar`.
-- Dos ramas no crean migraciones a la vez. Integra la primera antes de crear la segunda.
+- En el trabajo en paralelo, cada carril crea sus migraciones contra sus propias bases y trae `main` antes de crear una. Dos carriles no cambian las mismas tablas: si una tarea necesita cambiar una tabla de otro carril, se anota en `PROGRESO.md` para el carril 1.
 
 ## Integridad que debe existir en SQL
 

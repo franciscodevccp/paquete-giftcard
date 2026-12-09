@@ -32,6 +32,8 @@
     "db:generar": "prisma generate",
     "db:sembrar": "prisma db seed",
     "db:volumen": "tsx scripts/volumen.ts",
+    "carril:preparar": "tsx scripts/preparar-carril.ts",
+    "entorno": "tsx scripts/con-entorno.ts",
     "auth:esquema": "node scripts/generar-esquema-de-auth.mjs"
   },
   "dependencies": {

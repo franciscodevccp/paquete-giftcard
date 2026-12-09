@@ -11,6 +11,9 @@ name: giftcard-desarrollo
 services:
   db:
     image: postgres:18.7
+    # Hasta tres copias trabajan a la vez, cada una con su servidor y sus pruebas
+    # (docs/operacion/trabajo-en-paralelo.md): las 100 conexiones por defecto no alcanzan.
+    command: ['postgres', '-c', 'max_connections=300']
     environment:
       POSTGRES_PASSWORD: ejemplo-clave-superusuario
       # Contraseñas de los tres usuarios de la plataforma (docker/postgres/inicializar.sh).

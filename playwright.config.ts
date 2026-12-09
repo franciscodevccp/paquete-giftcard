@@ -1,20 +1,26 @@
-import { readFileSync } from 'node:fs';
-
 import { defineConfig, devices } from '@playwright/test';
-import { parse } from 'dotenv';
 
 import { ARCHIVO_DE_SESION } from './tests/e2e/utilidades/sesion';
+import {
+  carrilDeLaCopia,
+  entornoLocalDeDesarrollo,
+  PUERTO_PRINCIPAL,
+} from './tests/entorno-local.mts';
 
 /**
  * Pruebas de extremo a extremo (tests/e2e/).
  *
  * Por defecto levantan `pnpm dev` con los valores falsos de `.env.example`, para que corran igual en
- * cualquier equipo. Con `E2E_URL` se prueban contra un servidor ya levantado, por ejemplo la DEMO.
+ * cualquier equipo. En un carril de trabajo en paralelo (docs/operacion/trabajo-en-paralelo.md), el
+ * servidor usa las bases y el puerto del carril, y corren con dos procesos, porque los carriles
+ * comparten el equipo. Con `E2E_URL` se prueban contra un servidor ya levantado, por ejemplo la DEMO.
  * Corren en tres perfiles: escritorio, un teléfono Android y un iPhone (O.7). Antes, la preparación
  * (tests/e2e/sesion.setup.ts) ingresa con la cuenta de prueba y guarda la sesión que usan.
  */
 const urlExterna = process.env.E2E_URL;
-const urlLocal = 'http://localhost:3000';
+const carril = carrilDeLaCopia();
+const puertoLocal = carril?.puerto ?? PUERTO_PRINCIPAL;
+const urlLocal = `http://localhost:${puertoLocal}`;
 
 /**
  * En el equipo no hay nginx que fije `X-Real-IP`: cada corrida y cada perfil se presentan con una IP
@@ -28,6 +34,7 @@ const cabecerasDelPerfil = (perfil: number): Record<string, string> =>
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  workers: carril ? 2 : undefined,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -77,7 +84,7 @@ export default defineConfig({
         command: 'pnpm dev',
         url: urlLocal,
         reuseExistingServer: !process.env.CI,
-        env: parse(readFileSync('.env.example', 'utf8')),
+        env: { ...entornoLocalDeDesarrollo(), PORT: String(puertoLocal) },
         timeout: 120_000,
       },
 });
