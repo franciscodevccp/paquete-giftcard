@@ -42,9 +42,11 @@ test.describe('L.1 J.12 parámetros', () => {
       .getByRole('region', { name: 'Datos del parámetro' })
       .locator('dt:text-is("Valor vigente") + dd');
 
-    // Desde Administración llega a «Filas por carga masiva».
+    // Desde Administración llega a «Filas por carga masiva». Cada vez se espera la dirección: con el
+    // equipo cargado, el servidor de desarrollo puede tardar más que una comprobación en compilar.
     await page.goto('/administracion');
     await principal.getByRole('link', { name: /^Parámetros y reglas de negocio/ }).click();
+    await page.waitForURL((url) => url.pathname === '/administracion/parametros');
     await expect(
       page.getByRole('heading', { level: 1, name: 'Parámetros y reglas de negocio' }),
     ).toBeVisible();
@@ -52,6 +54,7 @@ test.describe('L.1 J.12 parámetros', () => {
       .getByRole('table', { name: 'Parámetros de Carga masiva' })
       .getByRole('link', { name: 'Filas por carga masiva' })
       .click();
+    await page.waitForURL(/\/administracion\/parametros\/[0-9a-f-]+$/);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Filas por carga masiva' }),
     ).toBeVisible();
@@ -86,6 +89,7 @@ test.describe('L.1 J.12 parámetros', () => {
     // El listado muestra el valor inicial.
     await expect(vigente).toHaveText('5.000 filas');
     await principal.getByRole('link', { name: 'Parámetros y reglas de negocio' }).click();
+    await page.waitForURL((url) => url.pathname === '/administracion/parametros');
     await expect(
       page
         .getByRole('table', { name: 'Parámetros de Carga masiva' })
@@ -99,6 +103,7 @@ test.describe('L.1 J.12 parámetros', () => {
       .getByRole('navigation', { name: 'Secciones de la ficha' })
       .getByRole('link', { name: 'Historial' })
       .click();
+    await page.waitForURL((url) => url.pathname.endsWith('/historial'));
     const historial = page.getByRole('table', { name: 'Historial de Filas por carga masiva' });
     await expect(historial.getByRole('row').nth(1)).toContainText(
       'Cambió el parámetro «Filas por carga masiva» de 2 filas a 5.000 filas',
@@ -124,11 +129,13 @@ test.describe('L.4 J.12 catálogos', () => {
 
     await page.goto('/administracion');
     await principal.getByRole('link', { name: /^Catálogos/ }).click();
+    await page.waitForURL((url) => url.pathname === '/administracion/catalogos');
     await expect(page.getByRole('heading', { level: 1, name: 'Catálogos' })).toBeVisible();
     await page
       .getByRole('table', { name: 'Catálogos' })
       .getByRole('link', { name: 'Categorías de gasto' })
       .click();
+    await page.waitForURL(/\/administracion\/catalogos\/[0-9a-f-]+$/);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Categorías de gasto' }),
     ).toBeVisible();
@@ -136,6 +143,7 @@ test.describe('L.4 J.12 catálogos', () => {
 
     // Agrega el valor: el código se guarda en mayúsculas.
     await principal.getByRole('link', { name: 'Agregar valor' }).click();
+    await page.waitForURL((url) => url.pathname === `${catalogo}/nuevo`);
     await expect(page.getByRole('heading', { level: 1, name: 'Nuevo valor' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Agregar valor' })).toBeEnabled();
     await page.getByLabel('Código', { exact: true }).fill(codigo.toLowerCase());
@@ -150,6 +158,7 @@ test.describe('L.4 J.12 catálogos', () => {
 
     // Lo edita en su ficha.
     await filaDelValor.getByRole('link', { name: codigo }).click();
+    await page.waitForURL(/\/administracion\/catalogos\/valores\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { level: 1, name: nombre })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
     await page.getByLabel('Nombre', { exact: true }).fill(nombreNuevo);
@@ -212,8 +221,10 @@ test.describe('L.4 estados y transiciones', () => {
     // Cambia la descripción de «Disponible», y la lista de estados la muestra.
     await page.goto('/administracion');
     await principal.getByRole('link', { name: /^Estados/ }).click();
+    await page.waitForURL((url) => url.pathname === '/administracion/estados');
     await expect(page.getByRole('heading', { level: 1, name: 'Estados' })).toBeVisible();
     await estadosDeTarjeta.getByRole('link', { name: 'Disponible', exact: true }).click();
+    await page.waitForURL(/\/administracion\/estados\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Disponible' })).toBeVisible();
     const ficha = page.url();
     await expect(guardarEstado).toBeEnabled();
@@ -312,8 +323,12 @@ test.describe('O.7 L.1 L.4 pantallas de configuración', () => {
   }) => {
     test.skip(!credencialesDePrueba(), MOTIVO_SIN_CREDENCIALES);
     const principal = page.getByRole('main');
+    // La primera vez, el servidor de desarrollo compila cada pantalla: su título se espera con el
+    // plazo de una navegación, no con el de una comprobación.
     const ver = async (titulo: string) => {
-      await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible({
+        timeout: 30_000,
+      });
       await sinDesbordeHorizontal(page);
     };
 

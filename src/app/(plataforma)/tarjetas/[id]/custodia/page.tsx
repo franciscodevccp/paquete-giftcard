@@ -51,22 +51,25 @@ export default async function CadenaDeCustodiaDeLaTarjeta({
         Cada traspaso de la custodia de la tarjeta, del registro a quien la tiene hoy: de quién a
         quién, cuándo y con qué comprobante. Cada eslabón empieza donde terminó el anterior.
       </p>
-      {cadena.total === 0 ? (
-        <EstadoVacio
-          titulo="Sin eslabones"
-          descripcion="Esta tarjeta todavía no tiene movimientos de custodia."
-        />
-      ) : (
-        <div className="space-y-4">
-          <EstadoDeLaCadena vacios={cadena.vacios} />
-          <ContadorDeResultados paginacion={paginacion} />
-          <ListaDeEslabones identificador={ficha.identificador} eslabones={cadena.eslabones} />
-          <PaginadorDeListado
-            paginacion={paginacion}
-            enlaceDePagina={enlaceDePaginaDe(ruta, busqueda)}
+      <div className="space-y-4">
+        {/* Sin eslabones también es un vacío: toda tarjeta nace con su registro (RN-34). */}
+        <EstadoDeLaCadena vacios={cadena.vacios} />
+        {cadena.total === 0 ? (
+          <EstadoVacio
+            titulo="Sin eslabones"
+            descripcion="Esta tarjeta no tiene movimientos de custodia."
           />
-        </div>
-      )}
+        ) : (
+          <>
+            <ContadorDeResultados paginacion={paginacion} />
+            <ListaDeEslabones identificador={ficha.identificador} eslabones={cadena.eslabones} />
+            <PaginadorDeListado
+              paginacion={paginacion}
+              enlaceDePagina={enlaceDePaginaDe(ruta, busqueda)}
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }

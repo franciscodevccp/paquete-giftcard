@@ -816,6 +816,40 @@ describe('O.4 RN-103 descarga de los documentos', () => {
       'OK',
     ]);
   });
+
+  test('O.4 RN-103 quien puede descargar documentos solo fuera del registro no ve su sección «Documentos»', async () => {
+    const tarjeta = await registrar('GC-0001');
+    const otra = await registrar('GC-0002');
+    const asignacion = await asignar([{ tarjeta }]);
+    const traspaso = await traspasarANuble([otra]);
+    // Ve las asignaciones y los traspasos de todo el país, pero descarga documentos solo en `descargarEn`.
+    const descargaEn = (descargarEn: readonly string[]): ContextoDeUsuario => ({
+      id: gestion.id,
+      nombre: gestion.nombre,
+      rol: 'Rol de prueba',
+      permisos: new Set<ClaveDePermiso>(['asignaciones.ver', ...PERMISOS_DE_DOCUMENTOS]),
+      alcances: new Map<ClaveDePermiso, readonly string[]>([
+        ['asignaciones.ver', TODO_EL_PAIS],
+        ['documentos.ver', TODO_EL_PAIS],
+        ['documentos.descargar', descargarEn],
+      ]),
+    });
+
+    // La asignación va del Biobío a la residencia, y el traspaso, del Biobío a Ñuble.
+    expect(
+      (await obtenerDetalleDeAsignacion(descargaEn(NUBLE), asignacion.id))?.documentos,
+    ).toBeNull();
+    expect(
+      (await obtenerComprobanteDeTraspaso(descargaEn(DE_LA_RESIDENCIA), traspaso.id))?.documentos,
+    ).toBeNull();
+    // Sobre la unidad de destino de cada registro, sí.
+    expect(
+      (await obtenerDetalleDeAsignacion(descargaEn(DE_LA_RESIDENCIA), asignacion.id))?.documentos,
+    ).toEqual([expect.objectContaining({ plantilla: 'COMPROBANTE_ASIGNACION' })]);
+    expect(
+      (await obtenerComprobanteDeTraspaso(descargaEn(NUBLE), traspaso.id))?.documentos,
+    ).toEqual([expect.objectContaining({ plantilla: 'COMPROBANTE_TRASPASO' })]);
+  });
 });
 
 describe('O.4 verificación de los documentos', () => {

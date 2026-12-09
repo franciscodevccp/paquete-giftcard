@@ -673,8 +673,77 @@ describe('D.6 cadena de custodia', () => {
       }),
     ).rejects.toThrow(/movimiento_tarjeta_cambio_de_estado/);
     await expect(
-      crear({ unidadOrigenId: r08.id, responsableOrigenId: directora.id }),
+      crear({ unidadOrigenId: r08.id, responsableOrigenId: directora.id, fecha: minuto(1) }),
     ).resolves.toMatchObject({ responsableOrigenId: directora.id });
+
+    // La cadena lo muestra como vacío: la tarjeta no estaba a cargo de la directora.
+    expect(
+      (await cadenaDeCustodia(consultaNacional(), tarjeta.id, PRIMERA_PAGINA))?.vacios,
+    ).toEqual([
+      { posicion: 2, descripcion: 'Sale de una persona que no tenía la tarjeta a su cargo.' },
+    ]);
+  });
+
+  test('D.6 RN-34 una tarjeta sin su registro tiene la cadena vacía, y eso es un vacío', async () => {
+    const registrada = await registrar('GC-0001');
+    const datosDelRegistro = await db.tarjeta.findUniqueOrThrow({
+      where: { id: registrada.id },
+      select: {
+        proveedorId: true,
+        origenId: true,
+        montoInicial: true,
+        imputacionId: true,
+        cuentaContableId: true,
+        fechaAdquisicion: true,
+        fechaVencimiento: true,
+        unidadCustodiaId: true,
+      },
+    });
+    // Escrita directo en la base, sin el movimiento «Registro» que deja la plataforma.
+    const { id } = await clienteDueno().tarjeta.create({
+      data: { ...datosDelRegistro, identificador: 'GC-0002', estado: 'DISPONIBLE' },
+      select: { id: true },
+    });
+
+    expect(await cadenaDeCustodia(consultaNacional(), id, PRIMERA_PAGINA)).toEqual({
+      total: 0,
+      vacios: [{ posicion: 0, descripcion: 'La tarjeta no tiene registro.' }],
+      eslabones: [],
+    });
+  });
+
+  test('D.6 RN-34 si falta el eslabón de la entrega de una asignación anulada, la cadena lo muestra como vacío', async () => {
+    const tarjeta = await registrar('GC-0001');
+    avanzar(1);
+    const asignacion = await asignarALaResidencia([tarjeta]);
+    // La asignación figura entregada a la directora, pero la tarjeta no tiene su movimiento «Entrega».
+    await clienteDueno().asignacion.update({
+      where: { id: asignacion.id },
+      data: {
+        estado: 'ENTREGADA',
+        fechaEntrega: new Date('2026-12-08T00:00:00.000Z'),
+        entregadoPorId: encargado.id,
+        recibidoPorId: directora.id,
+        fechaLimiteRendicion: new Date('2027-01-07T00:00:00.000Z'),
+      },
+    });
+    avanzar(2);
+    await anularLaAsignacion(asignacion);
+
+    const cadena = await cadenaDeCustodia(consultaNacional(), tarjeta.id, PRIMERA_PAGINA);
+    expect(cadena?.eslabones.map(({ titulo }) => titulo)).toEqual([
+      'Registro',
+      'Asignación',
+      'Anulación de la asignación',
+    ]);
+    expect(cadena?.eslabones[2]?.desde).toEqual({
+      tipo: 'UNIDAD',
+      unidad: RESIDENCIA,
+      persona: 'Directora de la residencia',
+    });
+    expect(cadena?.vacios).toEqual([
+      { posicion: 3, descripcion: 'Sale de una persona que no tenía la tarjeta a su cargo.' },
+    ]);
   });
 
   test(
