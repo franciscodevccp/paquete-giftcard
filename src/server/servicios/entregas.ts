@@ -2,6 +2,7 @@ import type { EstadoTarjeta, Prisma } from '@/generated/prisma/client';
 import {
   cantidadDeTarjetas,
   fechaLimiteDeRendicion,
+  impedimentoParaEntregar,
   type EntregaDeAsignacion,
   type RecepcionDeAsignacion,
 } from '@/lib/asignaciones';
@@ -102,6 +103,7 @@ async function tarjetasVigentes(tx: ClienteDeTransaccion, asignacionId: string) 
       montoInicial: true,
       subestadoId: true,
       unidadCustodiaId: true,
+      fechaVencimiento: true,
     },
     orderBy: { identificador: 'asc' },
   });
@@ -218,14 +220,9 @@ export async function registrarEntrega(
   const tarjetas = await tarjetasVigentes(ctx.tx, asignacion.id);
   const etiquetas = await etiquetasDeEstados(ctx.tx);
   const etiqueta = (codigo: string) => etiquetas.get(codigo) ?? codigo;
-  const noAsignada = tarjetas.find((tarjeta) => tarjeta.estado !== ASIGNADA);
-  if (noAsignada) {
-    throw new ErrorDeNegocio(
-      noAsignada.estado === 'BLOQUEADA'
-        ? `La tarjeta ${noAsignada.identificador} está «${etiqueta(noAsignada.estado)}»: desbloquéela antes de registrar la entrega.`
-        : `La tarjeta ${noAsignada.identificador} está «${etiqueta(noAsignada.estado)}»: solo se entregan tarjetas «${etiqueta(ASIGNADA)}».`,
-    );
-  }
+  // Asignadas y sin vencer por fecha, aunque la tarea diaria todavía no las venza (revisión de T3.3).
+  const impedimento = impedimentoParaEntregar(tarjetas, etiqueta, diaEnChileComoFecha(ahora));
+  if (impedimento) throw new ErrorDeNegocio(impedimento);
 
   // S-04: con el plazo vigente al registrar la entrega. Un cambio posterior no mueve la fecha.
   const parametros = await leerParametros(['rendicion.plazo_dias'], ctx.tx);

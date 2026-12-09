@@ -39,9 +39,11 @@ const PERMISO_PARA_ANULAR: ClaveDePermiso = 'asignaciones.anular';
 /** Estados de la tarjeta antes y después de asignarla (RN-02). */
 const DISPONIBLE: EstadoTarjeta = 'DISPONIBLE';
 const ASIGNADA: EstadoTarjeta = 'ASIGNADA';
+const VENCIDA: EstadoTarjeta = 'VENCIDA';
 
 export type AsignacionRegistrada = { id: string; folio: string; tarjetas: number };
-export type AsignacionAnulada = { id: string; folio: string; tarjetas: number };
+/** La asignación anulada, sus tarjetas vigentes y cuántas de ellas siguen Vencidas. */
+export type AsignacionAnulada = { id: string; folio: string; tarjetas: number; vencidas: number };
 
 type UnidadLeida = { id: string; codigo: string; nombre: string; ruta: string };
 
@@ -452,10 +454,11 @@ export async function crearAsignacion(
 /**
  * «Anular asignación» (RN-08, RN-33): las tarjetas vuelven a Disponible, sin subestado y en custodia
  * de la unidad de origen, y la asignación deja de ser la vigente. Exige `asignaciones.anular` sobre
- * la unidad de origen; fuera de ella responde «no encontrado». Todas sus tarjetas deben estar
- * Asignadas en la unidad de destino. Desde T3.3 se anula también una asignación Entregada o
- * Recibida: sus tarjetas dejan de estar a cargo del responsable y pierden la fecha de entrega y la
- * fecha límite de rendición. La condición «sin gastos» llega con los gastos (T4.2).
+ * la unidad de origen; fuera de ella responde «no encontrado». Sus tarjetas deben estar Asignadas, o
+ * Vencidas, en la unidad de destino: una Vencida vuelve a la unidad de origen y sigue Vencida
+ * (revisión de T3.3). Desde T3.3 se anula también una asignación Entregada o Recibida: sus tarjetas
+ * dejan de estar a cargo del responsable y pierden la fecha de entrega y la fecha límite de
+ * rendición. La condición «sin gastos» llega con los gastos (T4.2).
  */
 export async function anularAsignacion(
   entrada: AnulacionDeAsignacion,
@@ -509,54 +512,71 @@ export async function anularAsignacion(
   });
   const etiquetas = await etiquetasDeEstados(ctx.tx);
   const etiqueta = (codigo: string) => etiquetas.get(codigo) ?? codigo;
-  const noAsignada = tarjetas.find((tarjeta) => tarjeta.estado !== ASIGNADA);
-  if (noAsignada) {
+  // Las Asignadas vuelven a Disponible y las Vencidas siguen Vencidas: una tarjeta que vence antes de
+  // entregarse no deja la asignación sin salida (revisión de T3.3). Una Bloqueada se desbloquea antes.
+  const otra = tarjetas.find(({ estado }) => estado !== ASIGNADA && estado !== VENCIDA);
+  if (otra) {
     throw new ErrorDeNegocio(
-      noAsignada.estado === 'BLOQUEADA'
-        ? `La tarjeta ${noAsignada.identificador} está «${etiqueta(noAsignada.estado)}»: desbloquéela antes de anular la asignación.`
-        : `La tarjeta ${noAsignada.identificador} está «${etiqueta(noAsignada.estado)}»: solo se anula una asignación cuyas tarjetas están «${etiqueta(ASIGNADA)}».`,
+      otra.estado === 'BLOQUEADA'
+        ? `La tarjeta ${otra.identificador} está «${etiqueta(otra.estado)}»: desbloquéela antes de anular la asignación.`
+        : `La tarjeta ${otra.identificador} está «${etiqueta(otra.estado)}»: solo se anula una asignación cuyas tarjetas están «${etiqueta(ASIGNADA)}» o «${etiqueta(VENCIDA)}».`,
     );
   }
   const [unaTarjeta] = tarjetas;
   if (!unaTarjeta) throw new ErrorDeNegocio('La asignación no tiene tarjetas vigentes.');
-  const transicion = await transicionDePersona(
-    ctx.tx,
-    { desde: ASIGNADA, hacia: DISPONIBLE, verbo: 'devolver a disponible' },
-    etiquetas,
-  );
-  // RN-08: el permiso de la transición sobre la unidad que custodia cada tarjeta.
-  for (const tarjeta of tarjetas) {
-    exigirAlcance(
-      ctx.usuario,
-      transicion.permisoClave as ClaveDePermiso,
-      tarjeta.unidadCustodia.ruta,
+  const asignadas = tarjetas.filter(({ estado }) => estado === ASIGNADA);
+  const vencidas = tarjetas.filter(({ estado }) => estado === VENCIDA);
+  if (asignadas.length > 0) {
+    const transicion = await transicionDePersona(
+      ctx.tx,
+      { desde: ASIGNADA, hacia: DISPONIBLE, verbo: 'devolver a disponible' },
+      etiquetas,
     );
+    // RN-08: el permiso de la transición sobre la unidad que custodia cada tarjeta.
+    for (const tarjeta of asignadas) {
+      exigirAlcance(
+        ctx.usuario,
+        transicion.permisoClave as ClaveDePermiso,
+        tarjeta.unidadCustodia.ruta,
+      );
+    }
   }
   const origen: UnidadLeida = asignacion.unidadOrigen;
   const destino: UnidadLeida = unaTarjeta.unidadCustodia;
   // Si se entregó (T3.3), las tarjetas dejan de estar a cargo del responsable.
   const entrega = await entregaQueTermina(ctx.tx, asignacion);
-  const subestadoQuePierde = await subestadosQueSePierden(ctx.tx, tarjetas);
+  const subestadoQuePierde = await subestadosQueSePierden(ctx.tx, asignadas);
 
-  const { count } = await ctx.tx.tarjeta.updateMany({
-    where: {
-      OR: tarjetas.map(({ id, version }) => ({ id, version })),
-      estado: ASIGNADA,
-      unidadCustodiaId: asignacion.unidadDestinoId,
-    },
-    data: {
-      estado: DISPONIBLE,
-      estadoPrevio: null,
-      subestadoId: null,
-      unidadCustodiaId: origen.id,
-      responsableCustodiaId: null,
-      fechaEntrega: null,
-      fechaLimiteRendicion: null,
-      version: { increment: 1 },
-    },
-  });
-  if (count !== tarjetas.length) {
-    throw new ErrorDeConflicto(`Anulación: ${count} de ${tarjetas.length} tarjetas sin cambios`);
+  // Todas vuelven a la unidad de origen, sin persona a cargo, fecha de entrega ni plazo.
+  const vuelven = {
+    unidadCustodiaId: origen.id,
+    responsableCustodiaId: null,
+    fechaEntrega: null,
+    fechaLimiteRendicion: null,
+    version: { increment: 1 },
+  };
+  let cambiadas = 0;
+  for (const [grupo, estado, data] of [
+    [
+      asignadas,
+      ASIGNADA,
+      { ...vuelven, estado: DISPONIBLE, estadoPrevio: null, subestadoId: null },
+    ],
+    [vencidas, VENCIDA, vuelven],
+  ] as const) {
+    if (grupo.length === 0) continue;
+    const { count } = await ctx.tx.tarjeta.updateMany({
+      where: {
+        OR: grupo.map(({ id, version }) => ({ id, version })),
+        estado,
+        unidadCustodiaId: asignacion.unidadDestinoId,
+      },
+      data,
+    });
+    cambiadas += count;
+  }
+  if (cambiadas !== tarjetas.length) {
+    throw new ErrorDeConflicto(`Anulación: ${cambiadas} de ${tarjetas.length} tarjetas cambiadas`);
   }
   await ctx.tx.asignacionTarjeta.updateMany({
     where: { asignacionId: asignacion.id, activa: true },
@@ -582,9 +602,9 @@ export async function anularAsignacion(
     data: tarjetas.map((tarjeta): Prisma.MovimientoTarjetaCreateManyInput => ({
       tarjetaId: tarjeta.id,
       tipo: 'ANULACION_ASIGNACION',
-      estadoAnterior: ASIGNADA,
-      estadoNuevo: DISPONIBLE,
-      subestadoId: null,
+      estadoAnterior: tarjeta.estado,
+      estadoNuevo: tarjeta.estado === VENCIDA ? VENCIDA : DISPONIBLE,
+      subestadoId: tarjeta.estado === VENCIDA ? tarjeta.subestadoId : null,
       unidadOrigenId: tarjeta.unidadCustodia.id,
       unidadDestinoId: origen.id,
       responsableOrigenId: asignacion.responsableId,
@@ -621,13 +641,13 @@ export async function anularAsignacion(
       entidadId: tarjeta.id,
       entidadFolio: tarjeta.identificador,
       datosAntes: {
-        estado: etiqueta(ASIGNADA),
+        estado: etiqueta(tarjeta.estado),
         ...subestado.antes,
         unidadCustodia: nombreDe(destino),
         ...(entrega?.antes ?? {}),
       },
       datosDespues: {
-        estado: etiqueta(DISPONIBLE),
+        estado: etiqueta(tarjeta.estado === VENCIDA ? VENCIDA : DISPONIBLE),
         ...subestado.despues,
         unidadCustodia: nombreDe(origen),
         motivo: motivo.nombre,
@@ -635,7 +655,12 @@ export async function anularAsignacion(
       },
     });
   }
-  return { id: asignacion.id, folio: asignacion.folio, tarjetas: tarjetas.length };
+  return {
+    id: asignacion.id,
+    folio: asignacion.folio,
+    tarjetas: tarjetas.length,
+    vencidas: vencidas.length,
+  };
 }
 
 /**

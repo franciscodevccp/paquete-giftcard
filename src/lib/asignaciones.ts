@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { detalleDelMotivo } from './estados-de-tarjeta';
-import { formatearEntero } from './formato';
+import { leerDia } from './fechas';
+import { formatearEntero, formatearFechaCalendario } from './formato';
 import { aFechaSinHora, aTextoDeDia, dia } from './tarjetas';
 import { LARGO_MAXIMO_DE_MOTIVO } from './validaciones';
 
@@ -138,6 +139,54 @@ const UN_DIA_EN_MILISEGUNDOS = 24 * 60 * 60 * 1000;
 export function fechaLimiteDeRendicion(fechaEntrega: string, plazoDias: number): string {
   const entrega = aFechaSinHora(fechaEntrega);
   return aTextoDeDia(new Date(entrega.getTime() + plazoDias * UN_DIA_EN_MILISEGUNDOS));
+}
+
+/**
+ * Lo que anticipa «Registrar entrega» sobre el plazo de rendición (S-04): la fecha límite, si la
+ * fecha de entrega escrita es un día válido; si no (un año fuera de rango, un día que no existe),
+ * solo el plazo en días. Así el diálogo no falla mientras se escribe la fecha (revisión de T3.3).
+ */
+export function anticipoDelPlazo(fechaEntrega: string, plazoDias: number): string {
+  const corridos = `${plazoDias} días corridos desde la entrega`;
+  if (!leerDia(fechaEntrega)) return `Plazo de rendición: ${corridos}.`;
+  const limite = aFechaSinHora(fechaLimiteDeRendicion(fechaEntrega, plazoDias));
+  return `Plazo de rendición: hasta el ${formatearFechaCalendario(limite)} (${corridos}).`;
+}
+
+/** Una tarjeta vigente de la asignación, como la revisa la entrega. */
+export type TarjetaPorEntregar = {
+  identificador: string;
+  estado: string;
+  fechaVencimiento: Date | null;
+};
+
+/**
+ * Lo que impide registrar la entrega (D.3; supuestos de T3.3 y su revisión), con el mismo mensaje en
+ * el detalle y en el servidor. Todas las tarjetas vigentes deben estar Asignadas y sin vencer: una
+ * Bloqueada se desbloquea antes, y una Vencida, o que venció antes de que la tarea diaria la venza,
+ * no se entrega; se anula la asignación y se asignan de nuevo las demás. Una tarjeta que vence hoy
+ * todavía se entrega. `hoy` es el día de Chile como fecha sin hora. Null si se puede entregar.
+ */
+export function impedimentoParaEntregar(
+  tarjetas: readonly TarjetaPorEntregar[],
+  etiqueta: (estado: string) => string,
+  hoy: Date,
+): string | null {
+  if (tarjetas.length === 0) return 'La asignación no tiene tarjetas vigentes.';
+  const anularYAsignar =
+    'no se puede entregar. Anule la asignación y asigne de nuevo las demás tarjetas.';
+  for (const { identificador, estado, fechaVencimiento } of tarjetas) {
+    const esta = `La tarjeta ${identificador} está «${etiqueta(estado)}»`;
+    if (estado === 'BLOQUEADA') return `${esta}: desbloquéela antes de registrar la entrega.`;
+    if (estado === 'VENCIDA') return `${esta}: ${anularYAsignar}`;
+    if (estado !== 'ASIGNADA') {
+      return `${esta}: solo se entregan tarjetas «${etiqueta('ASIGNADA')}».`;
+    }
+    if (fechaVencimiento && fechaVencimiento < hoy) {
+      return `La tarjeta ${identificador} venció el ${formatearFechaCalendario(fechaVencimiento)}: ${anularYAsignar}`;
+    }
+  }
+  return null;
 }
 
 /** «1 tarjeta», «12 tarjetas». */

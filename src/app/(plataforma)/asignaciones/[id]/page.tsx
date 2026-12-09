@@ -28,10 +28,15 @@ export const metadata: Metadata = { title: 'Asignación' };
 /* Un dato largo sin espacios, como un nombre o un código, se parte antes de desbordar la página. */
 const DATO = 'min-w-0 [overflow-wrap:anywhere]';
 
-/** Secciones «Entrega» y «Recepción» (D.3; RN-30, RN-31): lo registrado, o lo que falta. */
+/**
+ * Secciones «Entrega» y «Recepción» (D.3; RN-30, RN-31): lo registrado, lo que falta o por qué ya no
+ * corresponde (una asignación anulada, o sin tarjetas vigentes).
+ */
 function EntregaYRecepcion({ asignacion }: { asignacion: Detalle }) {
-  const { entrega } = asignacion;
+  const { entrega, impedimentoDeEntrega } = asignacion;
   const anulada = asignacion.estado.codigo === 'ANULADA';
+  const sinVigentes = !anulada && asignacion.tarjetas.every((tarjeta) => !tarjeta.vigente);
+  const SIN_VIGENTES = 'No corresponde: la asignación no tiene tarjetas vigentes.';
   return (
     <div className="grid max-w-3xl gap-4 md:grid-cols-2">
       <section aria-labelledby="entrega" className="space-y-2 rounded-lg border p-4">
@@ -50,11 +55,16 @@ function EntregaYRecepcion({ asignacion }: { asignacion: Detalle }) {
             <dd>Hasta el {formatearFechaCalendario(entrega.fechaLimiteRendicion)}</dd>
           </dl>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {anulada
-              ? 'La asignación se anuló sin entregarse.'
-              : `Pendiente: las tarjetas todavía no se entregan a ${asignacion.responsable.nombre}.`}
-          </p>
+          <div className="space-y-1 text-sm text-muted-foreground">
+            <p>
+              {anulada
+                ? 'La asignación se anuló sin entregarse.'
+                : sinVigentes
+                  ? SIN_VIGENTES
+                  : `Pendiente: las tarjetas todavía no se entregan a ${asignacion.responsable.nombre}.`}
+            </p>
+            {impedimentoDeEntrega && <p className={DATO}>{impedimentoDeEntrega}</p>}
+          </div>
         )}
       </section>
       <section aria-labelledby="recepcion" className="space-y-2 rounded-lg border p-4">
@@ -70,11 +80,13 @@ function EntregaYRecepcion({ asignacion }: { asignacion: Detalle }) {
           </dl>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {entrega
-              ? `Pendiente: ${entrega.recibidoPor} todavía no confirma que recibió las tarjetas.`
-              : anulada
-                ? 'No corresponde: la asignación se anuló.'
-                : 'Pendiente: se confirma después de la entrega.'}
+            {anulada
+              ? 'No corresponde: la asignación se anuló.'
+              : sinVigentes
+                ? SIN_VIGENTES
+                : entrega
+                  ? `Pendiente: ${entrega.recibidoPor} todavía no confirma que recibió las tarjetas.`
+                  : 'Pendiente: se confirma después de la entrega.'}
           </p>
         )}
       </section>
@@ -125,6 +137,7 @@ export default async function DetalleDeAsignacion({ params }: { params: Promise<
               <AnularAsignacion
                 key={`anular-${asignacion.version}`}
                 asignacion={resumen}
+                vencidas={asignacion.vencidas}
                 entregada={asignacion.entrega !== null}
                 motivos={asignacion.anular.motivos}
               />

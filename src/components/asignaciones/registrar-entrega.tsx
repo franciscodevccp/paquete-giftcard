@@ -10,7 +10,7 @@ import type { z } from 'zod';
 import { DialogoConFormulario } from '@/components/comunes/dialogo-con-formulario';
 import { aplicarErroresDeCampos } from '@/components/comunes/errores-de-campos';
 import { CampoSeleccion, CampoTexto } from '@/components/comunes/formulario';
-import { cantidadDeTarjetas, esquemaDeEntrega, fechaLimiteDeRendicion } from '@/lib/asignaciones';
+import { anticipoDelPlazo, cantidadDeTarjetas, esquemaDeEntrega } from '@/lib/asignaciones';
 import { formatearFechaCalendario } from '@/lib/formato';
 import { aFechaSinHora } from '@/lib/tarjetas';
 import { registrarEntrega } from '@/server/acciones/asignaciones';
@@ -51,9 +51,6 @@ export function RegistrarEntrega({
   });
   const enviando = datos.formState.isSubmitting;
   const fecha = useWatch({ control: datos.control, name: 'fechaEntrega' });
-  const limite = /^\d{4}-\d{2}-\d{2}$/.test(fecha)
-    ? fechaLimiteDeRendicion(fecha, opciones.plazoDias)
-    : null;
 
   const enviar = datos.handleSubmit(async (elegido) => {
     const resultado = await registrarEntrega({
@@ -122,9 +119,7 @@ export function RegistrarEntrega({
         <p className="text-muted-foreground">El responsable de la asignación.</p>
       </div>
       <p className="rounded-md bg-muted px-3 py-2 text-sm" aria-live="polite">
-        {limite
-          ? `Plazo de rendición: hasta el ${diaVisible(limite)} (${opciones.plazoDias} días corridos desde la entrega).`
-          : `Plazo de rendición: ${opciones.plazoDias} días corridos desde la entrega.`}
+        {anticipoDelPlazo(fecha, opciones.plazoDias)}
       </p>
     </DialogoConFormulario>
   );

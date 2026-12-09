@@ -665,7 +665,8 @@ describe('D.3 registrar la entrega', () => {
       rechazo(await acciones.registrarEntrega(entrega(otra, { fechaEntrega: '2026-12-09' }))),
     ).toMatchObject({
       tipo: 'REGLA_DE_NEGOCIO',
-      mensaje: 'La tarjeta GC-0003 está «Vencida»: solo se entregan tarjetas «Asignada».',
+      mensaje:
+        'La tarjeta GC-0003 está «Vencida»: no se puede entregar. Anule la asignación y asigne de nuevo las demás tarjetas.',
     });
 
     // Una asignación anulada tampoco se entrega.
@@ -1060,9 +1061,18 @@ describe('D.3 RN-33 la entrega al anular', () => {
         orderBy: { tarjeta: { identificador: 'asc' } },
       }),
     ).toEqual([{ tarjetaId: primera.id }, { tarjetaId: segunda.id }]);
+    // La asignación cambió: quien tenía abierta la entrega con la versión anterior debe recargar.
+    expect((await leerAsignacion(asignacion)).version).toBe(1);
     avanzar(1);
     expect(
-      datos(await accionesComo(encargadoDelBiobio()).registrarEntrega(entrega(asignacion))),
+      rechazo(await accionesComo(encargadoDelBiobio()).registrarEntrega(entrega(asignacion))),
+    ).toEqual(expect.objectContaining(CONFLICTO));
+    expect(
+      datos(
+        await accionesComo(encargadoDelBiobio()).registrarEntrega(
+          entrega(asignacion, { version: 1 }),
+        ),
+      ),
     ).toMatchObject({ tarjetas: 2 });
 
     // Después de la entrega: la segunda se bloquea y se anula, y deja de estar a cargo de la directora.
@@ -1107,12 +1117,21 @@ describe('D.3 RN-33 la entrega al anular', () => {
       },
     });
 
-    // La recepción y la anulación de la asignación siguen con la tarjeta que queda.
+    // La recepción y la anulación de la asignación siguen con la tarjeta que queda, con la versión
+    // que dejó la salida de la segunda.
+    expect(
+      rechazo(
+        await accionesComo(directoraDeLaResidencia()).confirmarRecepcion({
+          asignacionId: asignacion.id,
+          version: 2,
+        }),
+      ),
+    ).toEqual(expect.objectContaining(CONFLICTO));
     expect(
       datos(
         await accionesComo(directoraDeLaResidencia()).confirmarRecepcion({
           asignacionId: asignacion.id,
-          version: 1,
+          version: 3,
         }),
       ),
     ).toMatchObject({ tarjetas: 1 });
@@ -1121,7 +1140,7 @@ describe('D.3 RN-33 la entrega al anular', () => {
       datos(
         await accionesComo(encargadoDelBiobio()).anularAsignacion({
           asignacionId: asignacion.id,
-          version: 2,
+          version: 4,
           motivoId: await valor('MOTIVO_ANULACION_ASIGNACION', 'ERROR_EN_LA_ASIGNACION'),
           detalle: '',
         }),
@@ -1130,6 +1149,84 @@ describe('D.3 RN-33 la entrega al anular', () => {
     expect(await leer(primera)).toMatchObject({ estado: 'DISPONIBLE', unidadCustodiaId: r08.id });
     expect((await leer(segunda)).estado).toBe('ANULADA');
     expect((await leer(tercera)).estado).toBe('ANULADA');
+  });
+});
+
+describe('D.3 RN-33 una tarjeta que vence antes de la entrega', () => {
+  test('D.3 RN-02 RN-33 una tarjeta que venció no se entrega, aunque la tarea diaria todavía no la venza, y la asignación se anula: la Vencida vuelve a la unidad de origen sin cambiar de estado', async () => {
+    const venceHoy = await registrar('GC-0001', { fechaVencimiento: '2026-12-08' });
+    const otra = await registrar('GC-0002');
+    const asignacion = await asignarALaResidencia([venceHoy, otra]);
+    const acciones = accionesComo(encargadoDelBiobio());
+
+    // 00:05 del 09-12 en Chile: venció ayer, pero la tarea diaria corre a las 00:10.
+    vi.setSystemTime(new Date('2026-12-09T03:05:00.000Z'));
+    const vencioAyer =
+      'La tarjeta GC-0001 venció el 08-12-2026: no se puede entregar. Anule la asignación y asigne de nuevo las demás tarjetas.';
+    expect((await leer(venceHoy)).estado).toBe('ASIGNADA');
+    expect(rechazo(await acciones.registrarEntrega(entrega(asignacion)))).toMatchObject({
+      tipo: 'REGLA_DE_NEGOCIO',
+      mensaje: vencioAyer,
+    });
+    // El detalle no ofrece la entrega y dice por qué, con el mismo mensaje.
+    expect(await obtenerDetalleDeAsignacion(encargadoDelBiobio(), asignacion.id)).toMatchObject({
+      registrarEntrega: null,
+      impedimentoDeEntrega: vencioAyer,
+      vencidas: 0,
+    });
+
+    // 00:10: la tarea diaria la vence. Sigue sin entregarse, y se anula la asignación.
+    vi.setSystemTime(new Date('2026-12-09T03:10:00.000Z'));
+    await db.$transaction((tx) => vencerTarjetas(tx, new Date()));
+    expect(await obtenerDetalleDeAsignacion(encargadoDelBiobio(), asignacion.id)).toMatchObject({
+      registrarEntrega: null,
+      impedimentoDeEntrega:
+        'La tarjeta GC-0001 está «Vencida»: no se puede entregar. Anule la asignación y asigne de nuevo las demás tarjetas.',
+      vencidas: 1,
+      anular: { motivos: expect.any(Array) },
+    });
+    vi.setSystemTime(new Date('2026-12-09T13:00:00.000Z'));
+    expect(
+      datos(
+        await acciones.anularAsignacion({
+          asignacionId: asignacion.id,
+          version: 0,
+          motivoId: await valor('MOTIVO_ANULACION_ASIGNACION', 'ERROR_EN_LA_ASIGNACION'),
+          detalle: '',
+        }),
+      ),
+    ).toEqual({ id: asignacion.id, folio: 'ASG-2026-000001', tarjetas: 2, vencidas: 1 });
+
+    // Las dos vuelven al Biobío: la Vencida sigue Vencida, y la otra queda Disponible.
+    expect(await leer(venceHoy)).toEqual({
+      estado: 'VENCIDA',
+      unidadCustodiaId: r08.id,
+      responsableCustodiaId: null,
+      fechaEntrega: null,
+      fechaLimiteRendicion: null,
+      version: 3,
+    });
+    expect(await leer(otra)).toMatchObject({ estado: 'DISPONIBLE', unidadCustodiaId: r08.id });
+    expect((await movimientosDe(venceHoy)).at(-1)).toMatchObject({
+      tipo: 'ANULACION_ASIGNACION',
+      estadoAnterior: 'VENCIDA',
+      estadoNuevo: 'VENCIDA',
+      unidadOrigenId: residencia.id,
+      unidadDestinoId: r08.id,
+      referenciaId: asignacion.id,
+    });
+    const deLaVencida = (await eventosDe('ANULAR')).find(
+      (evento) => evento.entidadId === venceHoy.id,
+    );
+    expect(deLaVencida).toMatchObject({
+      descripcion: 'Anuló la asignación ASG-2026-000001 de la tarjeta GC-0001',
+      datosAntes: { estado: 'Vencida', unidadCustodia: RESIDENCIA },
+      datosDespues: {
+        estado: 'Vencida',
+        unidadCustodia: DEL_BIOBIO,
+        motivo: 'Error en la asignación',
+      },
+    });
   });
 });
 
@@ -1223,6 +1320,38 @@ describe('D.3 A.2 lo que muestran la asignación y la tarjeta', () => {
       confirmarRecepcion: false,
       entrega: { ...entregada, recepcionConfirmada: minuto(2) },
     });
+  });
+
+  test('D.3 el detalle dice qué impide la entrega, y sin tarjetas vigentes no ofrece entregar, confirmar ni anular', async () => {
+    const emitida = await registrar('GC-0001');
+    const entregada = await registrar('GC-0002');
+    const sinEntregar = await asignarALaResidencia([emitida]);
+    const conEntrega = await asignarALaResidencia([entregada]);
+    datos(await accionesComo(encargadoDelBiobio()).registrarEntrega(entrega(conEntrega)));
+
+    // Una tarjeta Bloqueada: la entrega no se ofrece, y el detalle dice por qué.
+    await bloquear(emitida, 1);
+    expect(await obtenerDetalleDeAsignacion(encargadoDelBiobio(), sinEntregar.id)).toMatchObject({
+      registrarEntrega: null,
+      impedimentoDeEntrega:
+        'La tarjeta GC-0001 está «Bloqueada»: desbloquéela antes de registrar la entrega.',
+      anular: { motivos: expect.any(Array) },
+    });
+
+    // Anuladas sus tarjetas, las dos asignaciones quedan sin tarjetas vigentes y sin acciones.
+    await anularTarjeta(emitida, 2);
+    await bloquear(entregada, 2);
+    await anularTarjeta(entregada, 3);
+    expect(await obtenerDetalleDeAsignacion(encargadoDelBiobio(), sinEntregar.id)).toMatchObject({
+      estado: { codigo: 'EMITIDA' },
+      registrarEntrega: null,
+      impedimentoDeEntrega: null,
+      anular: null,
+      vencidas: 0,
+    });
+    expect(
+      await obtenerDetalleDeAsignacion(directoraDeLaResidencia(), conEntrega.id),
+    ).toMatchObject({ estado: { codigo: 'ENTREGADA' }, confirmarRecepcion: false, anular: null });
   });
 
   test('D.3 A.2 la tarjeta entregada muestra a quién está a cargo, la entrega en su resumen, y la entrega y la recepción en su trazabilidad', async () => {

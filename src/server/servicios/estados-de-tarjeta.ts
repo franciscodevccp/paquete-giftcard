@@ -318,8 +318,8 @@ async function cambiarEstado(
 /**
  * Una tarjeta que pasa a Anulada sale de su asignación vigente (RN-06: una Bloqueada que estaba
  * Asignada; corrección de la revisión de T3.2): su fila deja de ser la vigente, y la asignación sigue
- * con sus demás tarjetas. La tarjeta ya dejó de estar a cargo del responsable en el cambio de estado.
- * Deja un evento de la asignación y devuelve lo que cambia en la tarjeta, como valores anterior y
+ * con sus demás tarjetas, con su versión aumentada. La tarjeta ya dejó de estar a cargo del
+ * responsable en el cambio de estado. Deja un evento de la asignación y devuelve lo que cambia en la tarjeta, como valores anterior y
  * nuevo de su evento, o null si no tenía una asignación vigente.
  */
 async function salidaDeLaAsignacion(
@@ -342,6 +342,13 @@ async function salidaDeLaAsignacion(
   await ctx.tx.asignacionTarjeta.updateMany({
     where: { tarjetaId: tarjeta.id, activa: true },
     data: { activa: false },
+  });
+  // La asignación cambió: un diálogo abierto antes (entrega, recepción o anulación) pide recargar
+  // en vez de obrar sobre tarjetas que ya no tiene (revisión de T3.3).
+  await ctx.tx.asignacion.update({
+    where: { id: asignacion.id },
+    data: { version: { increment: 1 } },
+    select: { id: true },
   });
   ctx.anotarEvento({
     descripcion: `${hecho} la tarjeta ${tarjeta.identificador}, que salió de la asignación ${asignacion.folio}`,

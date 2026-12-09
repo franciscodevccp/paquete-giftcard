@@ -1165,7 +1165,7 @@ describe('D.1 RN-08 RN-33 anular una asignación', () => {
           detalle: '',
         }),
       ),
-    ).toEqual({ id, folio: 'ASG-2026-000001', tarjetas: 2 });
+    ).toEqual({ id, folio: 'ASG-2026-000001', tarjetas: 2, vencidas: 0 });
 
     // Las tarjetas vuelven a Disponible, sin subestado, en custodia de la unidad de origen.
     for (const tarjeta of [primera, segunda]) {
@@ -1574,7 +1574,9 @@ describe('D.1 D.2 D.4 listado, detalle y asistente', () => {
           { valor: expect.any(String), etiqueta: 'Otro', exigeDetalle: true },
         ],
       },
+      vencidas: 0,
       registrarEntrega: null,
+      impedimentoDeEntrega: null,
       confirmarRecepcion: false,
     });
     // Desde la unidad de destino también; sin permiso para ver tarjetas, no se enlazan.

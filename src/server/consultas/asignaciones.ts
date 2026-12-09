@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { EstadoAsignacion, Prisma } from '@/generated/prisma/client';
+import { impedimentoParaEntregar } from '@/lib/asignaciones';
 import { buscarTransicion, type ReglaDeTransicion } from '@/lib/estados-de-tarjeta';
 import { diaEnChileComoFecha, periodoEnChile } from '@/lib/fechas';
 import { formatearFecha } from '@/lib/formato';
@@ -274,11 +275,21 @@ export type DetalleDeAsignacion = {
   montoTotal: number;
   /** El usuario abre las fichas de las tarjetas: tiene `tarjetas.ver`. */
   enlazarTarjetas: boolean;
-  /** «Anular asignación», si se ofrece: sus motivos. El servidor la vuelve a comprobar. */
+  /** Tarjetas vigentes que están Vencidas: al anular, vuelven a la unidad de origen sin cambiar de estado. */
+  vencidas: number;
+  /**
+   * «Anular asignación», si se ofrece: sus motivos. Solo con tarjetas vigentes. El servidor la vuelve
+   * a comprobar.
+   */
   anular: { motivos: OpcionDeMotivo[] } | null;
-  /** «Registrar entrega», si se ofrece. */
+  /** «Registrar entrega», si se ofrece: en una asignación Emitida, sin `impedimentoDeEntrega`. */
   registrarEntrega: DatosParaEntregar | null;
-  /** «Confirmar recepción» se ofrece: solo a quien recibió las tarjetas (RN-31). */
+  /**
+   * En una asignación Emitida con tarjetas vigentes, lo que impide entregarla (una tarjeta Bloqueada
+   * o Vencida), con el mensaje del servidor. Null si nada lo impide.
+   */
+  impedimentoDeEntrega: string | null;
+  /** «Confirmar recepción» se ofrece: solo a quien recibió las tarjetas (RN-31), si quedan vigentes. */
   confirmarRecepcion: boolean;
 };
 
@@ -413,18 +424,21 @@ export async function obtenerDetalleDeAsignacion(
     },
   });
   if (!asignacion) return null;
-  const [filas, etiquetas, anular, registrarEntrega] = await Promise.all([
+  const [filas, etiquetas, etiquetasDeTarjeta, anular, entregaOfrecida] = await Promise.all([
     db.asignacionTarjeta.findMany({
       where: { asignacionId: asignacion.id },
       orderBy: { tarjeta: { identificador: 'asc' } },
       select: {
         monto: true,
         activa: true,
-        tarjeta: { select: { id: true, identificador: true } },
+        tarjeta: {
+          select: { id: true, identificador: true, estado: true, fechaVencimiento: true },
+        },
         beneficiario: { select: { codigo: true } },
       },
     }),
     etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'ASIGNACION'),
+    etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'TARJETA'),
     anulacionPosible(usuario, {
       estado: asignacion.estado,
       rutaDeOrigen: asignacion.unidadOrigen.ruta,
@@ -448,6 +462,16 @@ export async function obtenerDetalleDeAsignacion(
     monto: fila.monto,
     vigente: fila.activa,
   }));
+  // Las acciones obran sobre las tarjetas vigentes: sin ellas, ninguna se ofrece (revisión de T3.3).
+  const vigentes = filas.filter((fila) => fila.activa).map((fila) => fila.tarjeta);
+  const impedimentoDeEntrega =
+    asignacion.estado === 'EMITIDA' && vigentes.length > 0
+      ? impedimentoParaEntregar(
+          vigentes,
+          (estado) => etiquetasDeTarjeta.get(estado)?.etiqueta ?? estado,
+          diaEnChileComoFecha(ahora),
+        )
+      : null;
   const { fechaEntrega, fechaLimiteRendicion, entregadoPor, recibidoPor } = asignacion;
   return {
     id: asignacion.id,
@@ -484,9 +508,12 @@ export async function obtenerDetalleDeAsignacion(
     tarjetas,
     montoTotal: tarjetas.reduce((suma, tarjeta) => suma + tarjeta.monto, 0),
     enlazarTarjetas: tienePermiso(usuario, 'tarjetas.ver'),
-    anular,
-    registrarEntrega,
+    vencidas: vigentes.filter((tarjeta) => tarjeta.estado === 'VENCIDA').length,
+    anular: vigentes.length > 0 ? anular : null,
+    registrarEntrega: vigentes.length > 0 && !impedimentoDeEntrega ? entregaOfrecida : null,
+    impedimentoDeEntrega,
     confirmarRecepcion:
+      vigentes.length > 0 &&
       asignacion.estado === 'ENTREGADA' &&
       asignacion.recibidoPorId === usuario.id &&
       estaEnAlcance(usuario, PERMISO_PARA_CONFIRMAR, asignacion.unidadDestino.ruta),
