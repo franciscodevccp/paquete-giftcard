@@ -35,6 +35,7 @@ import { obtenerEstado } from './estados';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
 import { buscarTarjetaVisible } from './tarjetas';
+import { buscarTicketVisible } from './tickets';
 import { buscarTraspasoVisible } from './traspasos';
 import { obtenerCentro, obtenerUnidad } from './unidades';
 import { obtenerUsuario } from './usuarios';
@@ -603,4 +604,19 @@ export async function historialDeReglaDeAlerta(
   if (!regla) return null;
   const eventos = await historialDe([{ tipo: 'ReglaAlerta', ids: [regla.id] }], parametros);
   return { registro: regla, ...eventos };
+}
+
+/**
+ * Historial de un ticket de soporte que el usuario ve (quien lo registró, o soporte con su alcance),
+ * o null.
+ */
+export async function historialDeTicket(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const ticket = await buscarTicketVisible(usuario, id);
+  if (!ticket) return null;
+  const eventos = await historialDe([{ tipo: 'Ticket', ids: [ticket.id] }], parametros);
+  return { registro: ticket, ...eventos };
 }

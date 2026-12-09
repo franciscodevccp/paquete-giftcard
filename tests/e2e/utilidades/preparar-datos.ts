@@ -15,6 +15,9 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts reportes <sufijo> <correo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts documentos <sufijo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts alertas <sufijo> <clave>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts soporte <sufijo> <clave>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts ticket <correo> <título>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts ticket-demo
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -43,12 +46,20 @@
  * y «Factura». `alertas` crea, bajo la Dirección Regional del Biobío, una unidad propia de la
  * prueba con una tarjeta que vence en 10 días, entregada hoy a una responsable que ingresa con esa
  * contraseña, y corre el motor de alertas, para el centro de alertas y las notificaciones (T7.2).
- * Escribe el identificador de la tarjeta.
+ * Escribe el identificador de la tarjeta. `soporte` crea, bajo la Dirección Regional del Biobío,
+ * una unidad propia de la prueba con una persona que registra tickets («Responsable de rendición»
+ * en esa unidad) y una persona de soporte («Soporte del proveedor» en el Biobío), que ingresan con
+ * esa contraseña (T10.1). `ticket` registra con el servicio real, a nombre de la cuenta, un ticket
+ * de nivel Medio y escribe su folio. `ticket-demo` deja el caso C-15, el ticket `TKT-DEMO-0001` «En
+ * atención» y de nivel Alto (docs/09-datos-demo.md), si no existe: lo comparten todas las corridas.
  */
+import { randomBytes } from 'node:crypto';
+
 import { esquemaDeAsignacion, esquemaDeEntrega } from '../../../src/lib/asignaciones';
 import { diaEnChileComoFecha } from '../../../src/lib/fechas';
+import { esquemaDeTicket, type NivelDeTicket } from '../../../src/lib/tickets';
 import { rutaHija } from '../../../src/lib/unidades';
-import type { DetalleDeEvento } from '../../../src/server/acciones/cliente';
+import type { ContextoDeServicio, DetalleDeEvento } from '../../../src/server/acciones/cliente';
 import { evaluarAlertas } from '../../../src/server/alertas/motor';
 import { registrarEnBitacora } from '../../../src/server/auditoria/bitacora';
 import { db } from '../../../src/server/db';
@@ -56,6 +67,11 @@ import { cargarContexto } from '../../../src/server/permisos/contexto';
 import { crearAsignacion } from '../../../src/server/servicios/asignaciones';
 import { registrarEntrega } from '../../../src/server/servicios/entregas';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
+import {
+  asignarTicket,
+  registrarTicket,
+  responderTicket,
+} from '../../../src/server/servicios/tickets';
 import { crearUsuarioConClave } from '../../../src/server/servicios/usuarios';
 
 /** Proveedor, orden de compra, imputación y cuenta contable de los archivos C-01 y C-02 (docs/09). */
@@ -710,9 +726,187 @@ async function prepararAlertas(sufijo: string, clave: string): Promise<string> {
   return identificador;
 }
 
+/**
+ * Ejecuta un servicio de la plataforma a nombre de la cuenta `correo`, en una transacción y con sus
+ * eventos en la bitácora, como lo hace el cliente de acciones (sin el correo que sigue a la acción).
+ */
+async function comoLaCuenta<T>(
+  correo: string,
+  accion: { modulo: string; accion: string },
+  servicio: (ctx: ContextoDeServicio, ahora: Date) => Promise<T>,
+): Promise<T> {
+  const ahora = new Date();
+  const cuenta = await db.user.findUniqueOrThrow({
+    where: { email: correo },
+    select: { id: true, name: true },
+  });
+  const persona = { id: cuenta.id, nombre: cuenta.name };
+  const usuario = await cargarContexto(db, persona, ahora);
+  return db.$transaction(async (tx) => {
+    const detalles: DetalleDeEvento[] = [];
+    const resultado = await servicio(
+      { usuario, tx, anotarEvento: (detalle) => detalles.push(detalle) },
+      ahora,
+    );
+    await registrarEnBitacora(
+      tx,
+      detalles.map((detalle) => ({
+        ...detalle,
+        fecha: ahora,
+        usuario: { id: persona.id, nombre: persona.nombre, rol: usuario.rol },
+        ...accion,
+        resultado: 'OK' as const,
+        ip: null,
+        agenteUsuario: null,
+      })),
+    );
+    return resultado;
+  });
+}
+
+/**
+ * Personas propias de la prueba de soporte (T10.1): la unidad `SU-<sufijo>` bajo el Biobío, «Registra
+ * <sufijo>», con «Responsable de rendición» en esa unidad, y «Soporte <sufijo>», de la Dirección
+ * Regional del Biobío, con «Soporte del proveedor» en el Biobío.
+ */
+async function prepararSoporte(sufijo: string, clave: string): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true, ruta: true, regionCodigo: true },
+    });
+    const codigo = `SU-${sufijo}`;
+    const unidad = await tx.unidadOrganizacional.create({
+      data: {
+        tipo: 'RESIDENCIA_FAMILIAR',
+        codigo,
+        nombre: `Unidad de soporte ${sufijo}`,
+        padreId: biobio.id,
+        regionCodigo: biobio.regionCodigo,
+        ruta: rutaHija(biobio.ruta, codigo),
+      },
+      select: { id: true },
+    });
+    const registra = await crearUsuarioConClave(tx, {
+      nombre: `Registra ${sufijo}`,
+      correo: `registra-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave,
+      unidadPrincipalId: unidad.id,
+    });
+    await asignarRolDeSistema(tx, {
+      usuarioId: registra.id,
+      nombreDeRol: 'Responsable de rendición',
+      unidadId: unidad.id,
+    });
+    const soporte = await crearUsuarioConClave(tx, {
+      nombre: `Soporte ${sufijo}`,
+      correo: `soporte-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave,
+      unidadPrincipalId: biobio.id,
+    });
+    await asignarRolDeSistema(tx, {
+      usuarioId: soporte.id,
+      nombreDeRol: 'Soporte del proveedor',
+      unidadId: biobio.id,
+    });
+  });
+}
+
+/** Registra con el servicio real, a nombre de la cuenta, un ticket «Error de la plataforma». */
+async function registrarTicketComo(
+  correo: string,
+  ticket: { titulo: string; descripcion: string; nivel: NivelDeTicket; folio?: string },
+): Promise<{ id: string; folio: string }> {
+  const categoria = await db.itemCatalogo.findFirstOrThrow({
+    where: { catalogo: { clave: 'CATEGORIA_TICKET' }, codigo: 'ERROR' },
+    select: { id: true },
+  });
+  const entrada = esquemaDeTicket.parse({ ...ticket, categoriaId: categoria.id });
+  return comoLaCuenta(correo, { modulo: 'soporte', accion: 'REGISTRAR' }, (ctx, ahora) =>
+    registrarTicket(entrada, ctx, ahora, ticket.folio ? { folio: ticket.folio } : {}),
+  );
+}
+
+/** Una cuenta propia de los casos preparados, si no existe. Nadie ingresa con ella. */
+async function cuentaDelCaso(
+  datos: { nombre: string; correo: string; codigoDeUnidad: string },
+  nombreDeRol: string,
+): Promise<void> {
+  const existente = await db.user.findUnique({ where: { email: datos.correo } });
+  if (existente) return;
+  await db.$transaction(async (tx) => {
+    const unidad = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: datos.codigoDeUnidad },
+      select: { id: true },
+    });
+    const { id } = await crearUsuarioConClave(tx, {
+      nombre: datos.nombre,
+      correo: datos.correo,
+      clave: `${randomBytes(24).toString('base64url')}Aa1!`,
+      unidadPrincipalId: unidad.id,
+    });
+    await asignarRolDeSistema(tx, { usuarioId: id, nombreDeRol, unidadId: unidad.id });
+  });
+}
+
+/**
+ * Caso C-15 (docs/09-datos-demo.md): el ticket `TKT-DEMO-0001`, de nivel Alto, registrado en el
+ * Biobío y «En atención», con su responsable de soporte y una respuesta en su historial. Si ya
+ * existe, no cambia nada.
+ */
+async function prepararTicketDemo(): Promise<void> {
+  if (await db.ticket.findUnique({ where: { folio: 'TKT-DEMO-0001' } })) return;
+  const registra = {
+    nombre: 'Responsable del caso C-15',
+    correo: 'caso-c15@ejemplo.cl',
+    codigoDeUnidad: 'R08',
+  };
+  const soporte = {
+    nombre: 'Soporte del caso C-15',
+    correo: 'soporte-c15@ejemplo.cl',
+    codigoDeUnidad: 'NAC',
+  };
+  await cuentaDelCaso(registra, 'Responsable de rendición');
+  await cuentaDelCaso(soporte, 'Soporte del proveedor');
+  const ticket = await registrarTicketComo(registra.correo, {
+    folio: 'TKT-DEMO-0001',
+    titulo: 'El reporte de saldos no termina de cargar',
+    descripcion:
+      'Desde la mañana, el reporte de saldos por unidad queda cargando y no muestra resultados. Otros reportes funcionan.',
+    nivel: 'ALTO',
+  });
+  const responsable = await db.user.findUniqueOrThrow({
+    where: { email: soporte.correo },
+    select: { id: true },
+  });
+  await comoLaCuenta(
+    soporte.correo,
+    { modulo: 'soporte', accion: 'ASIGNAR_RESPONSABLE' },
+    (ctx, ahora) =>
+      asignarTicket({ ticketId: ticket.id, version: 0, responsableId: responsable.id }, ctx, ahora),
+  );
+  await comoLaCuenta(soporte.correo, { modulo: 'soporte', accion: 'RESPONDER' }, (ctx, ahora) =>
+    responderTicket(
+      {
+        ticketId: ticket.id,
+        contenido: 'Estamos revisando el reporte. Le avisaremos apenas quede disponible.',
+        estado: 'EN_ATENCION',
+      },
+      ctx,
+      ahora,
+    ),
+  );
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
+    return;
+  }
+  if (!correo) throw new Error('Falta el correo o el sufijo');
+
+  if (comando === 'ticket-demo') {
+    await prepararTicketDemo();
     return;
   }
   if (!correo) throw new Error('Falta el correo o el sufijo');
@@ -747,6 +941,26 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [clave] = resto;
     if (!clave) throw new Error('Falta la contraseña');
     process.stdout.write(await prepararAlertas(correo, clave));
+    return;
+  }
+
+  if (comando === 'soporte') {
+    const [clave] = resto;
+    if (!clave) throw new Error('Falta la contraseña');
+    await prepararSoporte(correo, clave);
+    return;
+  }
+
+  if (comando === 'ticket') {
+    const [titulo] = resto;
+    if (!titulo) throw new Error('Falta el título');
+    const { folio } = await registrarTicketComo(correo, {
+      titulo,
+      descripcion:
+        'La pantalla muestra un error al guardar. Ocurre siempre, también al reintentar.',
+      nivel: 'MEDIO',
+    });
+    process.stdout.write(folio);
     return;
   }
 
