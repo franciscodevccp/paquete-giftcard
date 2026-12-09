@@ -54,3 +54,21 @@ export async function sincronizarConfiguracionAlIniciar(): Promise<void> {
     registro.error({ err: error }, 'No se pudieron copiar los catálogos, estados y parámetros');
   }
 }
+
+/**
+ * Genera los documentos que falten (O.4, D.5; docs/05-reglas-de-negocio.md, sección 7): los de los
+ * registros anteriores a T3.4 y los que fallaron al confirmar su operación. Corre al iniciar el
+ * servidor, sin detenerlo. Cada documento se genera una sola vez, aunque corra en dos procesos.
+ */
+export async function emitirDocumentosPendientesAlIniciar(): Promise<void> {
+  const { registro } = await import('./registro');
+  try {
+    const { emitirDocumentosPendientes } = await import('./servicios/documentos-generados');
+    const resultado = await emitirDocumentosPendientes();
+    if (resultado.emitidos > 0 || resultado.fallidos > 0) {
+      registro.info(resultado, 'Documentos pendientes generados');
+    }
+  } catch (error) {
+    registro.error({ err: error }, 'No se pudieron generar los documentos pendientes');
+  }
+}

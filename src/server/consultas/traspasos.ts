@@ -17,6 +17,8 @@ import {
   unidadesEnAlcance,
 } from '@/server/permisos/verificar';
 
+import { documentosParaDescargar, type DocumentoParaDescargar } from './documentos';
+
 /**
  * Traspasos de custodia (D.6; RN-26): el listado, el comprobante de cada traspaso y lo que necesita
  * el formulario de un traspaso nuevo. Un traspaso se ve con `asignaciones.ver` sobre su unidad de
@@ -37,6 +39,7 @@ const nombreDe = (unidad: { codigo: string; nombre: string }) =>
   `${unidad.codigo} · ${unidad.nombre}`;
 
 const UNIDAD = { select: { codigo: true, nombre: true } } as const;
+const UNIDAD_CON_RUTA = { select: { codigo: true, nombre: true, ruta: true } } as const;
 
 function esIdentificador(id: string): boolean {
   return z.uuid().safeParse(id).success;
@@ -180,6 +183,8 @@ export type ComprobanteDeTraspaso = {
   montoTotal: number;
   /** El usuario abre las fichas de las tarjetas: tiene `tarjetas.ver`. */
   enlazarTarjetas: boolean;
+  /** El comprobante de traspaso en PDF (O.4), para quien puede descargarlo; si no, null. */
+  documentos: DocumentoParaDescargar[] | null;
 };
 
 /** Folio de un traspaso que el usuario ve, o null si no existe o está fuera de su alcance. */
@@ -211,19 +216,27 @@ export async function obtenerComprobanteDeTraspaso(
       fecha: true,
       estado: true,
       observacion: true,
-      unidadOrigen: UNIDAD,
-      unidadDestino: UNIDAD,
+      unidadOrigen: UNIDAD_CON_RUTA,
+      unidadDestino: UNIDAD_CON_RUTA,
       entregadoPor: { select: { name: true, cargo: true } },
       recibidoPor: { select: { name: true, cargo: true } },
       creadoPor: { select: { name: true } },
     },
   });
   if (!traspaso) return null;
-  const movimientos = await db.movimientoTarjeta.findMany({
-    where: { tipo: 'TRASPASO_CUSTODIA', referenciaTipo: 'Traspaso', referenciaId: traspaso.id },
-    orderBy: { tarjeta: { identificador: 'asc' } },
-    select: { monto: true, tarjeta: { select: { id: true, identificador: true } } },
-  });
+  const [movimientos, documentos] = await Promise.all([
+    db.movimientoTarjeta.findMany({
+      where: { tipo: 'TRASPASO_CUSTODIA', referenciaTipo: 'Traspaso', referenciaId: traspaso.id },
+      orderBy: { tarjeta: { identificador: 'asc' } },
+      select: { monto: true, tarjeta: { select: { id: true, identificador: true } } },
+    }),
+    documentosParaDescargar(
+      usuario,
+      { traspasoId: traspaso.id },
+      [traspaso.unidadOrigen.ruta, traspaso.unidadDestino.ruta],
+      ['COMPROBANTE_TRASPASO'],
+    ),
+  ]);
   const tarjetas = movimientos.map((movimiento) => ({
     id: movimiento.tarjeta.id,
     identificador: movimiento.tarjeta.identificador,
@@ -243,6 +256,7 @@ export async function obtenerComprobanteDeTraspaso(
     tarjetas,
     montoTotal: tarjetas.reduce((suma, tarjeta) => suma + tarjeta.monto, 0),
     enlazarTarjetas: tienePermiso(usuario, 'tarjetas.ver'),
+    documentos,
   };
 }
 

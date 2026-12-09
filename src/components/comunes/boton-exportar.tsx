@@ -16,18 +16,21 @@ function nombreDelArchivo(respuesta: Response): string {
  * «Exportar a Excel» (RN-127): descarga lo que muestran los filtros de la pantalla. Si el servidor
  * rechaza la exportación (sin permiso, demasiadas filas o demasiadas exportaciones seguidas), muestra
  * su mensaje con el código de referencia. Con `motivoDeshabilitado`, el botón queda desactivado y se
- * explica por qué. Con otro `texto`, descarga otro archivo de Excel, como «Descargar plantilla».
+ * explica por qué. Con otro `texto`, descarga otro archivo, como «Descargar plantilla» o un
+ * documento en PDF, con su `mensajeDeExito`.
  */
 export function BotonExportar({
   href,
   motivoDeshabilitado,
   texto = 'Exportar a Excel',
   textoEnCurso = 'Exportando…',
+  mensajeDeExito = 'Se descargó el archivo de Excel.',
 }: {
   href: string;
   motivoDeshabilitado: string | null;
   texto?: string;
   textoEnCurso?: string;
+  mensajeDeExito?: string;
 }) {
   const [exportando, setExportando] = useState(false);
 
@@ -50,7 +53,7 @@ export function BotonExportar({
       enlace.remove();
       // Algunos navegadores leen el archivo después del clic: la dirección dura un minuto.
       setTimeout(() => URL.revokeObjectURL(enlace.href), 60_000);
-      toast.success('Se descargó el archivo de Excel.');
+      toast.success(mensajeDeExito);
     } catch {
       toast.error('No se pudo descargar el archivo: revise su conexión e intente de nuevo.');
     } finally {

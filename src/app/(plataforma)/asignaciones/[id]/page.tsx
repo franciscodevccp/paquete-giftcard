@@ -6,6 +6,7 @@ import { AnularAsignacion } from '@/components/asignaciones/anular-asignacion';
 import { ConfirmarRecepcion } from '@/components/asignaciones/confirmar-recepcion';
 import { EncabezadoDeAsignacion } from '@/components/asignaciones/encabezado-de-asignacion';
 import { RegistrarEntrega } from '@/components/asignaciones/registrar-entrega';
+import { DocumentosDelRegistro } from '@/components/documentos/documentos-del-registro';
 import {
   Table,
   TableBody,
@@ -98,8 +99,9 @@ function EntregaYRecepcion({ asignacion }: { asignacion: Detalle }) {
  * Detalle de una asignación (D.1 a D.4; RN-27 a RN-31): folio, estado, fecha y hora, centro de
  * responsabilidad, unidades, responsable, finalidad, la entrega y la recepción, y las tarjetas con su
  * beneficiario y su monto asignado. Se puede imprimir; se entrega, se confirma su recepción y se anula
- * con motivo (RN-08, RN-33), según el estado y el permiso. El comprobante en PDF llega con T3.4. Lo
- * ve quien tiene `asignaciones.ver` sobre la unidad de origen o la de destino.
+ * con motivo (RN-08, RN-33), según el estado y el permiso. Quien tiene `documentos.descargar`
+ * descarga el comprobante de asignación y el acta de entrega en PDF (D.5, O.4). Lo ve quien tiene
+ * `asignaciones.ver` sobre la unidad de origen o la de destino.
  */
 export default async function DetalleDeAsignacion({ params }: { params: Promise<{ id: string }> }) {
   const usuario = await exigirPermisoEnPagina('asignaciones.ver');
@@ -171,6 +173,8 @@ export default async function DetalleDeAsignacion({ params }: { params: Promise<
       </dl>
 
       <EntregaYRecepcion asignacion={asignacion} />
+
+      {asignacion.documentos && <DocumentosDelRegistro documentos={asignacion.documentos} />}
 
       {asignacion.anulacion && (
         <section

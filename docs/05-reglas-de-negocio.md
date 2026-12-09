@@ -372,10 +372,21 @@ Una tarea programada evalúa las reglas cada hora. No depende de que alguien ent
 | RN-99 | Las imágenes se recomprimen y se les quitan los metadatos antes de guardarlas |
 | RN-100 | De cada archivo se guarda la huella SHA-256 |
 | RN-101 | No existe borrado físico. Un documento se anula con motivo o se reemplaza con una nueva versión; la anterior se conserva |
-| RN-102 | Todo documento queda vinculado al menos a un registro: rendición, gasto, asignación, tarjeta, movimiento de saldo, ticket o lote de carga |
+| RN-102 | Todo documento queda vinculado al menos a un registro: rendición, gasto, asignación, traspaso de custodia, tarjeta, movimiento de saldo, ticket o lote de carga |
 | RN-103 | Ver y descargar un documento exige permiso y alcance, y deja un evento en la bitácora |
 | RN-104 | La ficha del documento muestra quién lo subió, cuándo, sus versiones y quién lo ha consultado |
 | RN-105 | Los documentos de rendiciones resueltas no admiten nuevas versiones |
+
+Supuestos y decisiones de T3.4 (documentos generados: D.5, O.4):
+
+- La plataforma genera sola tres documentos en PDF: el comprobante de asignación al registrar una asignación, el acta de entrega al registrar su entrega y el comprobante de traspaso de custodia al registrar un traspaso. Los demás documentos de O.4 llegan con su módulo.
+- Se generan apenas se confirma la operación, fuera de su transacción: un error del almacén o del motor de PDF no deshace la asignación, la entrega ni el traspaso. El error queda en el registro del servidor y en la bitácora (resultado «Error»), el detalle del registro muestra el documento como pendiente, y la plataforma lo vuelve a generar cada vez que inicia el servidor. Al iniciar genera también los de los registros anteriores a T3.4.
+- Hay un documento por registro y plantilla, y nunca se sobrescribe: la base no deja modificar sus filas. El comprobante describe la asignación como se registró, con todas sus tarjetas y el monto asignado de ese momento; el acta, las tarjetas que se entregaron (sus movimientos «Entrega»), y el comprobante de traspaso, las de sus movimientos «Traspaso de custodia». Una anulación posterior no cambia el documento: la verificación muestra además el estado actual del registro.
+- Cada documento lleva el folio del registro, la fecha y hora de emisión, quién registró el hecho (el usuario emisor), los datos del registro, la huella del contenido y el código de verificación, en texto y en QR. La huella del contenido es el SHA-256 del JSON canónico de los textos del documento, que se guardan con él (`contenido`); del archivo se guarda además su SHA-256, como de todo archivo (RN-100). El acta de entrega y el comprobante de traspaso dejan espacio para la firma de quien entrega y de quien recibe.
+- El código de verificación tiene 12 caracteres al azar del alfabeto base 32 de Crockford (sin I, L, O ni U), en tres grupos: `7KQ2-M9XD-4TRA`. Al verificarlo, la plataforma ignora espacios, guiones y mayúsculas, y lee la O como 0, y la I y la L como 1. El QR abre `/documentos/verificar` en la plataforma con el código.
+- Verificar exige ingresar a la plataforma y `documentos.ver` sobre el registro (RN-103): el código de un documento fuera del alcance responde igual que uno que no existe. La plataforma confirma que el documento es auténtico si la huella de su contenido y la del archivo guardado coinciden con las que se registraron al emitirlo, y avisa si no. Cada verificación y cada descarga dejan su evento (RN-103). Una persona verifica hasta 60 códigos por hora (`docs/08-seguridad.md`, sección 9).
+- Descargar exige `documentos.descargar` sobre el registro. Si el archivo guardado ya no coincide con su huella, la descarga se rechaza y el error queda en el registro del servidor.
+- En la DEMO, cada documento dice que es del ambiente de demostración, con datos ficticios.
 
 ## 8. Bitácora y accesos (B.3, B.4)
 

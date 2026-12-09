@@ -18,6 +18,7 @@ export const MODULOS_DE_LA_BITACORA = {
   parametros: 'Parámetros',
   tarjetas: 'Tarjetas',
   asignaciones: 'Asignación y entrega',
+  documentos: 'Documentos',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -47,6 +48,9 @@ export const ACCIONES_DE_LA_BITACORA = {
   ASIGNAR: 'Asignar tarjetas',
   REGISTRAR_ENTREGA: 'Registrar entrega',
   CONFIRMAR_RECEPCION: 'Confirmar recepción',
+  GENERAR: 'Generar documento',
+  DESCARGAR: 'Descargar documento',
+  VERIFICAR: 'Verificar documento',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -88,6 +92,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Traspaso: { nombre: 'Traspaso de custodia', ficha: '/asignaciones/traspasos' },
   Asignacion: { nombre: 'Asignación', ficha: '/asignaciones' },
   Beneficiario: { nombre: 'Beneficiario' },
+  Documento: { nombre: 'Documento' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -249,6 +254,10 @@ const CAMPOS: Record<string, string> = {
   responsable: 'Responsable',
   finalidad: 'Finalidad',
   beneficiarios: 'Beneficiarios',
+  documento: 'Documento',
+  codigoDeVerificacion: 'Código de verificación',
+  huellaDelContenido: 'Huella del contenido (SHA-256)',
+  verificacion: 'Resultado de la verificación',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

@@ -159,7 +159,7 @@ export const CATALOGOS = [
     valores: [
       { codigo: 'BOLETA', nombre: 'Boleta' },
       { codigo: 'FACTURA', nombre: 'Factura' },
-      { codigo: 'COMPROBANTE', nombre: 'Comprobante' },
+      { codigo: 'COMPROBANTE', nombre: 'Comprobante', esSistema: true },
       { codigo: 'OTRO_ANTECEDENTE', nombre: 'Otro antecedente' },
       { codigo: 'ACTA', nombre: 'Acta', esSistema: true },
       { codigo: 'ARCHIVO_DE_CARGA', nombre: 'Archivo de carga', esSistema: true },

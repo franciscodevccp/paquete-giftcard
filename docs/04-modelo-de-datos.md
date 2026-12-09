@@ -255,10 +255,9 @@ Mueve tarjetas disponibles entre unidades (por ejemplo, de la Dirección Naciona
 | `fecha` | fecha y hora | La del registro del traspaso (supuesto de T3.1) |
 | `observacion` | texto | Opcional, hasta 500 caracteres (`CHECK`) |
 | `estado` | enum | `EMITIDO`, `RECIBIDO`, `ANULADO`. Nace Emitido |
-| `comprobanteDocumentoId` | FK | PDF del comprobante (O.4). Llega con el motor de PDF (T3.4) |
 | `version` | entero | |
 
-Lleva además la auditoría de fila. La tabla `TraspasoTarjeta` (`traspasoId`, `tarjetaId`, clave compuesta) relaciona el traspaso con sus tarjetas; sus filas no se modifican. Cada tarjeta deja también su movimiento `TRASPASO_CUSTODIA` (ver `MovimientoTarjeta`). Índices por unidad de origen y fecha, por unidad de destino y fecha, y por tarjeta en `TraspasoTarjeta`.
+Lleva además la auditoría de fila. Su comprobante en PDF (O.4) no es una columna: es un `Documento` con `traspasoId` y la plantilla `COMPROBANTE_TRASPASO` (T3.4). La tabla `TraspasoTarjeta` (`traspasoId`, `tarjetaId`, clave compuesta) relaciona el traspaso con sus tarjetas; sus filas no se modifican. Cada tarjeta deja también su movimiento `TRASPASO_CUSTODIA` (ver `MovimientoTarjeta`). Índices por unidad de origen y fecha, por unidad de destino y fecha, y por tarjeta en `TraspasoTarjeta`.
 
 ### Asignacion
 
@@ -278,11 +277,10 @@ Destina tarjetas Disponibles a un centro de responsabilidad, con un responsable 
 | `entregadoPorId`, `recibidoPorId` | FK a `user` | D.3. Quién recibe es el responsable de la asignación (supuesto de T3.3) |
 | `fechaLimiteRendicion` | fecha | Fecha de entrega más `rendicion.plazo_dias` al registrarla (S-04). La copian sus tarjetas |
 | `recepcionConfirmadaEn` | fecha y hora | Cuándo quien recibió confirmó la recepción (RN-31) |
-| `comprobanteDocumentoId`, `actaEntregaDocumentoId` | FK | D.5 |
 | `motivoAnulacionId`, `detalleAnulacion`, `anuladaEn`, `anuladaPorId` | | Motivo de `MOTIVO_ANULACION_ASIGNACION`, su detalle (hasta 500), cuándo y quién. Solo en una asignación Anulada, y en ella siempre, salvo el detalle (`CHECK`) |
 | `version` | entero | Control de concurrencia |
 
-Lleva además la auditoría de fila. T3.2 crea la tabla con el folio, el centro, las unidades, el responsable, la finalidad, el estado, la fecha de asignación, la anulación y la versión; la entrega y la recepción llegan con T3.3, y los documentos con T3.4.
+Lleva además la auditoría de fila. T3.2 crea la tabla con el folio, el centro, las unidades, el responsable, la finalidad, el estado, la fecha de asignación, la anulación y la versión; la entrega y la recepción llegan con T3.3. El comprobante de asignación y el acta de entrega en PDF (D.5, O.4) no son columnas: son `Documento` con `asignacionId` y su plantilla (T3.4).
 
 `CHECK` de la entrega y la recepción (T3.3): la fecha de entrega, quién entrega, quién recibe y la fecha límite están los cuatro o ninguno; quién entrega y quién recibe son distintos; la fecha límite es posterior a la de entrega, y esta no es anterior al día de la asignación en Chile. Una asignación Emitida no tiene entrega ni recepción; una Entregada tiene entrega y no recepción; una Recibida tiene las dos, y en una Anulada la recepción exige la entrega. Índices por unidad de origen y fecha, por unidad de destino y fecha, por fecha, por centro y por responsable.
 
@@ -410,7 +408,7 @@ La reemisión (F.5) no es un movimiento de saldo: se registra con la tarjeta nue
 | `claveAlmacen` | texto | Ruta dentro del bucket. Aleatoria, sin datos personales |
 | `raizId`, `numeroVersion`, `esVersionVigente` | | Todas las versiones comparten `raizId`. I.8 |
 | `estado` | enum | `VIGENTE`, `REEMPLAZADO`, `ANULADO` |
-| `rendicionId`, `gastoId`, `asignacionId`, `tarjetaId`, `movimientoSaldoId`, `ticketId`, `loteCargaId` | FK opcionales | Al menos uno debe tener valor (`CHECK`). I.7 |
+| `rendicionId`, `gastoId`, `asignacionId`, `traspasoId`, `tarjetaId`, `movimientoSaldoId`, `ticketId`, `loteCargaId` | FK opcionales | Al menos uno debe tener valor (`CHECK`). I.7 |
 | `unidadId` | FK | Para el alcance |
 | `numeroDocumento`, `fechaDocumento`, `rutEmisor`, `nombreEmisor`, `monto` | | Metadatos |
 | `etiquetas` | lista de texto | |
@@ -418,12 +416,17 @@ La reemisión (F.5) no es un movimiento de saldo: se registra con la tarjeta nue
 | `ocrTexto` | texto | Texto leído |
 | `ocrDatos` | JSON | Campos extraídos y confianza |
 | `busqueda` | `tsvector` | Columna generada en SQL, con índice GIN |
-| `codigoVerificacion` | texto único | En documentos generados |
+| `plantilla` | enum | Documento que genera la plataforma (O.4): `COMPROBANTE_ASIGNACION`, `ACTA_ENTREGA`, `COMPROBANTE_TRASPASO` (T3.4); cada módulo suma los suyos. Vacía en un documento cargado |
+| `codigoVerificacion` | texto único | En documentos generados: 12 caracteres del alfabeto base 32 de Crockford, `XXXX-XXXX-XXXX` (`CHECK`) |
+| `contenido` | JSON | En documentos generados: sus textos tal como se imprimieron (título, datos, tabla y firmas) |
+| `huellaContenido` | texto | SHA-256 del JSON canónico de `contenido`: la «huella del contenido» que lleva el PDF (`CHECK` de formato) |
 | `subidoPorId`, `subidoEn` | | |
 
 Las consultas y descargas de cada documento se registran en `EventoAuditoria`.
 
 T2.3 crea la tabla con los campos del archivo original de un lote de carga: `tipoDocumentalId`, `origen`, `nombreOriginal`, `mime`, `tamanoBytes`, `sha256`, `claveAlmacen`, `loteCargaId`, `unidadId`, `subidoPorId` y `subidoEn`, con el `CHECK` de vínculo solo sobre `loteCargaId`. T4.1 agrega los demás campos y vínculos, y amplía el `CHECK`.
+
+T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `contenido` y `huellaContenido`, y amplía el `CHECK` de vínculo a los tres registros. Un documento generado tiene los cuatro datos de la plantilla, su origen es `GENERADO` y su plantilla corresponde a su vínculo (`CHECK`). Hay uno por registro y plantilla (índices únicos de `asignacionId` con `plantilla` y de `traspasoId` con `plantilla`). `unidadId` es la unidad de destino del registro, y `subidoPorId` quien registró el hecho. Desde T3.4 la aplicación no modifica las filas de `documento` (sin privilegio `UPDATE`): un documento emitido no se sobrescribe (O.4, criterio 4). T4.1 concederá `UPDATE` solo en las columnas que cambian, como el estado y la versión vigente.
 
 ---
 
@@ -527,7 +530,7 @@ Requisitos K.3 a K.16.
 El código define qué catálogos, estados, transiciones y parámetros existen, con sus valores iniciales (`src/server/configuracion/`). El servidor los copia a la base al iniciar, y también la semilla, como el catálogo de permisos: agrega lo que falta y no pisa lo que cambió el administrador. Lo que es del código se actualiza en cada copia: el nombre y la descripción de un catálogo; el tipo, el módulo, el nombre y la descripción de un parámetro; la regla, la acción, el permiso y si una transición es automática o exige motivo por regla. La copia repone un campo del administrador solo cuando una regla del código lo exige: reactiva un valor que la plataforma pasa a usar, habilita una transición que pasa a ser automática y exige motivo en una que pasa a exigirlo por regla. Cada reposición sube la versión de la fila y deja un evento de la plataforma en la bitácora, con el valor anterior y el nuevo, en la misma transacción que la copia. Ninguna fila se borra.
 
 - **Catálogo:** el administrador no crea catálogos, porque cada uno lo usa un módulo. Sí agrega valores, los renombra, los ordena, los desactiva y los reactiva (supuesto).
-- **Valor de catálogo:** `codigo` único en su catálogo, de 2 a 40 letras, números, guiones o guiones bajos, en mayúsculas, y no cambia después de crearlo. `nombre` único en su catálogo sin distinguir mayúsculas, de 2 a 100 caracteres. `orden` de 1 a 999 (supuestos). Los registros guardan el identificador del valor: uno desactivado deja de ofrecerse, pero se sigue viendo en los registros que lo usan. `esSistema` marca un valor que la plataforma usa por su código, como el tipo documental «Acta»: se renombra, pero no se desactiva. Un catálogo conserva siempre un valor activo, salvo el de subestados, que puede quedar vacío. En `SUBESTADO_TARJETA`, `datos.estado` es el estado de la tarjeta al que pertenece el subestado, y tampoco cambia después de crearlo.
+- **Valor de catálogo:** `codigo` único en su catálogo, de 2 a 40 letras, números, guiones o guiones bajos, en mayúsculas, y no cambia después de crearlo. `nombre` único en su catálogo sin distinguir mayúsculas, de 2 a 100 caracteres. `orden` de 1 a 999 (supuestos). Los registros guardan el identificador del valor: uno desactivado deja de ofrecerse, pero se sigue viendo en los registros que lo usan. `esSistema` marca un valor que la plataforma usa por su código, como los tipos documentales «Acta» y, desde T3.4, «Comprobante»: se renombra, pero no se desactiva. Un catálogo conserva siempre un valor activo, salvo el de subestados, que puede quedar vacío. En `SUBESTADO_TARJETA`, `datos.estado` es el estado de la tarjeta al que pertenece el subestado, y tampoco cambia después de crearlo.
 - **Parámetro:** `valor` guarda un número entero, un sí o no, una hora `HH:MM` o una opción, según `tipo` (`ENTERO`, `BOOLEANO`, `HORA`, `OPCION`). Los rangos están en `docs/05-reglas-de-negocio.md`, sección 11. `actualizadoPorId` y `actualizadoEn` dicen quién cambió el valor y cuándo; quedan vacíos mientras rige el valor inicial. Quien usa un parámetro lo lee de la base en cada uso, sin guardarlo en memoria: un cambio rige desde la operación siguiente, sin desplegar. Si la fila falta o su valor no es válido, rige el valor inicial.
 - **Estado:** una fila por cada estado de `Tarjeta`, `Asignacion`, `Rendicion`, `Gasto` y `Ticket` (`entidad`: `TARJETA`, `ASIGNACION`, `RENDICION`, `GASTO`, `TICKET`), con los códigos de los `enum` de este documento, que no se editan. `etiqueta` de 2 a 40 caracteres, única en su entidad sin distinguir mayúsculas; `color` es uno de los cinco tonos de la etiqueta de estado (`neutro`, `informacion`, `exito`, `advertencia`, `peligro`); `descripcion` de hasta 300 caracteres (supuestos).
 - **Transición:** las de la tarjeta (`docs/05-reglas-de-negocio.md`, sección 1.2), una fila por cada par de estados, única en (`entidad`, `desde`, `hacia`). `automatica` marca las que hace la plataforma (RN-07 y RN-09): siempre están habilitadas y la plataforma registra su motivo. `motivoObligatorio` marca las que exigen motivo por regla, que son todas las manuales (C.8): en ellas `requiereMotivo` es siempre verdadero. El administrador solo habilita o deshabilita las manuales (`activa`). El servicio de la tarjeta las aplica desde T2.2.
@@ -547,7 +550,7 @@ Catálogos iniciales. Los valores salen de las bases donde las bases los nombran
 | `MOTIVO_ANULACION_ASIGNACION` | Motivos de anulación de asignación | Error en la asignación, Cambio de responsable, Cambio de finalidad, Otro (T3.2) |
 | `MOTIVO_BLOQUEO` | Motivos de bloqueo | Extravío, Robo, Revisión administrativa, Otro |
 | `MEDIO_REINTEGRO` | Medios de reintegro | Depósito, Transferencia, Devolución de la tarjeta, Otro |
-| `TIPO_DOCUMENTAL` | Tipos de documento | Boleta, Factura, Comprobante, Otro antecedente (E.5); Acta y Archivo de carga, que usa la plataforma |
+| `TIPO_DOCUMENTAL` | Tipos de documento | Boleta, Factura (E.5); Comprobante (E.5), que usa la plataforma; Otro antecedente (E.5); Acta y Archivo de carga, que usa la plataforma |
 | `SUBESTADO_TARJETA` | Subestados de tarjeta | En tránsito (Disponible); Extraviada, Robada y Dañada (Bloqueada) |
 | `CATEGORIA_TICKET` | Categorías de ticket | Problema de acceso, Error de la plataforma, Consulta de uso, Solicitud de cambio, Otro |
 

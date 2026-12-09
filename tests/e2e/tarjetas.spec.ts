@@ -312,8 +312,10 @@ test.describe('C.6 catálogos de adquisición', () => {
     await expect(fila).toContainText(denominacion);
     await expect(fila).toContainText('Activa');
 
-    // La edita en su ficha.
+    // La edita en su ficha. La primera vez, el servidor de desarrollo compila la ficha y puede
+    // tardar más que una comprobación: se espera su dirección.
     await fila.getByRole('link', { name: codigo }).click();
+    await page.waitForURL(/\/administracion\/catalogos\/imputaciones\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { level: 1, name: denominacion })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
     await page.getByLabel('Denominación', { exact: true }).fill(editada);
@@ -334,6 +336,7 @@ test.describe('C.6 catálogos de adquisición', () => {
       .getByRole('navigation', { name: 'Secciones de la ficha' })
       .getByRole('link', { name: 'Historial' })
       .click();
+    await page.waitForURL((url) => url.pathname.endsWith('/historial'));
     const historial = page.getByRole('table', { name: `Historial de ${editada}` });
     await expect(historial.getByRole('row')).toHaveCount(4);
     await expect(historial.getByRole('row').nth(1)).toContainText(

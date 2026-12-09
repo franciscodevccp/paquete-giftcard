@@ -1,7 +1,7 @@
 import type { ErrorDeRespuesta, TipoDeError } from '@/server/errores';
 import { horaDeChileComoUtc } from '@/lib/fechas';
 
-/** Respuestas de las rutas de exportación (src/app/api/exportaciones/). */
+/** Respuestas de las rutas de descarga: exportaciones, plantillas y documentos (src/app/api/). */
 
 const ESTADO_DEL_ERROR: Record<TipoDeError, number> = {
   NO_AUTENTICADO: 401,
@@ -33,8 +33,8 @@ export function pedidaDesdeOtroSitio(peticion: Request): boolean {
   return sitio !== null && sitio !== 'same-origin' && sitio !== 'none';
 }
 
-export function respuestaDeOtroSitio(): Response {
-  return new Response('La exportación solo se pide desde la plataforma.\n', {
+export function respuestaDeOtroSitio(que = 'La exportación'): Response {
+  return new Response(`${que} solo se pide desde la plataforma.\n`, {
     status: 403,
     headers: { 'Content-Type': 'text/plain; charset=utf-8', ...SIN_CACHE },
   });
@@ -52,9 +52,22 @@ export function nombreDeArchivo(base: string, instante: Date): string {
 
 /** El archivo de Excel, como descarga. */
 export function descargaDeExcel(archivo: Uint8Array<ArrayBuffer>, nombre: string): Response {
+  return descargaDeArchivo(
+    archivo,
+    nombre,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+}
+
+/** Un archivo como descarga, con su tipo. El nombre va solo en ASCII, sin comillas. */
+export function descargaDeArchivo(
+  archivo: Uint8Array<ArrayBuffer>,
+  nombre: string,
+  mime: string,
+): Response {
   return new Response(archivo, {
     headers: {
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Type': mime,
       'Content-Disposition': `attachment; filename="${nombre}"`,
       ...SIN_CACHE,
     },

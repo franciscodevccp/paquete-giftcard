@@ -88,8 +88,8 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `sharp` | 0.35.6 | Recomprimir imágenes y quitar metadatos |
 | `read-excel-file`, `write-excel-file` | 9.3.20, 4.1.1 | Leer y escribir Excel |
 | `papaparse` | 5.7.1 | Leer y escribir CSV |
-| `pdfmake` | 0.3.15 | Generar PDF en el servidor |
-| `qrcode` | 1.5.4 | Códigos QR |
+| `pdfmake` | 0.3.15 | Generar PDF en el servidor, con el QR de su código de verificación (T3.4) |
+| `qrcode` | 1.5.4 | Códigos QR en pantalla (O.2, O.5) |
 | `fflate` | 0.8.3 | Archivos ZIP (expediente, exportación total) |
 | `@google-cloud/storage` | 9.0.0 | Almacén de documentos |
 | `@google-cloud/vision` | 6.2.0 | OCR |
@@ -158,6 +158,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | shadcn 4.23 | La CLI (solo desarrollo) arrastra `minimatch` con dos avisos moderados de `pnpm audit`. No entra en la imagen de producción |
 | nuqs 2.10 | Con el adaptador de Next.js, cada `pushState` que no hace nuqs vacía su cola de cambios. Si una pantalla a la que se llegó con un enlace cambia la URL con nuqs en su efecto de montaje, el cambio se pierde: Next.js registra la navegación en el historial después de ese efecto. En ese caso se usa `router.replace` de Next.js, como la tarjeta que llega elegida al asistente de asignación (T3.2) |
 | Node.js 26 | Instalar pnpm de forma explícita en el Dockerfile |
+| `pdfmake` 0.3 | Es CommonJS y no trae tipos: `src/types/pdfmake.d.ts` declara solo lo que usa la plataforma. Corre fuera del empaquetado de Next.js (`serverExternalPackages` en `next.config.mts`). Las fuentes Roboto salen de `pdfmake/build/vfs_fonts.js`, y las políticas de acceso niegan toda URL y todo archivo local: un documento no carga nada de afuera. Con las ligaduras de Roboto, el texto que se copia del PDF pierde letras («verifcación»): se desactivan con `fontFeatures: { liga: false }`. Con la fecha de creación fija, el mismo contenido da el mismo archivo (T3.4) |
 
 **Antes de usar una API de Next.js 16, Prisma 7, Better Auth, pg-boss o FirmaGob, leer su documentación oficial vigente. No programar de memoria:** estas versiones cambiaron respecto de las anteriores.
 
@@ -262,7 +263,8 @@ Cómo funciona (T0.4):
 - Los errores tipificados están en `src/server/errores.ts`. Un servicio lanza `ErrorNoEncontrado`, `ErrorDeNegocio` o `ErrorDeConflicto`; cualquier otro error se responde como «error inesperado», sin detalles.
 - El servicio recibe `ctx.tx`, la transacción donde hace todas sus escrituras, y anota con `ctx.anotarEvento()` lo que la bitácora debe guardar (entidad, valores anterior y nuevo). El cliente escribe ese evento en la misma transacción.
 - La sesión y la bitácora entran como dependencias del cliente. Desde T1.6 la bitácora escribe en `evento_auditoria` con `registrarEnBitacora` (`src/server/auditoria/bitacora.ts`), la única función que escribe eventos: el cliente le pasa juntos todos los eventos que anotó el servicio (una carga masiva anota uno por fila, y se insertan en lotes de 1.000, uno tras otro, para que conserven el orden de la cadena), y las tareas programadas la llaman con su `tx`. Los rechazos se escriben en una transacción propia.
-- Las exportaciones (T1.6) son acciones del cliente, con su permiso, su límite de uso (`exportacion`) y su evento `EXPORTAR`: el servicio lee las filas en la transacción y anota el evento, y la ruta de `src/app/api/exportaciones/` arma el archivo después. Un archivo exportado lleva el título, los filtros, la fecha y hora de emisión y el usuario (RN-127), y hasta 30.000 filas: con más, se pide acotar los filtros. La plantilla de la carga masiva de tarjetas (T2.3) sigue el mismo camino: la acción `descargarPlantillaDeTarjetas` y la ruta `src/app/api/plantillas/carga-de-tarjetas/`.
+- Las exportaciones (T1.6) son acciones del cliente, con su permiso, su límite de uso (`exportacion`) y su evento `EXPORTAR`: el servicio lee las filas en la transacción y anota el evento, y la ruta de `src/app/api/exportaciones/` arma el archivo después. Un archivo exportado lleva el título, los filtros, la fecha y hora de emisión y el usuario (RN-127), y hasta 30.000 filas: con más, se pide acotar los filtros. La plantilla de la carga masiva de tarjetas (T2.3) sigue el mismo camino: la acción `descargarPlantillaDeTarjetas` y la ruta `src/app/api/plantillas/carga-de-tarjetas/`. También la descarga de un documento (T3.4): la acción `descargarDocumento` y la ruta `src/app/api/documentos/[id]/`.
+- Una acción puede declarar `despues`: un trabajo que corre cuando su transacción ya se confirmó, como generar los documentos de una asignación, de su entrega o de un traspaso (T3.4, O.4). Si falla, se registra y la acción igual responde con éxito, porque la operación ya quedó hecha; el propio trabajo deja su evento y se reintenta al iniciar el servidor (`docs/05-reglas-de-negocio.md`, sección 7).
 
 ### Transacciones
 

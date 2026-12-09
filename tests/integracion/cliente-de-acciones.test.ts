@@ -65,6 +65,8 @@ type Opciones = {
   sobreSuPropiaCuenta?: boolean;
   /** Plazo propio de la transacción, en milisegundos. */
   tiempoMaximo?: number;
+  /** Lo que sigue a la operación confirmada. */
+  despues?: (datos: { nombre: string }) => Promise<void>;
 };
 
 async function insertar(ctx: ContextoDeServicio, nombre: string): Promise<void> {
@@ -145,6 +147,7 @@ function escenario(opciones: Opciones = {}) {
       }),
     servicio: opciones.servicio ?? servicioPorDefecto,
     tiempoMaximo: opciones.tiempoMaximo,
+    despues: opciones.despues,
   });
 
   const lineas = () =>
@@ -365,5 +368,61 @@ describe('B.4 cliente de acciones', () => {
     });
     expect(eventos.map((evento) => evento.resultado)).toEqual(['OK', 'DENEGADO']);
     expect(await registrosGuardados()).toEqual(['Tarjeta 1']);
+  });
+
+  test('O.4 lo que sigue a una acción corre con la operación ya confirmada, y si falla la respuesta no cambia', async () => {
+    const vistos: string[][] = [];
+    const conDespues = escenario({
+      despues: async () => {
+        // Fuera de la transacción, otra conexión ya ve lo que guardó la acción.
+        vistos.push(await registrosGuardados());
+      },
+    });
+
+    expect(await conDespues.accion({ nombre: 'Tarjeta 1' })).toEqual({
+      ok: true,
+      datos: { nombre: 'Tarjeta 1' },
+    });
+    expect(conDespues.orden).toEqual([
+      'sesion',
+      'permiso',
+      'validacion',
+      'servicio',
+      'bitacora:OK',
+    ]);
+    expect(vistos).toEqual([['Tarjeta 1']]);
+
+    const conFallo = escenario({
+      despues: () => Promise.reject(new Error('El almacén no responde')),
+    });
+
+    expect(await conFallo.accion({ nombre: 'Tarjeta 2' })).toEqual({
+      ok: true,
+      datos: { nombre: 'Tarjeta 2' },
+    });
+    expect(await registrosGuardados()).toEqual(['Tarjeta 1', 'Tarjeta 2']);
+    expect(conFallo.eventos.map((evento) => evento.resultado)).toEqual(['OK']);
+    expect(conFallo.lineas()).toContainEqual(
+      expect.objectContaining({
+        msg: 'Error después de confirmar una acción',
+        modulo: 'pruebas',
+        accion: 'CREAR',
+        err: expect.objectContaining({ message: 'El almacén no responde' }) as object,
+      }),
+    );
+  });
+
+  test('O.4 lo que sigue a una acción no corre si la acción se rechaza', async () => {
+    let corrio = false;
+    const { accion } = escenario({
+      servicio: () => Promise.reject(new ErrorDeNegocio('No corresponde.')),
+      despues: () => {
+        corrio = true;
+        return Promise.resolve();
+      },
+    });
+
+    expect(await accion({ nombre: 'Tarjeta 1' })).toMatchObject({ ok: false });
+    expect(corrio).toBe(false);
   });
 });

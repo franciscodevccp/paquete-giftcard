@@ -78,6 +78,7 @@
 | Registro | Cada consulta y descarga queda en la bitácora |
 | Huella | SHA-256 guardado al subir. Permite verificar la integridad y detectar duplicados |
 | Archivos de carga masiva | Excel (`.xlsx`) o CSV en UTF-8, de hasta 1 MB y con el máximo de filas del parámetro. El lector comprueba el contenido, no la extensión: un `.xlsx` debe ser un ZIP que se pueda leer y un CSV, texto UTF-8. Desde T2.3, el archivo original de un lote de tarjetas se guarda en el almacén con clave aleatoria, su nombre como dato y su SHA-256, y confirmar la carga cuenta como una subida (sección 9). Por eso se rechaza completo un archivo de tarjetas con una columna cuyo encabezado nombra la clave, el PIN, el código de canje u otro código secreto (C.7, supuesto de T2.3) |
+| Documentos generados | Desde T3.4, PDF que arma la plataforma con `pdfmake`, que no carga URL ni archivos locales. Se guardan con clave aleatoria y su SHA-256, y la base no deja modificar sus filas. Al descargarlo, la plataforma compara el archivo con su huella. El código de verificación es aleatorio (60 bits), y verificarlo exige sesión, `documentos.ver` y alcance sobre el registro |
 
 ## 6. Datos personales y confidencialidad
 
@@ -125,11 +126,12 @@
 | Recuperación de acceso | 5 solicitudes por IP cada hora |
 | Subida de archivos | 60 por usuario cada hora |
 | Exportaciones | 30 por usuario cada hora |
+| Verificación de documentos | 60 códigos por usuario cada hora (T3.4) |
 | OCR | 200 documentos por día en la DEMO |
 | Correo en la DEMO | Solo a dominios permitidos, con tope diario |
 | Búsqueda y reportes personalizados | Tiempo máximo de consulta y límite de filas |
 
-Los límites de ingreso, recuperación, subida y exportación están en `src/server/limites.ts`. Se cuentan en la memoria del proceso: sirven para un servidor con un solo proceso de aplicación, como la DEMO, y vuelven a cero al reiniciarlo.
+Los límites de ingreso, recuperación, subida, exportación y verificación están en `src/server/limites.ts`. Se cuentan en la memoria del proceso: sirven para un servidor con un solo proceso de aplicación, como la DEMO, y vuelven a cero al reiniciarlo.
 
 ## 10. Dependencias y cadena de suministro
 

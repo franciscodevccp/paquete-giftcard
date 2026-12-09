@@ -133,7 +133,8 @@ describe('B.3 B.4 textos de la auditoría', () => {
       ...['unidadDeDestino', 'entrega', 'recibe', 'observacion', 'unidadCustodia', 'tarjetas'],
       ...['centroDeResponsabilidad', 'responsable', 'finalidad', 'beneficiarios', 'aCargoDe'],
       ...['fechaDeEntrega', 'entregadoPor', 'recibidoPor', 'plazoDeRendicion'],
-      'recepcionConfirmada',
+      ...['recepcionConfirmada', 'documento', 'codigoDeVerificacion', 'huellaDelContenido'],
+      'verificacion',
     ];
     const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});
     expect(campos).toHaveLength(claves.length);

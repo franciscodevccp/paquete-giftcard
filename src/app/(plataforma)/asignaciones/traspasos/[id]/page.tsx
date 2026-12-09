@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { EncabezadoDeTraspaso } from '@/components/asignaciones/encabezado-de-traspaso';
+import { DocumentosDelRegistro } from '@/components/documentos/documentos-del-registro';
 import {
   Table,
   TableBody,
@@ -30,8 +31,8 @@ function Persona({ nombre, cargo }: { nombre: string; cargo: string | null }) {
 /**
  * Comprobante de traspaso de custodia (D.6, RN-26): folio, fecha y hora, unidades, quién entrega,
  * quién recibe, observación y las tarjetas con su monto asignado al momento del traspaso. Se puede
- * imprimir; el PDF con código de verificación llega con el motor de PDF (T3.4). Lo ve quien tiene
- * `asignaciones.ver` sobre la unidad de origen o la de destino.
+ * imprimir, y quien tiene `documentos.descargar` descarga su comprobante en PDF, con código de
+ * verificación (O.4). Lo ve quien tiene `asignaciones.ver` sobre la unidad de origen o la de destino.
  */
 export default async function ComprobanteDeTraspaso({
   params,
@@ -68,6 +69,8 @@ export default async function ComprobanteDeTraspaso({
         <dt className="text-muted-foreground">Registrado por</dt>
         <dd>{traspaso.registradoPor ?? 'Sistema'}</dd>
       </dl>
+
+      {traspaso.documentos && <DocumentosDelRegistro documentos={traspaso.documentos} />}
 
       <section aria-labelledby="tarjetas-del-traspaso" className="space-y-3">
         <h2 id="tarjetas-del-traspaso" className="text-lg font-semibold">

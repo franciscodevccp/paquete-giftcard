@@ -1123,6 +1123,8 @@ describe('D.6 listado, comprobante y formulario', () => {
       ],
       montoTotal: 80_000,
       enlazarTarjetas: true,
+      // Sin `documentos.descargar`, la sección «Documentos» no se muestra (O.4).
+      documentos: null,
     });
     // Desde la unidad de destino también. Sin permiso para ver tarjetas, no se enlazan.
     expect(

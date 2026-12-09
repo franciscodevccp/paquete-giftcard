@@ -47,6 +47,7 @@ describe('BASE límite de peticiones', () => {
       recuperacion: { puntos: 5, segundos: 3600 },
       subida: { puntos: 60, segundos: 3600 },
       exportacion: { puntos: 30, segundos: 3600 },
+      verificacion: { puntos: 60, segundos: 3600 },
     });
   });
 });

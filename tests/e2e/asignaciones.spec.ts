@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import {
@@ -24,7 +26,8 @@ import { SIN_SESION } from './utilidades/sesion';
  * D.4) y su entrega y recepción (T3.3: D.3). Los registra una cuenta propia de la prueba con el rol
  * «Gestión nacional», sobre unidades, personas y tarjetas que crea cada corrida y cada perfil en la
  * base del equipo; la recepción la confirma la responsable, con el rol «Responsable de rendición».
- * Con `E2E_URL` se omiten.
+ * Cada recorrido descarga el documento en PDF que la plataforma generó sola (T3.4: D.5, O.4), y la
+ * asignación se verifica con su código. Con `E2E_URL` se omiten.
  */
 
 const CLAVE = 'clave-de-prueba-larga-e2e';
@@ -37,6 +40,38 @@ async function irALosTraspasos(page: Page): Promise<void> {
     .getByRole('link', { name: 'Traspasos de custodia', exact: true })
     .click();
   await page.waitForURL((url) => url.pathname === '/asignaciones/traspasos');
+}
+
+/** El código de verificación del documento `titulo`, como lo muestra la sección «Documentos». */
+async function codigoDelDocumento(page: Page, titulo: string): Promise<string> {
+  const documento = page
+    .getByRole('main')
+    .getByRole('region', { name: 'Documentos', exact: true })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: titulo, exact: true }) });
+  const conCodigo = /Código de verificación ([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/;
+  await expect(documento).toContainText(conCodigo);
+  return conCodigo.exec((await documento.textContent()) ?? '')?.[1] ?? '';
+}
+
+/**
+ * Descarga el documento `titulo` de la sección «Documentos» con su botón, y comprueba que sea un PDF
+ * con ese nombre y que la pantalla lo confirme. Devuelve el archivo.
+ */
+async function descargarDocumento(page: Page, titulo: string, nombre: string): Promise<Buffer> {
+  const descarga = page.waitForEvent('download');
+  await page
+    .getByRole('main')
+    .getByRole('region', { name: 'Documentos', exact: true })
+    .getByRole('button', { name: titulo, exact: true })
+    .click();
+  const archivo = await descarga;
+  expect(archivo.suggestedFilename()).toBe(nombre);
+  const contenido = readFileSync(await archivo.path());
+  // Un PDF empieza con «%PDF-».
+  expect(contenido.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  await expect(page.getByText(`Se descargó el ${titulo.toLowerCase()}.`)).toBeVisible();
+  return contenido;
 }
 
 test.describe('D.6 traspaso de custodia', () => {
@@ -122,6 +157,13 @@ test.describe('D.6 traspaso de custodia', () => {
     await expect(traspasadas.getByRole('row')).toHaveCount(4);
     await expect(traspasadas).toContainText('$100.000');
     await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
+    // O.4 El comprobante de traspaso de custodia en PDF aparece solo, con su código.
+    await codigoDelDocumento(page, 'Comprobante de traspaso de custodia');
+    await descargarDocumento(
+      page,
+      'Comprobante de traspaso de custodia',
+      `comprobante-de-traspaso-${folio}.pdf`,
+    );
     await sinDesbordeHorizontal(page);
 
     // La tarjeta queda en custodia de la unidad de destino, y su trazabilidad muestra el traspaso.
@@ -291,6 +333,14 @@ test.describe('D.1 asignación', () => {
     await expect(asignadas).toContainText('NNA-000123');
     await expect(asignadas).toContainText('$100.000');
     await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
+    // D.5 O.4 El comprobante de asignación aparece en el detalle sin que nadie lo pida, con su
+    // código de verificación, y se descarga en PDF.
+    const codigo = await codigoDelDocumento(page, 'Comprobante de asignación');
+    const comprobante = await descargarDocumento(
+      page,
+      'Comprobante de asignación',
+      `comprobante-de-asignacion-${folio}.pdf`,
+    );
     await sinDesbordeHorizontal(page);
 
     // La tarjeta queda Asignada, con la asignación vigente en su ficha: ya no se asigna ni se
@@ -358,6 +408,54 @@ test.describe('D.1 asignación', () => {
     await expect(filas.nth(1)).toContainText(datos.codigoDelCentro);
     await expect(filas.nth(1)).toContainText(datos.nombreDelResponsable);
     await expect(filas.nth(1)).toContainText('Anulada');
+    await sinDesbordeHorizontal(page);
+
+    // O.4 El QR del comprobante abre «Verificar documento» con su código, que se verifica solo: la
+    // plataforma lo emitió, y la asignación se muestra con su estado actual.
+    await page.goto(`/documentos/verificar?codigo=${codigo}`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Verificar documento' }),
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Documento auténtico' })).toBeVisible({
+      timeout: 15_000,
+    });
+    const verificado = principal.getByRole('region', {
+      name: `Comprobante de asignación ${folio}`,
+    });
+    await expect(verificado).toContainText(codigo);
+    await expect(verificado.getByRole('link', { name: folio })).toBeVisible();
+    await expect(verificado).toContainText('Anulada');
+    await expect(verificado).toContainText('(estado actual)');
+    // El contenido es el que se guardó al emitirlo: las tarjetas, con el beneficiario.
+    const contenido = principal.getByRole('table', { name: 'Tarjetas asignadas' });
+    await expect(contenido).toContainText(datos.tarjeta(1));
+    await expect(contenido).toContainText('NNA-000123');
+    await expect(contenido).toContainText('$100.000');
+    await sinDesbordeHorizontal(page);
+
+    // El PDF descargado es el que emitió la plataforma: su huella se calcula en el equipo.
+    await page.getByLabel('PDF por comprobar').setInputFiles({
+      name: `comprobante-de-asignacion-${folio}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: comprobante,
+    });
+    await expect(
+      page.getByText(
+        `El archivo «comprobante-de-asignacion-${folio}.pdf» es el documento que emitió la plataforma.`,
+      ),
+    ).toBeVisible();
+
+    // Un código que la plataforma no emitió no se encuentra.
+    await page.getByLabel('Código de verificación', { exact: true }).fill('0000 0000 0000');
+    await page.getByRole('button', { name: 'Verificar', exact: true }).click();
+    await expect(
+      page.getByText('No encontramos un documento con ese código, o no tiene acceso a él.', {
+        exact: false,
+      }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { level: 2, name: 'Documento auténtico' })).toHaveCount(
+      0,
+    );
     await sinDesbordeHorizontal(page);
   });
 });
@@ -442,6 +540,11 @@ test.describe('D.3 entrega y recepción', () => {
     );
     await expect(page.getByRole('button', { name: 'Registrar entrega' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Confirmar recepción' })).toHaveCount(0);
+    // D.5 O.4 La entrega generó el acta, y también el comprobante de la asignación, que la
+    // preparación registró sin documentos, como las asignaciones anteriores a ellos.
+    await codigoDelDocumento(page, 'Comprobante de asignación');
+    await codigoDelDocumento(page, 'Acta de entrega');
+    await descargarDocumento(page, 'Acta de entrega', `acta-de-entrega-${datos.folio}.pdf`);
     await sinDesbordeHorizontal(page);
 
     // Cada tarjeta queda a cargo de la responsable, con la entrega en su asignación vigente.
@@ -459,8 +562,11 @@ test.describe('D.3 entrega y recepción', () => {
     await sinDesbordeHorizontal(page);
 
     // La responsable ingresa y encuentra la asignación entre las que están a su cargo. En el
-    // teléfono, el aviso tapa la barra superior mientras está abierto.
+    // teléfono, los avisos tapan la barra superior mientras están abiertos.
     await expect(aviso).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByText('Se descargó el acta de entrega.')).toBeHidden({
+      timeout: 10_000,
+    });
     await page.getByRole('banner').getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(page).toHaveURL(/\/ingresar$/);
     await ingresar(page, datos.correoDelResponsable, CLAVE);

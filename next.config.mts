@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // Sin la cabecera X-Powered-By, que anuncia el framework.
   poweredByHeader: false,
+  // pdfmake lee sus fuentes y sus módulos de Node.js en tiempo de ejecución: no se empaqueta
+  // (docs/07-arquitectura-y-stack.md, «Trampas conocidas»).
+  serverExternalPackages: ['pdfmake'],
   // En desarrollo, Next.js escribe en la consola cada llamada a una acción con sus argumentos, y
   // así la contraseña del ingreso. Ninguna contraseña llega a un registro (docs/08, sección 11).
   logging: { serverFunctions: false },

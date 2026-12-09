@@ -1578,6 +1578,8 @@ describe('D.1 D.2 D.4 listado, detalle y asistente', () => {
       registrarEntrega: null,
       impedimentoDeEntrega: null,
       confirmarRecepcion: false,
+      // Sin `documentos.descargar`, la sección «Documentos» no se muestra (O.4).
+      documentos: null,
     });
     // Desde la unidad de destino también; sin permiso para ver tarjetas, no se enlazan.
     expect(

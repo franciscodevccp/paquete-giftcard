@@ -614,6 +614,8 @@ model Traspaso {
   creadoPor       User?                @relation("TraspasosRegistrados", fields: [creadoPorId], references: [id])
   actualizadoEn   DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   tarjetas        TraspasoTarjeta[]
+  /// Su comprobante en PDF (O.4, T3.4).
+  documentos      Documento[]
 
   @@index([unidadOrigenId, fecha])
   @@index([unidadDestinoId, fecha])
@@ -691,6 +693,8 @@ model Asignacion {
   creadoPor               User?                 @relation("AsignacionesRegistradas", fields: [creadoPorId], references: [id])
   actualizadoEn           DateTime              @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   tarjetas                AsignacionTarjeta[]
+  /// Su comprobante y su acta de entrega en PDF (D.5, O.4; T3.4).
+  documentos              Documento[]
 
   @@index([unidadOrigenId, fechaAsignacion])
   @@index([unidadDestinoId, fechaAsignacion])
@@ -752,33 +756,56 @@ enum OrigenDocumento {
   FIRMADO
 }
 
-/// Documento del repositorio (I.5, I.7). T2.3 crea la tabla con lo que necesita el archivo original
-/// de un lote de carga; T4.1 agrega los respaldos de los gastos, las versiones, los metadatos y el
-/// OCR. La aplicación no puede borrar filas.
-model Documento {
-  id               String               @id @default(uuid(7)) @db.Uuid
-  tipoDocumentalId String               @map("tipo_documental_id") @db.Uuid
-  tipoDocumental   ItemCatalogo         @relation("TipoDelDocumento", fields: [tipoDocumentalId], references: [id])
-  origen           OrigenDocumento
-  /// Nombre con que se subió. Es un dato: la clave en el almacén es otra.
-  nombreOriginal   String               @map("nombre_original")
-  /// Tipo de contenido que comprobó la plataforma, no el que declaró el navegador.
-  mime             String
-  tamanoBytes      Int                  @map("tamano_bytes")
-  /// Huella SHA-256 del archivo guardado, en hexadecimal.
-  sha256           String
-  /// Ruta dentro del almacén: aleatoria y sin datos personales.
-  claveAlmacen     String               @unique @map("clave_almacen")
-  /// Registro al que está vinculado: al menos uno (`CHECK`, RN-102). T4.1 agrega los demás.
-  loteCargaId      String?              @map("lote_carga_id") @db.Uuid
-  loteCarga        LoteCarga?           @relation(fields: [loteCargaId], references: [id])
-  /// Unidad que da su alcance: la del registro al que está vinculado.
-  unidadId         String               @map("unidad_id") @db.Uuid
-  unidad           UnidadOrganizacional @relation(fields: [unidadId], references: [id])
-  subidoPorId      String?              @map("subido_por_id") @db.Uuid
-  subidoPor        User?                @relation("DocumentosSubidos", fields: [subidoPorId], references: [id])
-  subidoEn         DateTime             @default(now()) @map("subido_en") @db.Timestamptz(3)
+/// Documento que genera la plataforma (O.4; docs/04, «Documento»). Cada módulo suma los suyos.
+enum PlantillaDocumento {
+  COMPROBANTE_ASIGNACION
+  ACTA_ENTREGA
+  COMPROBANTE_TRASPASO
+}
 
+/// Documento del repositorio (I.5, I.7). T2.3 crea la tabla con lo que necesita el archivo original
+/// de un lote de carga; T3.4 suma los documentos que genera la plataforma (O.4); T4.1 agrega los
+/// respaldos de los gastos, las versiones, los metadatos y el OCR. La aplicación no puede borrar
+/// filas ni, desde T3.4, modificarlas: un documento emitido no se sobrescribe.
+model Documento {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  tipoDocumentalId   String               @map("tipo_documental_id") @db.Uuid
+  tipoDocumental     ItemCatalogo         @relation("TipoDelDocumento", fields: [tipoDocumentalId], references: [id])
+  origen             OrigenDocumento
+  /// Nombre con que se subió. Es un dato: la clave en el almacén es otra.
+  nombreOriginal     String               @map("nombre_original")
+  /// Tipo de contenido que comprobó la plataforma, no el que declaró el navegador.
+  mime               String
+  tamanoBytes        Int                  @map("tamano_bytes")
+  /// Huella SHA-256 del archivo guardado, en hexadecimal.
+  sha256             String
+  /// Ruta dentro del almacén: aleatoria y sin datos personales.
+  claveAlmacen       String               @unique @map("clave_almacen")
+  /// Registro al que está vinculado: al menos uno (`CHECK`, RN-102). T4.1 agrega los demás.
+  loteCargaId        String?              @map("lote_carga_id") @db.Uuid
+  loteCarga          LoteCarga?           @relation(fields: [loteCargaId], references: [id])
+  asignacionId       String?              @map("asignacion_id") @db.Uuid
+  asignacion         Asignacion?          @relation(fields: [asignacionId], references: [id])
+  traspasoId         String?              @map("traspaso_id") @db.Uuid
+  traspaso           Traspaso?            @relation(fields: [traspasoId], references: [id])
+  /// Documento generado (O.4): su plantilla, que corresponde a su vínculo (`CHECK`). Vacía en uno
+  /// cargado.
+  plantilla          PlantillaDocumento?
+  /// Código de verificación de un documento generado: `XXXX-XXXX-XXXX`, en base 32 de Crockford.
+  codigoVerificacion String?              @unique @map("codigo_verificacion")
+  /// Textos de un documento generado, tal como se imprimieron.
+  contenido          Json?
+  /// SHA-256 del JSON canónico de `contenido`: la huella del contenido que lleva el PDF.
+  huellaContenido    String?              @map("huella_contenido")
+  /// Unidad que da su alcance: la del registro al que está vinculado (la de destino, si tiene dos).
+  unidadId           String               @map("unidad_id") @db.Uuid
+  unidad             UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  subidoPorId        String?              @map("subido_por_id") @db.Uuid
+  subidoPor          User?                @relation("DocumentosSubidos", fields: [subidoPorId], references: [id])
+  subidoEn           DateTime             @default(now()) @map("subido_en") @db.Timestamptz(3)
+
+  @@unique([asignacionId, plantilla])
+  @@unique([traspasoId, plantilla])
   @@index([loteCargaId])
   @@index([unidadId])
   @@map("documento")

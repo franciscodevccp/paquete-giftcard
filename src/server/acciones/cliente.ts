@@ -34,6 +34,10 @@ import { obtenerContextoDeUsuario } from '@/server/sesion';
  * 5. Bitácora: el evento de éxito se escribe en la misma transacción del servicio; si no se puede
  *    escribir, la operación no se confirma. Los rechazos se registran como denegado o error.
  * 6. Respuesta: los datos, o un error tipificado con mensaje y código de referencia.
+ *
+ * Una acción puede declarar además `despues`: un trabajo que corre cuando la transacción ya se
+ * confirmó, como generar sus documentos (O.4). Si falla, se registra y la respuesta sigue siendo la
+ * de la operación, que ya quedó hecha.
  */
 
 // Mensajes de validación de Zod en español para los esquemas sin mensaje propio.
@@ -103,6 +107,12 @@ export type DefinicionDeAccion<E, S> = {
    * como una carga masiva. Sin él, rige el de Prisma: 5 segundos.
    */
   tiempoMaximo?: number;
+  /**
+   * Trabajo que sigue a la operación ya confirmada, fuera de su transacción, como generar sus
+   * documentos (O.4). Escribe con sus propias transacciones y deja sus propios eventos. Si lanza un
+   * error, el cliente lo registra y responde igual con los datos de la operación.
+   */
+  despues?: (datos: S) => Promise<void>;
 };
 
 export type OpcionesDeTransaccion = { tiempoMaximo?: number };
@@ -188,6 +198,24 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
           },
           { tiempoMaximo: definicion.tiempoMaximo },
         );
+
+        // Lo que sigue a la operación confirmada: un fallo aquí no la deshace.
+        if (definicion.despues) {
+          try {
+            await definicion.despues(datos);
+          } catch (error) {
+            dependencias.registro.error(
+              {
+                codigo: generarCodigoDeReferencia(),
+                modulo,
+                accion,
+                usuarioId: conSesion.id,
+                err: error,
+              },
+              'Error después de confirmar una acción',
+            );
+          }
+        }
 
         // 6. Respuesta
         return { ok: true, datos };

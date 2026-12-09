@@ -19,6 +19,7 @@ import {
   unidadesEnAlcance,
 } from '@/server/permisos/verificar';
 
+import { documentosParaDescargar, type DocumentoParaDescargar } from './documentos';
 import { etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
 import { motivosParaElegir, type OpcionDeMotivo } from './tarjetas';
 
@@ -291,6 +292,11 @@ export type DetalleDeAsignacion = {
   impedimentoDeEntrega: string | null;
   /** «Confirmar recepción» se ofrece: solo a quien recibió las tarjetas (RN-31), si quedan vigentes. */
   confirmarRecepcion: boolean;
+  /**
+   * El comprobante de asignación y, después de la entrega, el acta de entrega (D.5, O.4), para quien
+   * puede descargarlos; si no, null.
+   */
+  documentos: DocumentoParaDescargar[] | null;
 };
 
 /** Folio de una asignación que el usuario ve, o null si no existe o está fuera de su alcance. */
@@ -424,37 +430,46 @@ export async function obtenerDetalleDeAsignacion(
     },
   });
   if (!asignacion) return null;
-  const [filas, etiquetas, etiquetasDeTarjeta, anular, entregaOfrecida] = await Promise.all([
-    db.asignacionTarjeta.findMany({
-      where: { asignacionId: asignacion.id },
-      orderBy: { tarjeta: { identificador: 'asc' } },
-      select: {
-        monto: true,
-        activa: true,
-        tarjeta: {
-          select: { id: true, identificador: true, estado: true, fechaVencimiento: true },
+  const [filas, etiquetas, etiquetasDeTarjeta, anular, entregaOfrecida, documentos] =
+    await Promise.all([
+      db.asignacionTarjeta.findMany({
+        where: { asignacionId: asignacion.id },
+        orderBy: { tarjeta: { identificador: 'asc' } },
+        select: {
+          monto: true,
+          activa: true,
+          tarjeta: {
+            select: { id: true, identificador: true, estado: true, fechaVencimiento: true },
+          },
+          beneficiario: { select: { codigo: true } },
         },
-        beneficiario: { select: { codigo: true } },
-      },
-    }),
-    etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'ASIGNACION'),
-    etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'TARJETA'),
-    anulacionPosible(usuario, {
-      estado: asignacion.estado,
-      rutaDeOrigen: asignacion.unidadOrigen.ruta,
-    }),
-    entregaPosible(
-      usuario,
-      {
+      }),
+      etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'ASIGNACION'),
+      etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'TARJETA'),
+      anulacionPosible(usuario, {
         estado: asignacion.estado,
-        fecha: asignacion.fechaAsignacion,
-        responsableId: asignacion.responsableId,
-        responsable: asignacion.responsable.name,
-        rutaDeDestino: asignacion.unidadDestino.ruta,
-      },
-      ahora,
-    ),
-  ]);
+        rutaDeOrigen: asignacion.unidadOrigen.ruta,
+      }),
+      entregaPosible(
+        usuario,
+        {
+          estado: asignacion.estado,
+          fecha: asignacion.fechaAsignacion,
+          responsableId: asignacion.responsableId,
+          responsable: asignacion.responsable.name,
+          rutaDeDestino: asignacion.unidadDestino.ruta,
+        },
+        ahora,
+      ),
+      documentosParaDescargar(
+        usuario,
+        { asignacionId: asignacion.id },
+        [asignacion.unidadOrigen.ruta, asignacion.unidadDestino.ruta],
+        asignacion.fechaEntrega
+          ? ['COMPROBANTE_ASIGNACION', 'ACTA_ENTREGA']
+          : ['COMPROBANTE_ASIGNACION'],
+      ),
+    ]);
   const tarjetas = filas.map((fila) => ({
     id: fila.tarjeta.id,
     identificador: fila.tarjeta.identificador,
@@ -517,6 +532,7 @@ export async function obtenerDetalleDeAsignacion(
       asignacion.estado === 'ENTREGADA' &&
       asignacion.recibidoPorId === usuario.id &&
       estaEnAlcance(usuario, PERMISO_PARA_CONFIRMAR, asignacion.unidadDestino.ruta),
+    documentos,
   };
 }
 

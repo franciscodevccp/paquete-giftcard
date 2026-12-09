@@ -5,7 +5,7 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 ## Estado
 
 - **Fase en curso:** 3. Asignación y entrega. La fase 2 está cerrada en el equipo y falta desplegarla; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T3.4
+- **Próxima tarea:** T3.5
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -39,7 +39,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T3.1 Traspaso de custodia · D.6, A.2
 - [x] T3.2 Asignación · D.1, D.2, D.4
 - [x] T3.3 Entrega y recepción · D.3
-- [ ] T3.4 Comprobante de asignación en PDF · D.5, O.4
+- [x] T3.4 Comprobante de asignación en PDF · D.5, O.4
 - [ ] T3.5 Cadena de custodia · D.6, A.2
 ### Fase 4. Rendición de gastos (lun 7 y mar 8/12)
 - [ ] T4.1 Almacén de documentos · E.4, E.5, I.5, I.7
@@ -379,6 +379,22 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - B.4 (T1.6), corregido en un commit aparte después de T3.3: el detalle de un evento mostraba con su clave 37 datos que no estaban en `CAMPOS` (`src/lib/auditoria.ts`), como `centroDeResponsabilidad` o `montoInicial`. Ahora cada uno tiene su nombre visible, y una prueba unitaria lo comprueba para todas las claves en uso: un servicio que guarde una clave nueva debe sumarla a `CAMPOS` y a esa prueba.
   - Pruebas de extremo a extremo: la de estados y transiciones (L.4) no se repite en paralelo (`--repeat-each`): las dos copias editan el estado «Disponible», y la segunda recibe, como corresponde, el aviso de cambio simultáneo. Repetirla de a una.
   - Las pruebas de extremo a extremo de la entrega crean en la base local, por corrida y perfil, un usuario, una unidad bajo el Biobío con su centro, dos personas, dos tarjetas y una asignación recibida, y con `E2E_URL` se omiten. Para probar a 360 píxeles se usa una configuración temporal de Playwright con el perfil Android a ese ancho, que se borra al terminar.
+- 08/12 · Comprobante de asignación en PDF (T3.4). Decisiones y supuestos, ya pasados a `docs/02`, `docs/03`, `docs/04`, `docs/05`, `docs/06`, `docs/07` y `docs/08`:
+  - La plataforma genera sola tres documentos en PDF: el comprobante de asignación al asignar, el acta de entrega al registrar la entrega y el comprobante de traspaso de custodia al traspasar. Los demás documentos de O.4 llegan con su módulo (T5.4, T6.2, T6.3 y T6.4), así que O.4 sigue «Pendiente».
+  - Se generan apenas se confirma la operación, fuera de su transacción, con el nuevo `despues` del cliente de acciones: un error del almacén o del motor no deshace la asignación, la entrega ni el traspaso. Queda en el registro del servidor y en la bitácora (resultado «Error», a nombre de la plataforma), el detalle muestra el documento «pendiente», y se genera al iniciar el servidor, igual que los de los registros anteriores a T3.4.
+  - Un documento por registro y plantilla, que nunca se sobrescribe: la aplicación no tiene `UPDATE` sobre `documento`, y la base sostiene con `CHECK` la plantilla según su registro, el formato del código y de las huellas, y que un documento generado traiga su código, su contenido y su huella. El documento describe el registro como se emitió; la verificación muestra además su estado actual.
+  - Supuestos: código de verificación de 12 caracteres al azar en base 32 de Crockford (`7KQ2-M9XD-4TRA`), que se lee sin espacios, guiones ni mayúsculas, y con la O como 0 y la I y la L como 1. La huella del contenido es el SHA-256 del JSON canónico de sus textos, guardados con el documento. Verificar exige sesión, `documentos.ver` y alcance sobre el registro (fuera de él, «no encontrado»), hasta 60 códigos por hora; descargar exige `documentos.descargar` y rechaza un archivo que ya no coincide con su huella.
+  - El QR lo dibuja `pdfmake`, que ya estaba en `docs/07`: no se agregó ninguna dependencia. Corre fuera del empaquetado de Next.js, sin cargar URL ni archivos locales, y sin ligaduras (el texto copiado perdía letras).
+  - Piezas comunes: `despues` en `src/server/acciones/cliente.ts`; `descargaDeArchivo` y `respuestaDeOtroSitio(que)` en `src/server/exportaciones/respuesta.ts`; `BotonExportar` con `mensajeDeExito`; `DocumentosDelRegistro` (`src/components/documentos/`).
+- 08/12 · Avisos para tareas siguientes, derivados de T3.4:
+  - T4.1: completar `Documento` con sus demás campos. La aplicación no puede modificar sus filas: si la anulación o las versiones lo necesitan, darle privilegio por columna (como `asignacion_tarjeta.activa`). El contenedor `worker` sigue sin el volumen del almacén. Si dos procesos generan a la vez el mismo documento, la base rechaza el segundo y su archivo queda en el almacén sin fila: sumarlo a la limpieza de archivos huérfanos.
+  - T5.4, T6.2, T6.3 y T6.4: cada documento nuevo suma su plantilla a `PLANTILLAS_DE_DOCUMENTO` (`src/lib/documentos.ts`) y a `PlantillaDocumento`, con su vínculo, el `CHECK` `documento_plantilla_de_su_registro` y su caso en `emitirDocumentosPendientes`. Con todos, O.4 pasa a «Construido». T13.3 firma el acta de entrega y los comprobantes, que ya dejan el espacio.
+  - T8.1: el repositorio `/documentos` lista también los documentos generados, con el alcance de la unidad de origen o la de destino de su registro (`unidadId` guarda la de destino), y enlaza a «Verificar documento». Hasta entonces, a `/documentos/verificar` se llega con el QR o con la dirección que trae el pie del PDF, y la entrada «Documentos» del menú responde 404, como los demás módulos sin construir.
+  - T7.1: un documento que falló se reintenta solo al iniciar el servidor. Si se quiere antes, una tarea programada puede llamar a `emitirDocumentosPendientes`, que ya se puede repetir sin duplicar.
+  - T14.3: el PDF se genera dentro de la petición de la acción, después de confirmar, así que una asignación de 500 tarjetas tarda más en responder. Medirlo con el volumen y, si hace falta, pasar la generación a la cola de trabajos.
+  - T14.2: el reinicio diario de la DEMO vacía el almacén: los documentos de la semilla se generan de nuevo al iniciar el servidor.
+  - Pruebas de extremo a extremo: la preparación registra las asignaciones con el servicio, sin documentos, como las anteriores a T3.4, y la entrega genera los dos. La verificación usa `crypto.subtle`, que el navegador da solo en `https` o `localhost`.
+  - Para T15.3: el error de WebKit de los avisos de T2.4 se repitió con la suite completa, esta vez al anular un lote en iPhone: el diálogo no se cerró y el servidor de desarrollo registró «The destination stream errored while writing data». Pasó dos veces seguidas al repetirla.
 
 ## Bitácora de sesiones
 
@@ -393,6 +409,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-08 · T3.4
+- Hecho: motor de PDF con plantilla común (`pdfmake`): folio, fecha de emisión, usuario emisor, huella del contenido y código de verificación en texto y en QR, con la marca del ambiente de demostración en la DEMO. La plataforma genera sola el comprobante de asignación al asignar, el acta de entrega al registrar la entrega (con espacio para las dos firmas) y el comprobante de traspaso de custodia al traspasar. Si falla, el error queda en la bitácora y el documento se genera al iniciar el servidor, igual que los de los registros anteriores. El detalle de la asignación y el del traspaso los ofrecen en «Documentos», y `/documentos/verificar` confirma con el código que el documento es auténtico, muestra su contenido y el estado actual del registro, y compara en el navegador el PDF que se tenga.
+- Verificación: `pnpm verificar` con 502 pruebas (25 nuevas: los tres documentos y su contenido, uno solo por registro, la falla del almacén y su reintento, los registros anteriores, la descarga y la verificación con permiso y alcance, el archivo o el contenido alterados, las restricciones de la base, y el motor y el código en pruebas unitarias). La prueba L.4 de los catálogos detectó que la tabla de `docs/04` no marcaba «Comprobante» como valor de la plataforma: se corrigió el documento. `pnpm build` y `pnpm construir:trabajos` pasan, y la salida autónoma lleva `pdfmake` con sus fuentes. Pruebas de extremo a extremo: las de asignación, entrega y traspaso descargan su PDF y la asignación se verifica con su código, 9 en tres perfiles. La suite completa dio 104 aprobadas y 2 fallidas, más 15 omitidas, en pantallas que T3.4 no cambia: C.6 no esperó la dirección de la ficha de la imputación mientras el servidor la compilaba (ahora la espera, y pasa en tres perfiles), y la carga masiva (C.2) en iPhone no cerró a tiempo el diálogo «Anular lote», con el error de WebKit ya anotado. Las dos pasaron dos veces seguidas al repetirlas.
+- Pendiente: D.6 sigue con T3.5, A.2 con T6.4 y O.4 con T5.4, T6.2, T6.3 y T6.4. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub, y las fases 2 y 3 faltan en la DEMO.
+- Siguiente paso: T3.5.
 
 ### 2026-12-08 · Revisión de T3.2 y T3.3
 - Hecho: revisión de T3.2 con contexto limpio (sin bloqueantes ni importantes; seis menores, corregidos en T3.3). Entrega y recepción en `/asignaciones/[id]`: «Registrar entrega» con la fecha, quién entrega y quién recibe, que deja las tarjetas a cargo del responsable y calcula la fecha límite de rendición (30 días corridos, parámetro), y «Confirmar recepción» para quien recibió. El listado suma la fecha de entrega y el filtro «A mi cargo»; la ficha de la tarjeta muestra a cargo de quién está, la entrega y el plazo, y su trazabilidad, los pasos «Entrega» y «Recepción». Una tarjeta anulada sale de su asignación.
@@ -417,9 +439,3 @@ Formato:
 - Verificación: `pnpm verificar` con 418 pruebas (19 nuevas): el listado, sus filtros y sus opciones responden bajo 1,5 s con 32.500 tarjetas (J.10). Se actualizaron dos pruebas anteriores que comparaban completos el catálogo de permisos (T1.4) y las acciones y los movimientos de la ficha (T2.2). Pruebas de extremo a extremo de tarjetas: 18 en tres perfiles (3 nuevas). La nueva falló una vez en escritorio, porque el servidor de desarrollo compilaba la pestaña «Trazabilidad», y pasa en los tres perfiles desde que espera la dirección de cada pestaña. La suite completa dio 96 aprobadas y 1 fallida en iPhone, más 15 omitidas: la de estados de T2.2, intermitente (ver los avisos de T2.4), que pasó 3 veces seguidas al repetirla.
 - Pendiente: A.2 sigue «Pendiente» hasta que la trazabilidad sume las etapas de las fases 3 a 6, y J.10 hasta la prueba de volumen (T14.3). Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub. La fase 2 está cerrada en el equipo y falta desplegarla en la DEMO.
 - Siguiente paso: revisar T2.4 con contexto limpio (`/revisar-tarea`), desplegar la fase 2 en la DEMO (`/desplegar-demo`) y seguir con T3.1.
-
-### 2026-12-07 · T2.3
-- Hecho: carga masiva de tarjetas en `/tarjetas/carga-masiva`, desde Excel o CSV: plantilla descargable, vista previa con los errores de cada fila y columna, y confirmación en una sola transacción que registra el lote con su archivo original en el almacén. Los lotes se listan a su alcance y se anulan completos, con motivo, si ninguna tarjeta fue asignada. Se rechaza el archivo con una columna para la clave, el PIN o el código de canje. Archivos C-01 y C-02 en `tests/datos/cargas/`.
-- Verificación: `pnpm verificar` con 399 pruebas (29 nuevas): el archivo C-01 crea 50 tarjetas, el C-02 muestra sus cinco errores sin crear nada, y 5.000 filas se revisan y se cargan en 7,4 s. Pruebas de extremo a extremo: la suite completa dio 92 aprobadas y 2 fallidas en iPhone, más 15 omitidas. Una falla la causó esta tarea (la carga de unidades volvía a leer la página y cortaba la navegación siguiente) y se corrigió; la otra es intermitente (ver los avisos de T2.3). Después, las 16 pruebas afectadas pasan en tres perfiles.
-- Pendiente: lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub. La fase 2 no está desplegada en la DEMO.
-- Siguiente paso: T2.4.

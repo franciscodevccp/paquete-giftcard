@@ -2,6 +2,12 @@
 
 Entradas de la bitácora de sesiones que salieron de `PROGRESO.md`, que conserva solo las cinco últimas. La más reciente arriba, con el mismo formato.
 
+### 2026-12-07 · T2.3
+- Hecho: carga masiva de tarjetas en `/tarjetas/carga-masiva`, desde Excel o CSV: plantilla descargable, vista previa con los errores de cada fila y columna, y confirmación en una sola transacción que registra el lote con su archivo original en el almacén. Los lotes se listan a su alcance y se anulan completos, con motivo, si ninguna tarjeta fue asignada. Se rechaza el archivo con una columna para la clave, el PIN o el código de canje. Archivos C-01 y C-02 en `tests/datos/cargas/`.
+- Verificación: `pnpm verificar` con 399 pruebas (29 nuevas): el archivo C-01 crea 50 tarjetas, el C-02 muestra sus cinco errores sin crear nada, y 5.000 filas se revisan y se cargan en 7,4 s. Pruebas de extremo a extremo: la suite completa dio 92 aprobadas y 2 fallidas en iPhone, más 15 omitidas. Una falla la causó esta tarea (la carga de unidades volvía a leer la página y cortaba la navegación siguiente) y se corrigió; la otra es intermitente (ver los avisos de T2.3). Después, las 16 pruebas afectadas pasan en tres perfiles.
+- Pendiente: lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local. Los commits de T0.6 en adelante no están en GitHub. La fase 2 no está desplegada en la DEMO.
+- Siguiente paso: T2.4.
+
 ### 2026-12-07 · T2.2
 - Hecho: máquina de estados de la tarjeta sobre la tabla de transiciones configurable: «Bloquear», «Desbloquear» y «Anular» con motivo, y «Cambiar subestado», con control de versión. Tarea diaria `tarjetas.vencer` a las 00:10. Cada cambio, y también el registro, deja un `MovimientoTarjeta` solo de inserción; la migración agregó el «Registro» a las tarjetas existentes. Ficha de la tarjeta en `/tarjetas/[id]` con encabezado, acciones y las pestañas «Historial de movimientos» e «Historial». Una unidad que custodia tarjetas vigentes no se desactiva.
 - Verificación: `pnpm verificar` con 370 pruebas (63 nuevas: una por cada una de las 23 transiciones permitidas, las prohibidas relevantes, y dos cambios simultáneos que no se pisan). Pruebas de extremo a extremo: 91 en tres perfiles (3 nuevas), más 15 omitidas que corren solo contra la DEMO, en otro perfil o solo en escritorio.

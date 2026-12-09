@@ -1,0 +1,136 @@
+import { z } from 'zod';
+
+/**
+ * Documentos que genera la plataforma (O.4, D.5; docs/05-reglas-de-negocio.md, sección 7): sus
+ * plantillas, su contenido y su código de verificación. Lo usan el servidor, que los genera y los
+ * verifica, y la pantalla de verificación.
+ */
+
+export const INSTITUCION =
+  'Servicio Nacional de Protección Especializada a la Niñez y Adolescencia';
+export const PLATAFORMA = 'Plataforma de gestión de tarjetas Gift Card';
+
+/** Las plantillas, con los códigos del `enum` `PlantillaDocumento` de la base. */
+export const PLANTILLAS_DE_DOCUMENTO = {
+  COMPROBANTE_ASIGNACION: {
+    titulo: 'Comprobante de asignación',
+    archivo: 'comprobante-de-asignacion',
+    tipoDocumental: 'COMPROBANTE',
+  },
+  ACTA_ENTREGA: { titulo: 'Acta de entrega', archivo: 'acta-de-entrega', tipoDocumental: 'ACTA' },
+  COMPROBANTE_TRASPASO: {
+    titulo: 'Comprobante de traspaso de custodia',
+    archivo: 'comprobante-de-traspaso',
+    tipoDocumental: 'COMPROBANTE',
+  },
+} as const satisfies Record<
+  string,
+  { titulo: string; archivo: string; tipoDocumental: 'COMPROBANTE' | 'ACTA' }
+>;
+
+export type PlantillaDeDocumento = keyof typeof PLANTILLAS_DE_DOCUMENTO;
+
+/** Nombre del archivo que se descarga: `comprobante-de-asignacion-ASG-2026-000001.pdf`. */
+export function nombreDelDocumento(plantilla: PlantillaDeDocumento, folio: string): string {
+  return `${PLANTILLAS_DE_DOCUMENTO[plantilla].archivo}-${folio}.pdf`;
+}
+
+// Contenido: los textos del documento tal como se imprimen. Se guarda con él, y su huella es la
+// «huella del contenido» que lleva el PDF. Todos sus valores son texto, salvo las marcas.
+
+export type DatoDelDocumento = { etiqueta: string; valor: string };
+export type SeccionDelDocumento = { titulo: string; datos: DatoDelDocumento[] };
+export type ColumnaDelDocumento = {
+  titulo: string;
+  /** Montos y cantidades, a la derecha. */
+  derecha: boolean;
+  /** La columna que toma el ancho que sobra, como el identificador de la tarjeta. */
+  expandir: boolean;
+};
+export type TablaDelDocumento = {
+  titulo: string;
+  columnas: ColumnaDelDocumento[];
+  filas: string[][];
+  /** Fila del total, o null si la tabla no lo lleva. */
+  total: string[] | null;
+};
+/** Espacio para la firma de una persona: su papel («Entrega», «Recibe») y su nombre. */
+export type FirmaDelDocumento = { rol: string; nombre: string };
+
+export type ContenidoDeDocumento = {
+  /** Versión de esta estructura, por si una plantilla cambia. */
+  formato: 1;
+  plantilla: PlantillaDeDocumento;
+  titulo: string;
+  institucion: string;
+  plataforma: string;
+  /** Folio del registro: `ASG-2026-000001`, `TRA-2026-000001`. */
+  folio: string;
+  codigo: string;
+  /** Dirección que abre el QR: la verificación en la plataforma, con el código. */
+  urlDeVerificacion: string;
+  /** Fecha y hora de emisión, en ISO 8601 (UTC). */
+  emitidoEn: string;
+  /** Quién registró el hecho: el usuario emisor. */
+  emisor: string;
+  /** Documento del ambiente de demostración, con datos ficticios. */
+  demo: boolean;
+  secciones: SeccionDelDocumento[];
+  tabla: TablaDelDocumento;
+  nota: string | null;
+  firmas: FirmaDelDocumento[];
+};
+
+// Código de verificación: 12 caracteres del alfabeto base 32 de Crockford, en tres grupos.
+
+export const ALFABETO_DEL_CODIGO = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const LARGO_DEL_CODIGO = 12;
+
+/** La O se lee como cero, y la I y la L como uno, como en el alfabeto de Crockford. */
+const EQUIVALENCIAS: Readonly<Record<string, string>> = { O: '0', I: '1', L: '1' };
+
+/** `7KQ2M9XD4TRA` → `7KQ2-M9XD-4TRA`. */
+export function formatearCodigoDeVerificacion(caracteres: string): string {
+  return `${caracteres.slice(0, 4)}-${caracteres.slice(4, 8)}-${caracteres.slice(8, 12)}`;
+}
+
+/**
+ * El código escrito por una persona, o la dirección completa del QR, como lo guarda la base
+ * (`7KQ2-M9XD-4TRA`), o null si no es un código. Ignora espacios, guiones y mayúsculas.
+ */
+export function normalizarCodigoDeVerificacion(texto: string): string | null {
+  const enLaDireccion = /[?&]codigo=([^&#\s]*)/i.exec(texto)?.[1];
+  let escrito = texto;
+  if (enLaDireccion !== undefined) {
+    try {
+      escrito = decodeURIComponent(enLaDireccion);
+    } catch {
+      return null;
+    }
+  }
+  const caracteres = escrito
+    .toUpperCase()
+    .replace(/[\s-]/g, '')
+    .replace(/[OIL]/g, (letra) => EQUIVALENCIAS[letra] ?? letra);
+  if (caracteres.length !== LARGO_DEL_CODIGO) return null;
+  if ([...caracteres].some((caracter) => !ALFABETO_DEL_CODIGO.includes(caracter))) return null;
+  return formatearCodigoDeVerificacion(caracteres);
+}
+
+/** «Verificar» de `/documentos/verificar` (O.4): el código, o la dirección del QR. */
+export const esquemaDeVerificacion = z.object({
+  codigo: z
+    .string()
+    .trim()
+    .min(1, { error: 'Escriba el código de verificación.', abort: true })
+    .max(300, { error: 'El código tiene 12 letras y números, como 7KQ2-M9XD-4TRA.', abort: true })
+    .refine(
+      (texto) => normalizarCodigoDeVerificacion(texto) !== null,
+      'El código tiene 12 letras y números, como 7KQ2-M9XD-4TRA.',
+    ),
+});
+
+export type VerificacionDeDocumento = z.output<typeof esquemaDeVerificacion>;
+
+/** Descarga de un documento (RN-103). */
+export const esquemaDeDescarga = z.object({ id: z.uuid('Falta el documento.') });

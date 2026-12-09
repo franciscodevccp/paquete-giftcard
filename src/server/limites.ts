@@ -15,6 +15,8 @@ export const LIMITES = {
   subida: { puntos: 60, segundos: 60 * 60 },
   /** Exportaciones por usuario. */
   exportacion: { puntos: 30, segundos: 60 * 60 },
+  /** Códigos de verificación de documentos por usuario (O.4). */
+  verificacion: { puntos: 60, segundos: 60 * 60 },
 } as const;
 
 export type NombreDeLimite = keyof typeof LIMITES;

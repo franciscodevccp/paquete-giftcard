@@ -6,6 +6,7 @@ import {
 } from '@/lib/asignaciones';
 import { esquemaDeTraspaso } from '@/lib/traspasos';
 import { anularAsignacion, crearAsignacion } from '@/server/servicios/asignaciones';
+import { emitirDocumentosDe } from '@/server/servicios/documentos-generados';
 import { confirmarRecepcion, registrarEntrega } from '@/server/servicios/entregas';
 import { registrarTraspaso } from '@/server/servicios/traspasos';
 
@@ -20,6 +21,9 @@ import type { DefinicionDeAccion } from '../cliente';
  * `asignaciones.confirmar_recepcion`: sus servicios los comprueban sobre la unidad de destino. Las
  * define este módulo y las publica src/server/acciones/asignaciones.ts: así las pruebas las ejecutan
  * con un usuario de prueba.
+ *
+ * Confirmado el traspaso, la asignación o la entrega, la plataforma genera su documento en PDF (O.4,
+ * D.5): el comprobante de traspaso, el comprobante de asignación o el acta de entrega.
  */
 
 function definicion<E, S>(def: DefinicionDeAccion<E, S>): DefinicionDeAccion<E, S> {
@@ -41,6 +45,7 @@ export const accionesDeAsignaciones = {
     esquema: esquemaDeTraspaso,
     servicio: (entrada, ctx) => registrarTraspaso(entrada, ctx),
     tiempoMaximo: PLAZO_DE_500_TARJETAS,
+    despues: ({ id, folio }) => emitirDocumentosDe({ traspasoId: id, folio }),
   }),
   crearAsignacion: definicion({
     modulo: 'asignaciones',
@@ -50,6 +55,7 @@ export const accionesDeAsignaciones = {
     esquema: esquemaDeAsignacion,
     servicio: (entrada, ctx) => crearAsignacion(entrada, ctx),
     tiempoMaximo: PLAZO_DE_500_TARJETAS,
+    despues: ({ id, folio }) => emitirDocumentosDe({ asignacionId: id, folio }),
   }),
   anularAsignacion: definicion({
     modulo: 'asignaciones',
@@ -68,6 +74,7 @@ export const accionesDeAsignaciones = {
     esquema: esquemaDeEntrega,
     servicio: (entrada, ctx) => registrarEntrega(entrada, ctx),
     tiempoMaximo: PLAZO_DE_500_TARJETAS,
+    despues: ({ id, folio }) => emitirDocumentosDe({ asignacionId: id, folio }),
   }),
   confirmarRecepcion: definicion({
     modulo: 'asignaciones',
