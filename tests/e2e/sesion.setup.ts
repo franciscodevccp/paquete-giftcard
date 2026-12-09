@@ -17,6 +17,9 @@ import { entornoLocalDeDesarrollo } from '../entorno-local.mts';
  * la sesión, que usan las pruebas de las pantallas de la plataforma.
  */
 preparar('ingresa con la cuenta de prueba y guarda su sesión', async ({ page }) => {
+  // El plazo cubre la semilla y las dos esperas de abajo (30 s y 60 s): con el plazo común de 30 s,
+  // la prueba se cortaba antes de que el servidor de desarrollo terminara de compilar `/inicio`.
+  preparar.setTimeout(180_000);
   mkdirSync(dirname(ARCHIVO_DE_SESION), { recursive: true });
   writeFileSync(ARCHIVO_DE_SESION, JSON.stringify(SIN_SESION));
 

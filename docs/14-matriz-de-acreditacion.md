@@ -24,7 +24,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
 | D. Asignación y entrega | 6 | 0 | 6 | 0 |
-| E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
+| E. Rendición electrónica de gastos | 9 | 6 | 3 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
@@ -32,7 +32,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 18 | 9 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **84** | **46** | **0** |
+| **Obligatorios** | **130** | **81** | **49** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -85,9 +85,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| E.1 | Registro de gastos asociados a cada tarjeta | Funcional | T4.2 | 6 | Pendiente | | |
-| E.2 | Registro de descripción del gasto | Funcional | T4.2 | 6 | Pendiente | | |
-| E.3 | Registro de fecha de utilización | Funcional | T4.2 | 6 | Pendiente | | |
+| E.1 | Registro de gastos asociados a cada tarjeta | Funcional | T4.2 | 6 | Construido | `/rendiciones/nueva`, que crea la rendición en borrador de una tarjeta entregada, y `/rendiciones/[id]`, con «Agregar gasto», «Editar» y «Quitar» y el total de los gastos (llegan a la DEMO al cerrar la fase 4) | |
+| E.2 | Registro de descripción del gasto | Funcional | T4.2 | 6 | Construido | «Descripción», obligatoria, en «Agregar gasto» y «Editar» de `/rendiciones/[id]` (llega a la DEMO al cerrar la fase 4) | |
+| E.3 | Registro de fecha de utilización | Funcional | T4.2 | 6 | Construido | «Fecha de utilización», obligatoria, en «Agregar gasto» y «Editar» de `/rendiciones/[id]`, que rechaza una fecha futura, anterior a la entrega o posterior al vencimiento (llega a la DEMO al cerrar la fase 4) | |
 | E.4 | Incorporación de documentos de respaldo | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
 | E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
 | E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Pendiente | | |

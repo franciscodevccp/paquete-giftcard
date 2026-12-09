@@ -30,6 +30,7 @@ import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { estaEnAlcance, exigirAlcance, exigirPermiso } from '@/server/permisos/verificar';
 
 import { exigirValorDeCatalogo, type ValorElegido } from './catalogos';
+import { anularBorradoresAlAnular } from './rendiciones-de-la-tarjeta';
 
 /**
  * Máquina de estados de la tarjeta (C.8, C.9, L.4; docs/05-reglas-de-negocio.md, secciones 1.1 y
@@ -266,6 +267,15 @@ async function cambiarEstado(
       : null;
   const subestado = await subestadoDelEstado(ctx.tx, pedido.subestadoId, hacia, etiquetas);
   const anula = hacia === 'ANULADA';
+  // RN-06: una tarjeta con gastos no se anula, y un borrador sin gastos se anula con ella (T4.2).
+  if (anula) {
+    await anularBorradoresAlAnular(
+      ctx,
+      [tarjeta],
+      { accion: 'anular la tarjeta', motivo: `Se anuló la tarjeta ${tarjeta.identificador}.` },
+      ahora,
+    );
+  }
 
   const { count } = await ctx.tx.tarjeta.updateMany({
     where: { id: tarjeta.id, version: pedido.version },
@@ -425,8 +435,8 @@ export function desbloquearTarjeta(
 }
 
 /**
- * Anular (RN-03, RN-06): desde Disponible o Bloqueada. Anulada es un estado final. La condición de
- * RN-06 («solo si no tiene gastos») se agrega con los gastos (T4.2).
+ * Anular (RN-03, RN-06): desde Disponible o Bloqueada, y solo si no tiene gastos (T4.2). Anulada es
+ * un estado final.
  */
 export function anularTarjeta(
   entrada: Anulacion,

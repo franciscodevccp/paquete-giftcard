@@ -304,38 +304,46 @@ Una tarjeta tiene como máximo una fila activa. Se asegura con un índice único
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `folio` | texto único | `REN-AAAA-NNNNNN` |
-| `tarjetaId`, `asignacionId` | FK | |
-| `unidadId`, `responsableId` | FK | |
-| `tipo` | enum | `PARCIAL`, `FINAL` |
+| `folio` | texto único | `REN-AAAA-NNNNNN`. Lo pone la base con `folio_rendicion()` y la secuencia `folio_rendicion_seq`, con el año de su creación en Chile (disparador `rendicion_folio_con_el_anio_de_su_fecha`, T4.2) |
+| `tarjetaId`, `asignacionId` | FK | La tarjeta y la asignación vigente con que se entregó, al crear la rendición (T4.2) |
+| `unidadId`, `responsableId` | FK | La unidad que custodia la tarjeta al crear la rendición y la persona a cargo de la tarjeta, que es quien rinde (T4.2, `docs/03`) |
+| `tipo` | enum | `PARCIAL`, `FINAL`. Nulo en borrador: se elige al enviar (RN-44, T4.4) |
 | `estado` | enum | `BORRADOR`, `EN_REVISION`, `OBSERVADA`, `ACEPTADA`, `RECHAZADA`, `ANULADA`. E.9 |
-| `nivelActual` | entero | Nivel del flujo en que está |
-| `flujoId` | FK | Flujo que se aplicó al enviar |
-| `numeroEnvio` | entero | Aumenta en cada reenvío |
-| `enviadaEn`, `observadaEn`, `resueltaEn` | fecha y hora | |
-| `totalDeclarado`, `totalAceptado`, `totalObservado`, `totalRechazado` | enteros | Derivados de sus gastos |
-| `saldoNoUtilizadoDeclarado` | entero | Solo en rendición final |
-| `observacionGeneral` | texto | |
-| `actaDocumentoId` | FK | Acta de aprobación |
-| `version` | entero | |
+| `motivoAnulacion`, `anuladaEn`, `anuladaPorId` | texto, fecha y hora, FK | Anulación de un borrador: motivo escrito de 10 a 500 caracteres, cuándo y quién (T4.2) |
+| `nivelActual` | entero | Nivel del flujo en que está (T4.4 y fase 5) |
+| `flujoId` | FK | Flujo que se aplicó al enviar (T4.4) |
+| `numeroEnvio` | entero | Aumenta en cada reenvío (T5.3) |
+| `enviadaEn`, `observadaEn`, `resueltaEn` | fecha y hora | (T4.4 y fase 5) |
+| `totalDeclarado`, `totalAceptado`, `totalObservado`, `totalRechazado` | enteros | Derivados de sus gastos (T4.4 y fase 5). Hasta T4.4, el total de los gastos vigentes se suma al leer |
+| `saldoNoUtilizadoDeclarado` | entero | Solo en rendición final (T4.4) |
+| `observacionGeneral` | texto | (fase 5) |
+| `actaDocumentoId` | FK | Acta de aprobación (T5.4) |
+| `version` | entero | Aumenta con cada cambio de la rendición y con cada gasto que se agrega, se edita o se quita (T4.2) |
+| `creadoEn`, `creadoPorId` | fecha y hora, FK | |
 
-Una tarjeta tiene como máximo una rendición abierta (`BORRADOR`, `EN_REVISION` u `OBSERVADA`). Se asegura con un índice único parcial.
+Una tarjeta tiene como máximo una rendición abierta (`BORRADOR`, `EN_REVISION` u `OBSERVADA`). Se asegura con el índice único parcial `rendicion_una_abierta_por_tarjeta` (RN-47). Desde T4.2, `CHECK`: la anulación (estado «Anulada», motivo, fecha y persona) va completa o ausente, y el motivo tiene de 10 a 500 caracteres. La aplicación solo puede cambiar `estado`, los datos de la anulación, `version` y `actualizado_en`: nunca la tarjeta, la asignación, la unidad, el responsable, el folio ni quién y cuándo la creó (privilegio por columna). Cada tarea que agregue un cambio (el envío de T4.4, la revisión de la fase 5) concede sus columnas. Índices: (`unidad_id`, `creado_en`), (`responsable_id`), (`tarjeta_id`) y (`asignacion_id`), y único en (`id`, `tarjeta_id`), que usa la clave foránea compuesta de `gasto`.
 
 ### Gasto
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `rendicionId`, `tarjetaId` | FK | E.1 |
-| `fechaUtilizacion` | fecha | E.3 |
-| `descripcion` | texto | E.2 |
+| `rendicionId`, `tarjetaId` | FK | E.1. La clave foránea compuesta (`rendicion_id`, `tarjeta_id`) hacia (`id`, `tarjeta_id`) de `rendicion` asegura que el gasto es de la tarjeta de su rendición (T4.2) |
+| `fechaUtilizacion` | fecha | E.3, RN-36. Día de Chile |
+| `descripcion` | texto | E.2. De 3 a 500 caracteres (T4.2) |
 | `categoriaId` | FK a catálogo | Alimentación, vestuario, calzado, aseo personal, otro |
 | `monto` | entero | Mayor que cero |
 | `tipoDocumento` | enum | `BOLETA`, `FACTURA`, `COMPROBANTE`, `OTRO`. E.5 |
-| `numeroDocumento`, `rutEmisor`, `nombreEmisor` | texto | Opcionales; los propone el OCR |
-| `beneficiarioId` | FK | Opcional |
+| `numeroDocumento` | texto | Opcional, de 1 a 30 caracteres en una línea (T4.2) |
+| `rutEmisor`, `nombreEmisor` | texto | Opcionales; los propone el OCR (T11.1) |
+| `beneficiarioId` | FK | Opcional. No se creó en T4.2: el formulario de gasto (`docs/06`) no lo pide |
 | `estado` | enum | `REGISTRADO`, `EN_REVISION`, `ACEPTADO`, `OBSERVADO`, `RECHAZADO`, `ANULADO` |
-| `montoLeidoOcr` | entero | Para advertir diferencias |
-| `posibleDuplicadoDeId` | FK a `Gasto` | Aviso de duplicado |
+| `motivoAnulacion`, `anuladoEn`, `anuladoPorId` | texto, fecha y hora, FK | Un gasto quitado de un borrador (RN-40) o anulado con su rendición: motivo de 10 a 500 caracteres, cuándo y quién (T4.2) |
+| `montoLeidoOcr` | entero | Para advertir diferencias (T11.1) |
+| `posibleDuplicadoDeId` | FK a `Gasto` | Aviso de duplicado (T11.2) |
+| `version` | entero | Aumenta con cada cambio del gasto (T4.2) |
+| `creadoEn`, `creadoPorId` | fecha y hora, FK | |
+
+Desde T4.2, `CHECK`: monto mayor que cero, descripción de 3 a 500 caracteres sin contar los espacios de los extremos, número de documento de 1 a 30, y la anulación (estado «Anulado», motivo, fecha y persona) completa o ausente, con el motivo de 10 a 500 caracteres. La aplicación solo puede cambiar los datos del gasto (fecha, descripción, categoría, monto, tipo y número de documento), su estado, los datos de la anulación, `version` y `actualizado_en`: nunca su rendición, su tarjeta ni quién y cuándo lo creó (privilegio por columna). Ninguna fila se borra. Índices: (`rendicion_id`, `fecha_utilizacion`), (`tarjeta_id`, `estado`) y (`categoria_id`).
 
 ### FlujoAprobacion y NivelFlujo
 
@@ -627,8 +635,8 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `asignacion_tarjeta` | Único parcial en `tarjeta_id` donde `activa`; (`tarjeta_id`); `CHECK (monto > 0)` | Una asignación activa por tarjeta |
 | `beneficiario` | Único en `codigo`; (`unidad_id`); `CHECK` del formato de `codigo` | D.2, S-02 |
 | `rendicion` | Único parcial en `tarjeta_id` donde el estado es abierto | Una rendición abierta por tarjeta |
-| `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes |
-| `gasto` | (`tarjeta_id`), (`rendicion_id`), (`rut_emisor`, `numero_documento`, `monto`) | Historial y duplicados |
+| `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes. Desde T4.2: (`unidad_id`, `creado_en`), (`responsable_id`), (`tarjeta_id`), (`asignacion_id`); único en `folio` y en (`id`, `tarjeta_id`); `CHECK` de la anulación. Los dos índices de las bandejas llegan con T4.4, con el envío |
+| `gasto` | (`tarjeta_id`), (`rendicion_id`), (`rut_emisor`, `numero_documento`, `monto`) | Historial y duplicados. Desde T4.2: (`rendicion_id`, `fecha_utilizacion`), (`tarjeta_id`, `estado`), (`categoria_id`); clave foránea compuesta con `rendicion`; `CHECK` del monto, de los largos y de la anulación. El de duplicados llega con el OCR (T11.1) |
 | `documento` | GIN en `busqueda`; (`sha256`); (`rendicion_id`); (`raiz_id`) | Búsqueda, duplicados y versiones |
 | `evento_auditoria` | (`fecha`), (`usuario_id`, `fecha`), (`entidad_tipo`, `entidad_id`); disparador `solo_insercion` | Consulta de la bitácora; inalterable |
 | `cadena_auditoria` | `CHECK (id = 1)` y `CHECK (eventos >= 0)` | Una sola punta de la cadena |

@@ -36,6 +36,7 @@ import { obtenerAviso } from './mantenciones';
 import { obtenerFeriado, obtenerNivelDeServicio } from './niveles-de-servicio';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
+import { buscarRendicionVisible } from './rendiciones';
 import { buscarTarjetaVisible } from './tarjetas';
 import { buscarTicketVisible } from './tickets';
 import { buscarTraspasoVisible } from './traspasos';
@@ -663,4 +664,29 @@ export async function historialDeAviso(
   if (!aviso) return null;
   const eventos = await historialDe([{ tipo: 'AvisoMantencion', ids: [aviso.id] }], parametros);
   return { registro: aviso, ...eventos };
+}
+
+/**
+ * Historial de una rendición que el usuario ve (T4.2): sus eventos y los de sus gastos, o null si no
+ * la ve.
+ */
+export async function historialDeRendicion(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const rendicion = await buscarRendicionVisible(usuario, id);
+  if (!rendicion) return null;
+  const gastos = await db.gasto.findMany({
+    where: { rendicionId: rendicion.id },
+    select: { id: true },
+  });
+  const eventos = await historialDe(
+    [
+      { tipo: 'Rendicion', ids: [rendicion.id] },
+      { tipo: 'Gasto', ids: gastos.map((gasto) => gasto.id) },
+    ],
+    parametros,
+  );
+  return { registro: rendicion, ...eventos };
 }

@@ -21,6 +21,7 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts mes-sin-informe <año>
  *   tsx tests/e2e/utilidades/preparar-datos.ts aviso-en-curso <correo> <título>
  *   tsx tests/e2e/utilidades/preparar-datos.ts retirar-aviso <correo> <título>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts rendicion <sufijo> <clave>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -60,6 +61,11 @@
  * a nombre de la cuenta, un aviso de mantención autorizado que empezó hace una hora y termina en dos,
  * y escribe su id. `retirar-aviso` saca de la franja el aviso con ese título, con el servicio real a
  * nombre de la cuenta: lo cancela si está programado o lo finaliza si está en curso.
+ * `rendicion` crea, bajo la Dirección Regional del Biobío, una unidad propia de la prueba con un
+ * centro de responsabilidad, la encargada que entrega y una responsable («Responsable de rendición»
+ * en esa unidad) que ingresa con esa contraseña, y una tarjeta asignada y entregada hoy a su cargo
+ * con los servicios reales, para la rendición de gastos (T4.2). Escribe el identificador de la
+ * tarjeta.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -966,6 +972,148 @@ async function retirarAviso(correo: string, titulo: string): Promise<void> {
   );
 }
 
+/**
+ * Rendición de gastos (T4.2): una tarjeta de $50.000 asignada y entregada hoy a la responsable, en una
+ * unidad propia bajo el Biobío, con los servicios reales y sus eventos en la bitácora. Devuelve el
+ * identificador de la tarjeta.
+ */
+async function prepararRendicion(sufijo: string, clave: string): Promise<string> {
+  const adquisicion = await adquisicionDemo();
+  const registro = new Date();
+  const hoy = diaEnChileComoFecha(registro);
+  const identificador = `E2R-${sufijo}`;
+  const nombreDeLaEncargada = `Encargada de rendiciones ${sufijo}`;
+  const creados = await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true, ruta: true, regionCodigo: true },
+    });
+    const codigo = `RD-${sufijo}`;
+    const unidad = await tx.unidadOrganizacional.create({
+      data: {
+        tipo: 'RESIDENCIA_FAMILIAR',
+        codigo,
+        nombre: `Unidad de rendiciones ${sufijo}`,
+        padreId: biobio.id,
+        regionCodigo: biobio.regionCodigo,
+        ruta: rutaHija(biobio.ruta, codigo),
+      },
+      select: { id: true },
+    });
+    const centro = await tx.centroResponsabilidad.create({
+      data: {
+        codigo: `CRD-${sufijo}`,
+        nombre: `Centro de rendiciones ${sufijo}`,
+        unidadId: unidad.id,
+      },
+      select: { id: true },
+    });
+    const encargada = await crearUsuarioConClave(tx, {
+      nombre: nombreDeLaEncargada,
+      correo: `encargada-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave,
+      unidadPrincipalId: unidad.id,
+    });
+    const responsable = await crearUsuarioConClave(tx, {
+      nombre: `Responsable de rendiciones ${sufijo}`,
+      correo: `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`,
+      clave,
+      unidadPrincipalId: unidad.id,
+    });
+    await asignarRolDeSistema(tx, {
+      usuarioId: encargada.id,
+      nombreDeRol: 'Encargado regional',
+      unidadId: unidad.id,
+    });
+    await asignarRolDeSistema(tx, {
+      usuarioId: responsable.id,
+      nombreDeRol: 'Responsable de rendición',
+      unidadId: unidad.id,
+    });
+    const tarjeta = await tx.tarjeta.create({
+      data: {
+        identificador,
+        ...adquisicion,
+        montoInicial: 50_000,
+        fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
+        fechaVencimiento: new Date('2027-12-31T00:00:00.000Z'),
+        estado: 'DISPONIBLE',
+        unidadCustodiaId: unidad.id,
+      },
+      select: { id: true },
+    });
+    await tx.movimientoTarjeta.create({
+      data: {
+        tarjetaId: tarjeta.id,
+        tipo: 'REGISTRO',
+        estadoNuevo: 'DISPONIBLE',
+        unidadDestinoId: unidad.id,
+        monto: 50_000,
+        fecha: registro,
+      },
+    });
+    return {
+      centroId: centro.id,
+      encargadaId: encargada.id,
+      responsableId: responsable.id,
+      tarjetaId: tarjeta.id,
+    };
+  });
+
+  // Los roles rigen desde que se asignaron: el contexto se carga con un instante posterior. Fuera
+  // de la transacción, porque lee dos relaciones a la vez (docs/07, trampas de Prisma 7).
+  const ahora = new Date();
+  const persona = { id: creados.encargadaId, nombre: nombreDeLaEncargada };
+  const usuario = await cargarContexto(db, persona, ahora);
+  const finalidad = await db.itemCatalogo.findFirstOrThrow({
+    where: { catalogo: { clave: 'FINALIDAD_ASIGNACION' }, codigo: 'ALIMENTACION' },
+    select: { id: true },
+  });
+  await db.$transaction(async (tx) => {
+    const detalles: { accion: string; detalle: DetalleDeEvento }[] = [];
+    const contexto = (accion: string) => ({
+      usuario,
+      tx,
+      anotarEvento: (detalle: DetalleDeEvento) => detalles.push({ accion, detalle }),
+    });
+    const asignacion = await crearAsignacion(
+      esquemaDeAsignacion.parse({
+        tarjetas: [{ tarjetaId: creados.tarjetaId, beneficiario: '' }],
+        centroId: creados.centroId,
+        responsableId: creados.responsableId,
+        finalidadId: finalidad.id,
+        finalidadDetalle: '',
+      }),
+      contexto('ASIGNAR'),
+      ahora,
+    );
+    await registrarEntrega(
+      esquemaDeEntrega.parse({
+        asignacionId: asignacion.id,
+        version: 0,
+        fechaEntrega: hoy.toISOString().slice(0, 10),
+        entregadoPorId: creados.encargadaId,
+      }),
+      contexto('REGISTRAR_ENTREGA'),
+      ahora,
+    );
+    await registrarEnBitacora(
+      tx,
+      detalles.map(({ accion, detalle }) => ({
+        ...detalle,
+        fecha: ahora,
+        usuario: { id: persona.id, nombre: persona.nombre, rol: usuario.rol },
+        modulo: 'asignaciones',
+        accion,
+        resultado: 'OK' as const,
+        ip: null,
+        agenteUsuario: null,
+      })),
+    );
+  });
+  return identificador;
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -1186,6 +1334,13 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [cuenta] = resto;
     if (!cuenta) throw new Error('Falta el correo');
     process.stdout.write(await prepararReportes(correo, cuenta));
+    return;
+  }
+
+  if (comando === 'rendicion') {
+    const [clave] = resto;
+    if (!clave) throw new Error('Falta la contraseña');
+    process.stdout.write(await prepararRendicion(correo, clave));
     return;
   }
 

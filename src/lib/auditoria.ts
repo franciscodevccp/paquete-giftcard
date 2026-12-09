@@ -22,6 +22,7 @@ export const MODULOS_DE_LA_BITACORA = {
   reportes: 'Reportes',
   alertas: 'Alertas',
   soporte: 'Soporte',
+  rendiciones: 'Rendición de gastos',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -71,6 +72,9 @@ export const ACCIONES_DE_LA_BITACORA = {
   FINALIZAR_MANTENCION: 'Finalizar mantención',
   GENERAR_INFORME: 'Generar informe',
   DESCARGAR_INFORME: 'Descargar informe',
+  AGREGAR_GASTO: 'Agregar gasto',
+  EDITAR_GASTO: 'Editar gasto',
+  QUITAR_GASTO: 'Quitar gasto',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -120,6 +124,8 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Feriado: { nombre: 'Feriado', ficha: '/administracion/feriados' },
   AvisoMantencion: { nombre: 'Aviso de mantención', ficha: '/administracion/avisos' },
   InformeDisponibilidad: { nombre: 'Informe de disponibilidad' },
+  Rendicion: { nombre: 'Rendición', ficha: '/rendiciones' },
+  Gasto: { nombre: 'Gasto' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -312,6 +318,12 @@ const CAMPOS: Record<string, string> = {
   disponibilidad: 'Disponibilidad',
   minutosSinRespuesta: 'Minutos sin respuesta',
   minutosEnMantencion: 'Minutos en mantención',
+  tarjeta: 'Tarjeta',
+  fechaDeUtilizacion: 'Fecha de utilización',
+  monto: 'Monto',
+  tipoDeDocumento: 'Tipo de documento',
+  numeroDeDocumento: 'Número de documento',
+  gastos: 'Gastos',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

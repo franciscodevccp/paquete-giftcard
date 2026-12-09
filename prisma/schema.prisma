@@ -91,6 +91,12 @@ model User {
   ticketsRegistrados         Ticket[]       @relation("TicketsRegistrados")
   ticketsAtendidos           Ticket[]       @relation("ResponsableDelTicket")
   eventosDeTickets           TicketEvento[] @relation("EventosDeTickets")
+  /// Rendiciones que rinde, que registró o que anuló, y gastos que registró o quitó (T4.2).
+  rendicionesARendir         Rendicion[]    @relation("ResponsableDeLaRendicion")
+  rendicionesRegistradas     Rendicion[]    @relation("RendicionesRegistradas")
+  rendicionesAnuladas        Rendicion[]    @relation("RendicionesAnuladas")
+  gastosRegistrados          Gasto[]        @relation("GastosRegistrados")
+  gastosAnulados             Gasto[]        @relation("GastosAnulados")
 
   /// Niveles de servicio cuyos plazos cambió (T10.2).
   nivelesDeServicioActualizados SlaNivel[]              @relation("NivelesDeServicioActualizados")
@@ -216,6 +222,8 @@ model UnidadOrganizacional {
   alertas               Alerta[]
   /// Tickets de soporte registrados por usuarios de esta unidad (T10.1).
   tickets               Ticket[]
+  /// Rendiciones de la unidad que custodiaba la tarjeta al crearlas (T4.2).
+  rendiciones           Rendicion[]
 
   @@index([padreId])
   @@index([ruta])
@@ -478,6 +486,9 @@ model Tarjeta {
   documentos            Documento[]
   /// Alertas de la tarjeta (T7.1).
   alertas               Alerta[]
+  /// Sus rendiciones y sus gastos (E.1; T4.2).
+  rendiciones           Rendicion[]
+  gastos                Gasto[]
 
   @@index([estado, unidadCustodiaId])
   @@index([proveedorId])
@@ -721,6 +732,8 @@ model Asignacion {
   tarjetas                AsignacionTarjeta[]
   /// Su comprobante y su acta de entrega en PDF (D.5, O.4; T3.4).
   documentos              Documento[]
+  /// Las rendiciones de las tarjetas que entregó (T4.2).
+  rendiciones             Rendicion[]
 
   @@index([unidadOrigenId, fechaAsignacion])
   @@index([unidadDestinoId, fechaAsignacion])
@@ -773,6 +786,121 @@ model Beneficiario {
 }
 
 // 6. Documentos (T2.3; T4.1 completa la tabla)
+
+/// Estados de una rendición (E.9; docs/05, sección 3.1).
+enum EstadoRendicion {
+  BORRADOR
+  EN_REVISION
+  OBSERVADA
+  ACEPTADA
+  RECHAZADA
+  ANULADA
+}
+
+/// Parcial o final (RN-44): lo elige el responsable al enviarla (T4.4).
+enum TipoRendicion {
+  PARCIAL
+  FINAL
+}
+
+/// Estados de un gasto (docs/04, «Gasto»).
+enum EstadoGasto {
+  REGISTRADO
+  EN_REVISION
+  ACEPTADO
+  OBSERVADO
+  RECHAZADO
+  ANULADO
+}
+
+/// Tipo del documento que respalda un gasto (E.5).
+enum TipoDocumentoGasto {
+  BOLETA
+  FACTURA
+  COMPROBANTE
+  OTRO
+}
+
+/// Rendición de gastos de una tarjeta entregada (E.1; RN-32, RN-35 a RN-48 y supuestos de T4.2 en
+/// docs/05-reglas-de-negocio.md). Una tarjeta tiene a lo más una abierta: Borrador, En revisión u
+/// Observada (RN-47, índice único parcial de la migración de T4.2).
+model Rendicion {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  /// `REN-AAAA-NNNNNN`. Lo pone la base con `folio_rendicion()` y su secuencia, con el año de su
+  /// creación en Chile (migración de T4.2).
+  folio           String               @unique @default(dbgenerated("folio_rendicion()"))
+  tarjetaId       String               @map("tarjeta_id") @db.Uuid
+  tarjeta         Tarjeta              @relation(fields: [tarjetaId], references: [id])
+  /// La asignación con que se entregó la tarjeta (D.3): la vigente al crear la rendición.
+  asignacionId    String               @map("asignacion_id") @db.Uuid
+  asignacion      Asignacion           @relation(fields: [asignacionId], references: [id])
+  /// La unidad que custodiaba la tarjeta al crearla, que es la del responsable que rinde (docs/03).
+  unidadId        String               @map("unidad_id") @db.Uuid
+  unidad          UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  /// Quien rinde: la persona a cargo de la tarjeta al crearla (RN-32).
+  responsableId   String               @map("responsable_id") @db.Uuid
+  responsable     User                 @relation("ResponsableDeLaRendicion", fields: [responsableId], references: [id])
+  /// Parcial o final: lo elige el responsable al enviarla (RN-44, T4.4). Nulo en borrador.
+  tipo            TipoRendicion?
+  estado          EstadoRendicion      @default(BORRADOR)
+  /// Anulación de un borrador: motivo escrito de 10 a 500 caracteres, cuándo y quién (`CHECK`).
+  motivoAnulacion String?              @map("motivo_anulacion")
+  anuladaEn       DateTime?            @map("anulada_en") @db.Timestamptz(3)
+  anuladaPorId    String?              @map("anulada_por_id") @db.Uuid
+  anuladaPor      User?                @relation("RendicionesAnuladas", fields: [anuladaPorId], references: [id])
+  version         Int                  @default(0)
+  creadoEn        DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId     String?              @map("creado_por_id") @db.Uuid
+  creadoPor       User?                @relation("RendicionesRegistradas", fields: [creadoPorId], references: [id])
+  actualizadoEn   DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  gastos          Gasto[]
+
+  /// La clave foránea compuesta de `gasto` la usa: cada gasto es de la tarjeta de su rendición.
+  @@unique([id, tarjetaId])
+  @@index([unidadId, creadoEn])
+  @@index([responsableId])
+  @@index([tarjetaId])
+  @@index([asignacionId])
+  @@map("rendicion")
+}
+
+/// Gasto de una rendición (E.1 a E.3, RN-35, RN-36 y RN-40).
+model Gasto {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  rendicionId      String             @map("rendicion_id") @db.Uuid
+  rendicion        Rendicion          @relation(fields: [rendicionId, tarjetaId], references: [id, tarjetaId])
+  /// La tarjeta de su rendición (E.1): la clave foránea compuesta lo asegura.
+  tarjetaId        String             @map("tarjeta_id") @db.Uuid
+  tarjeta          Tarjeta            @relation(fields: [tarjetaId], references: [id])
+  /// Día de Chile (E.3, RN-36): no es futuro, ni anterior a la entrega, ni posterior al vencimiento.
+  fechaUtilizacion DateTime           @map("fecha_utilizacion") @db.Date
+  /// Obligatoria, de 3 a 500 caracteres (E.2; `CHECK`).
+  descripcion      String
+  /// Valor de `CATEGORIA_GASTO`.
+  categoriaId      String             @map("categoria_id") @db.Uuid
+  categoria        ItemCatalogo       @relation("CategoriaDelGasto", fields: [categoriaId], references: [id])
+  /// En pesos, mayor que cero (`CHECK`).
+  monto            Int
+  tipoDocumento    TipoDocumentoGasto @map("tipo_documento")
+  /// Opcional, de 1 a 30 caracteres (`CHECK`).
+  numeroDocumento  String?            @map("numero_documento")
+  estado           EstadoGasto        @default(REGISTRADO)
+  /// «Quitar» un gasto de un borrador es una anulación lógica (RN-40): motivo, cuándo y quién.
+  motivoAnulacion  String?            @map("motivo_anulacion")
+  anuladoEn        DateTime?          @map("anulado_en") @db.Timestamptz(3)
+  anuladoPorId     String?            @map("anulado_por_id") @db.Uuid
+  anuladoPor       User?              @relation("GastosAnulados", fields: [anuladoPorId], references: [id])
+  version          Int                @default(0)
+  creadoEn         DateTime           @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId      String?            @map("creado_por_id") @db.Uuid
+  creadoPor        User?              @relation("GastosRegistrados", fields: [creadoPorId], references: [id])
+  actualizadoEn    DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@index([rendicionId, fechaUtilizacion])
+  @@index([tarjetaId, estado])
+  @@index([categoriaId])
+  @@map("gasto")
+}
 
 /// Cómo entró un documento a la plataforma (docs/04, «Documento»).
 enum OrigenDocumento {
@@ -1378,6 +1506,7 @@ model ItemCatalogo {
   asignacionesAnuladasConEsteMotivo Asignacion[]        @relation("MotivoDeAnulacionDeLaAsignacion")
   /// Tickets de soporte de esta categoría (T10.1).
   ticketsDeEstaCategoria            Ticket[]            @relation("CategoriaDelTicket")
+  gastosDeEstaCategoria             Gasto[]             @relation("CategoriaDelGasto")
 
   @@unique([catalogoId, codigo])
   @@map("item_catalogo")

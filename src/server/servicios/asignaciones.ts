@@ -22,6 +22,7 @@ import { estaEnAlcance, exigirAlcance } from '@/server/permisos/verificar';
 
 import { exigirValorDeCatalogo, type ValorElegido } from './catalogos';
 import { etiquetasDeEstados, motivoDelCatalogo, transicionDePersona } from './estados-de-tarjeta';
+import { anularBorradoresAlAnular } from './rendiciones-de-la-tarjeta';
 
 /**
  * Asignación de tarjetas (D.1, D.2, D.4; RN-02, RN-27 a RN-29 y supuestos de T3.2 en
@@ -458,7 +459,8 @@ export async function crearAsignacion(
  * Vencidas, en la unidad de destino: una Vencida vuelve a la unidad de origen y sigue Vencida
  * (revisión de T3.3). Desde T3.3 se anula también una asignación Entregada o Recibida: sus tarjetas
  * dejan de estar a cargo del responsable y pierden la fecha de entrega y la fecha límite de
- * rendición. La condición «sin gastos» llega con los gastos (T4.2).
+ * rendición. Desde T4.2, ninguna de sus tarjetas puede tener gastos, y un borrador de rendición sin
+ * gastos se anula con la asignación.
  */
 export async function anularAsignacion(
   entrada: AnulacionDeAsignacion,
@@ -524,6 +526,14 @@ export async function anularAsignacion(
   }
   const [unaTarjeta] = tarjetas;
   if (!unaTarjeta) throw new ErrorDeNegocio('La asignación no tiene tarjetas vigentes.');
+  // RN-33: si una tarjeta tiene gastos, la asignación no se anula; un borrador sin gastos se anula
+  // con ella (T4.2).
+  await anularBorradoresAlAnular(
+    ctx,
+    tarjetas,
+    { accion: 'anular la asignación', motivo: `Se anuló la asignación ${asignacion.folio}.` },
+    ahora,
+  );
   const asignadas = tarjetas.filter(({ estado }) => estado === ASIGNADA);
   const vencidas = tarjetas.filter(({ estado }) => estado === VENCIDA);
   if (asignadas.length > 0) {
