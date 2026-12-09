@@ -168,10 +168,13 @@ test.describe('E.4 E.6 O.5 respaldos de la rendición', () => {
       await expect(respaldos).toContainText('Factura');
     }
 
-    // La vista previa muestra la foto guardada: girada, y sin la ubicación ni los datos del teléfono.
+    // La vista previa, común con el repositorio (T8.1), muestra la foto guardada: girada, y sin la
+    // ubicación ni los datos del teléfono, con quién la cargó y su huella.
     await respaldos.getByRole('button', { name: 'Vista previa de boleta.jpg' }).click();
     const vista = page.getByRole('dialog', { name: 'boleta.jpg' });
-    const imagen = vista.getByRole('img', { name: 'Respaldo boleta.jpg' });
+    const imagen = vista.getByRole('img', { name: 'Vista previa de boleta.jpg' });
+    await expect(vista).toContainText(`Cargado por ${datos.nombreDeLaResponsable}`);
+    await expect(vista).toContainText('Huella SHA-256');
     await expect(imagen).toBeVisible();
     await expect
       .poll(() => imagen.evaluate((elemento: HTMLImageElement) => elemento.naturalWidth))
@@ -195,9 +198,11 @@ test.describe('E.4 E.6 O.5 respaldos de la rendición', () => {
       // Un PDF se muestra en la página, y se puede abrir en otra pestaña.
       await respaldos.getByRole('button', { name: 'Vista previa de factura.pdf' }).click();
       const vistaDelPdf = page.getByRole('dialog', { name: 'factura.pdf' });
-      await expect(vistaDelPdf.locator('iframe[title="Respaldo factura.pdf"]')).toBeVisible();
       await expect(
-        vistaDelPdf.getByRole('link', { name: 'ábralo en otra pestaña' }),
+        vistaDelPdf.locator('iframe[title="Vista previa de factura.pdf"]'),
+      ).toBeVisible();
+      await expect(
+        vistaDelPdf.getByRole('link', { name: 'Abrir en otra pestaña' }),
       ).toHaveAttribute('href', /^\/api\/documentos\/[0-9a-f-]+\?vista$/);
       await page.keyboard.press('Escape');
       await expect(vistaDelPdf).toHaveCount(0);

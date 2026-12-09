@@ -69,6 +69,9 @@ export type RespaldoListado = {
   formato: string;
   /** Cómo se muestra en la página: una imagen o un PDF. */
   vista: 'IMAGEN' | 'PDF';
+  /** Tamaño y huella SHA-256 del archivo guardado (RN-100), para la vista previa común (T8.1). */
+  tamanoBytes: number;
+  sha256: string;
   /** «Cámara del teléfono» o «Archivo del equipo». */
   origen: string;
   subidoPor: string;
@@ -208,6 +211,8 @@ async function paginaDeRespaldos(
         id: true,
         nombreOriginal: true,
         mime: true,
+        tamanoBytes: true,
+        sha256: true,
         origen: true,
         subidoEn: true,
         tipoDocumental: { select: { nombre: true } },
@@ -229,6 +234,8 @@ async function paginaDeRespaldos(
         tipoDocumental: documento.tipoDocumental.nombre,
         formato: tipo?.nombre ?? 'Otro',
         vista: tipo?.imagen ? 'IMAGEN' : 'PDF',
+        tamanoBytes: documento.tamanoBytes,
+        sha256: documento.sha256,
         origen:
           documento.origen === 'CAMARA' || documento.origen === 'CARGA'
             ? NOMBRES_DEL_ORIGEN_DE_CARGA[documento.origen]

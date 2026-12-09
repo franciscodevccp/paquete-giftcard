@@ -2,7 +2,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import { normalizarCodigoDeVerificacion } from '@/lib/documentos';
 import type { TonoDeEstado } from '@/lib/estados';
 import { periodoEnChile } from '@/lib/fechas';
-import { formatearFecha } from '@/lib/formato';
+import { formatearFecha, formatearMonto } from '@/lib/formato';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import {
   ESTADOS_DE_DOCUMENTO,
@@ -28,7 +28,7 @@ import { tarjetasVisibles } from './visibilidad-de-tarjetas';
  * listado `/documentos` y las pestañas «Documentos» de la tarjeta y de la asignación. Muestran la
  * versión vigente de cada documento que el usuario ve con `documentos.ver`, con el alcance de su
  * registro filtrado dentro de la consulta (`documentosVisibles`), y ofrecen descargar solo los que
- * puede descargar. El filtro por rendición llega con T4.3.
+ * puede descargar. Los respaldos de una rendición y de sus gastos (T4.3) se filtran por su folio.
  */
 
 const PERMISO_PARA_VER: ClaveDePermiso = 'documentos.ver';
@@ -50,6 +50,8 @@ export const LISTADO_DE_DOCUMENTOS = {
     unidad: 'identificador',
     /** Identificador de una tarjeta: trae su expediente. */
     tarjeta: 'texto',
+    /** Folio de una rendición: trae sus respaldos, los generales y los de sus gastos. */
+    rendicion: 'texto',
     desde: 'dia',
     hasta: 'dia',
   },
@@ -114,6 +116,8 @@ function condicionDelListado(
   const { busqueda, filtros } = parametros;
   const codigo = busqueda ? normalizarCodigoDeVerificacion(busqueda) : null;
   const tarjeta = filtros.tarjeta ? normalizarIdentificador(filtros.tarjeta) : '';
+  // El folio se escribe como sea: sin espacios y en mayúsculas, como el identificador de la tarjeta.
+  const rendicion = filtros.rendicion ? normalizarIdentificador(filtros.rendicion) : '';
   return {
     AND: [
       documentosVisibles(usuario, PERMISO_PARA_VER),
@@ -135,6 +139,7 @@ function condicionDelListado(
       filtros.tipo ? { tipoDocumentalId: filtros.tipo } : {},
       filtros.unidad ? { unidadId: filtros.unidad } : {},
       tarjeta ? documentosDeLasTarjetas({ identificador: tarjeta }) : {},
+      rendicion ? { rendicion: { folio: rendicion } } : {},
       filtros.desde || filtros.hasta
         ? { subidoEn: periodoEnChile(filtros.desde, filtros.hasta) }
         : {},
@@ -160,6 +165,8 @@ const SELECCION = {
   asignacion: { select: { id: true, folio: true, unidadOrigen: RUTA, unidadDestino: RUTA } },
   traspaso: { select: { id: true, folio: true, unidadOrigen: RUTA, unidadDestino: RUTA } },
   loteCarga: { select: { id: true, creadoEn: true, unidad: RUTA } },
+  rendicion: { select: { id: true, folio: true, unidad: RUTA } },
+  gasto: { select: { id: true, monto: true } },
 } as const satisfies Prisma.DocumentoSelect;
 
 type DocumentoLeido = Prisma.DocumentoGetPayload<{ select: typeof SELECCION }>;
@@ -167,7 +174,8 @@ type DocumentoLeido = Prisma.DocumentoGetPayload<{ select: typeof SELECCION }>;
 /**
  * El registro al que pertenece el documento. El enlace se ofrece si el usuario ve esa pantalla: la
  * asignación o el traspaso, con `asignaciones.ver` sobre su unidad de origen o la de destino; la
- * tarjeta, si la ve con `tarjetas.ver`; el lote, con las tarjetas del listado filtradas por él.
+ * tarjeta, si la ve con `tarjetas.ver`; la rendición o la página del gasto, con `rendiciones.ver`
+ * sobre la unidad de la rendición; el lote, con las tarjetas del listado filtradas por él.
  */
 function registroDe(
   usuario: ContextoDeUsuario,
@@ -181,7 +189,7 @@ function registroDe(
     [registro.unidadOrigen.ruta, registro.unidadDestino.ruta].some((ruta) =>
       estaEnAlcance(usuario, 'asignaciones.ver', ruta),
     );
-  const { asignacion, traspaso, tarjeta, loteCarga } = documento;
+  const { asignacion, traspaso, tarjeta, rendicion, gasto, loteCarga } = documento;
   if (asignacion) {
     return {
       etiqueta: `Asignación ${asignacion.folio}`,
@@ -199,6 +207,16 @@ function registroDe(
       etiqueta: `Tarjeta ${tarjeta.identificador}`,
       enlace: tarjetasQueVe.has(tarjeta.id) ? `/tarjetas/${tarjeta.id}` : null,
     };
+  }
+  if (rendicion) {
+    const veLaRendicion = estaEnAlcance(usuario, 'rendiciones.ver', rendicion.unidad.ruta);
+    const ruta = `/rendiciones/${rendicion.id}`;
+    return gasto
+      ? {
+          etiqueta: `Gasto de ${formatearMonto(gasto.monto)} de la rendición ${rendicion.folio}`,
+          enlace: veLaRendicion ? `${ruta}/gastos/${gasto.id}` : null,
+        }
+      : { etiqueta: `Rendición ${rendicion.folio}`, enlace: veLaRendicion ? ruta : null };
   }
   if (loteCarga) {
     return {
