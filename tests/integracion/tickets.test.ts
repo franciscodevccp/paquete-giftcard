@@ -293,9 +293,19 @@ describe('K.4 registro de incidencias', () => {
       unidadId: r08.id,
       responsableId: null,
       creadoEn: T0,
+      // Alto (K.11): respuesta en 8 horas hábiles, el mismo miércoles a las 18:00, y solución en 3
+      // días hábiles, el lunes 14-12 a las 10:00 (T10.2).
+      respuestaVenceEn: new Date('2026-12-09T21:00:00.000Z'),
+      respuestaPlazoCantidad: 8,
+      respuestaPlazoUnidad: 'HORAS_HABILES',
+      solucionVenceEn: new Date('2026-12-14T13:00:00.000Z'),
+      solucionPlazoCantidad: 3,
+      solucionPlazoUnidad: 'DIAS_HABILES',
       primeraRespuestaEn: null,
       resueltoEn: null,
       cerradoEn: null,
+      cumplioRespuesta: null,
+      cumplioSolucion: null,
       version: 0,
     });
     expect(await eventosDeSoporte()).toEqual([
@@ -312,6 +322,8 @@ describe('K.4 registro de incidencias', () => {
           nivel: 'Alto',
           categoria: 'Error de la plataforma',
           estado: 'Abierto',
+          venceRespuesta: '09-12-2026 18:00',
+          venceSolucion: '14-12-2026 10:00',
         },
       }),
     ]);
@@ -336,6 +348,18 @@ describe('K.4 registro de incidencias', () => {
       primeraRespuestaEn: null,
       resueltoEn: null,
       cerradoEn: null,
+      plazos: {
+        respuesta: {
+          plazo: '8 horas hábiles',
+          vence: new Date('2026-12-09T21:00:00.000Z'),
+          indicador: 'EN_PLAZO',
+        },
+        solucion: {
+          plazo: '3 días hábiles',
+          vence: new Date('2026-12-14T13:00:00.000Z'),
+          indicador: 'EN_PLAZO',
+        },
+      },
       version: 0,
       acciones: ['COMENTAR'],
       responsables: [],
@@ -489,6 +513,12 @@ describe('K.3 seguimiento de los tickets', () => {
       registradoPor: 'Ana Rivas',
       unidad: DEL_BIOBIO,
       creadoEn: new Date(T0.getTime() + 60_000),
+      // Registrado a las 10:01: las 8 horas hábiles de respuesta terminan el jueves a las 09:01.
+      plazo: {
+        cual: 'Respuesta',
+        vence: new Date('2026-12-10T12:01:00.000Z'),
+        indicador: 'EN_PLAZO',
+      },
     });
     expect(folios((await listarMisTickets(await contextoDe(bruno), misTickets())).filas)).toEqual([
       deBruno.folio,

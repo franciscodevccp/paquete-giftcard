@@ -43,7 +43,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { esquemaDeAsignacion } from '../../../src/lib/asignaciones';
-import { esquemaDeTicket, type NivelDeTicket } from '../../../src/lib/tickets';
+import { esquemaDeTicket, NIVELES_DE_TICKET, type NivelDeTicket } from '../../../src/lib/tickets';
 import { rutaHija } from '../../../src/lib/unidades';
 import type { ContextoDeServicio, DetalleDeEvento } from '../../../src/server/acciones/cliente';
 import { registrarEnBitacora } from '../../../src/server/auditoria/bitacora';
@@ -631,16 +631,44 @@ async function principal([comando, correo, ...resto]: string[]) {
   }
 
   if (comando === 'ticket') {
-    const [titulo] = resto;
+    const [titulo, nivel = 'MEDIO'] = resto;
     if (!titulo) throw new Error('Falta el título');
+    if (!(NIVELES_DE_TICKET as readonly string[]).includes(nivel)) {
+      throw new Error(`Nivel desconocido: ${nivel}`);
+    }
     const { folio } = await registrarTicketComo(correo, {
       titulo,
       descripcion:
         'La pantalla muestra un error al guardar. Ocurre siempre, también al reintentar.',
-      nivel: 'MEDIO',
+      nivel: nivel as NivelDeTicket,
     });
     process.stdout.write(folio);
     return;
+  }
+
+  if (comando === 'feriado-libre') {
+    // Un día sin feriado desde el 1 de enero de ese año, para que la prueba lo agregue (T10.2). Los
+    // feriados no se borran: cada corrida toma el siguiente día libre.
+    const anio = Number(correo);
+    if (!Number.isInteger(anio) || anio < 2030 || anio > 2099) throw new Error('Año inválido');
+    const desde = new Date(Date.UTC(anio, 0, 1));
+    const tomados = new Set(
+      (
+        await db.feriado.findMany({ where: { fecha: { gte: desde } }, select: { fecha: true } })
+      ).map(({ fecha }) => fecha.toISOString().slice(0, 10)),
+    );
+    for (
+      let dia = desde;
+      dia.getUTCFullYear() <= 2100;
+      dia = new Date(dia.getTime() + 86_400_000)
+    ) {
+      const texto = dia.toISOString().slice(0, 10);
+      if (!tomados.has(texto)) {
+        process.stdout.write(texto);
+        return;
+      }
+    }
+    throw new Error('No quedan días sin feriado');
   }
 
   if (comando === 'catalogos') {

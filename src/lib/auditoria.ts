@@ -102,6 +102,8 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Beneficiario: { nombre: 'Beneficiario' },
   Documento: { nombre: 'Documento' },
   Ticket: { nombre: 'Ticket', ficha: '/soporte' },
+  NivelDeServicio: { nombre: 'Nivel de servicio', ficha: '/administracion/niveles-de-servicio' },
+  Feriado: { nombre: 'Feriado', ficha: '/administracion/feriados' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -270,6 +272,10 @@ const CAMPOS: Record<string, string> = {
   titulo: 'Título',
   nivel: 'Nivel',
   categoria: 'Categoría',
+  venceRespuesta: 'Vencimiento de la respuesta',
+  venceSolucion: 'Vencimiento de la solución',
+  respuesta: 'Plazo de respuesta',
+  solucion: 'Plazo de solución',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

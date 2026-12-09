@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { FiltrosDeListado } from '@/components/comunes/filtros-de-listado';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
+import { CeldaDePlazo } from '@/components/soporte/celda-de-plazo';
 import { NavegacionDeSoporte } from '@/components/soporte/navegacion-de-soporte';
 import { Button } from '@/components/ui/button';
 import { formatearFechaHora } from '@/lib/formato';
@@ -54,6 +55,11 @@ const COLUMNAS: ColumnaDeTabla<FilaDeTicket, OrdenDeTickets>[] = [
     titulo: 'Estado',
     orden: 'estado',
     celda: (fila) => <EtiquetaEstado etiqueta={fila.estado.etiqueta} tono={fila.estado.tono} />,
+  },
+  {
+    clave: 'plazo',
+    titulo: 'Plazo',
+    celda: (fila) => <CeldaDePlazo plazo={fila.plazo} />,
   },
   {
     clave: 'responsable',

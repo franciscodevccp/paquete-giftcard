@@ -72,7 +72,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [ ] T9.3 Exportación a Excel y PDF · H.12, H.13
 ### Fase 10. Soporte, entrega de información y ayuda (dom 13/12)
 - [~] T10.1 Plataforma de tickets · K.2, K.3, K.4, K.5, K.6, K.7, K.9
-- [ ] T10.2 Niveles de servicio · K.8, K.10, K.11, K.12, K.13
+- [x] T10.2 Niveles de servicio · K.8, K.10, K.11, K.12, K.13
 - [ ] T10.3 Avisos de mantención y disponibilidad · K.15, K.16, K.14, K.17, K.18
 - [ ] T10.4 Entrega de información al término · K.23, K.24, K.25, K.26, K.27
 - [ ] T10.5 Ayuda y manuales · L.8, L.9 · ambos
@@ -430,6 +430,19 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T6.2, T6.3 y T6.4: si un reintegro, una reemisión o el cierre cambian la unidad de la tarjeta o la sacan de las manos de una persona, su movimiento lleva la unidad y la persona de origen y de destino, y se suma a `TIPOS_DE_LA_CADENA` (`src/server/consultas/cadena-de-custodia.ts`) y a la prueba que recorre todas las tarjetas. La tarjeta nueva de una reemisión no tiene registro de proveedor: T6.3 decide con qué eslabón empieza su cadena y ajusta `vaciosDeLaCadena`.
   - T14.1: la prueba de RN-34 recorre también las tarjetas de la semilla (`docs/05`): correr la semilla en la base de pruebas y revisar la cadena de cada tarjeta.
   - T14.3: la cadena lee todos los movimientos de custodia de la tarjeta para buscar vacíos y pagina en memoria, en el servidor. Una tarjeta tiene pocos eslabones; medirla igual con el volumen.
+- 09/12 · Carril 2 · Niveles de servicio (T10.2). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05` y `docs/06`:
+  - Tablas `sla_nivel` (una fila por nivel) y `feriado`. La copia de lo que define el código las llena al iniciar y en la semilla, sin pisar lo que cambió el administrador: los plazos de las bases y los feriados nacionales de 2026 y 2027 (`src/server/configuracion/niveles-de-servicio.ts`). Se administran en `/administracion/niveles-de-servicio` y `/administracion/feriados` con `admin.parametros` nacional, con historial y bitácora (módulo de los parámetros). Ninguna fila se borra y la fecha de un feriado no cambia (privilegio por columna): si quedó mal, se desactiva y se agrega el día correcto.
+  - El cálculo de horas y días hábiles es una función pura con el reloj de Chile (`src/server/dias-habiles.ts`), con 18 pruebas unitarias: fines de semana, feriados, creación fuera de horario y cambio de hora.
+  - Al registrar, el ticket guarda sus dos vencimientos y los plazos con que se calcularon: un cambio posterior de la tabla, del horario o de los feriados no los mueve. Reclasificar recalcula desde el registro los plazos pendientes, y un plazo de respuesta ya medido se conserva. La solución nunca vence antes que la respuesta en el reloj (con la respuesta en días y la solución en horas podía pasar fuera del horario).
+  - Supuestos: plazos enteros de 1 a 999; la solución no es menor que la respuesta, con un día hábil igual a las horas del horario; nombre del feriado de 3 a 100 caracteres. Un ticket registrado antes de T10.2 no tiene vencimientos hasta que se reclasifica: el detalle lo dice.
+  - El detalle del ticket suma «Niveles de servicio» (máximo, vencimiento e indicador de cada plazo); «Mis tickets» y «Gestión de tickets», la columna «Plazo», y la gestión, el filtro «Plazo» («Vencidos» y «En plazo»).
+- 09/12 · Carril 2 · Avisos para tareas siguientes, derivados de T10.2:
+  - T14.2: el reinicio diario de la DEMO vuelve la tabla de niveles y los feriados a los de las bases. La copia de la configuración no pisa lo que cambió el administrador, así que el reinicio debe restaurarlos aparte.
+  - T14.1: el caso C-15 recibe sus vencimientos si se registra con el servicio después de esta migración. En las bases locales que ya lo tenían de T10.1 aparece sin vencimientos, como un ticket anterior a T10.2.
+  - Los feriados de 2028 en adelante los agrega el administrador, o se suman a `FERIADOS_INICIALES` antes de que empiece la vigencia del contrato.
+  - Pruebas de extremo a extremo: la que cambia los plazos de Alto corre solo en escritorio y los devuelve a los de las bases aunque falle. La de feriados agrega en cada corrida un día libre de un año lejano, distinto por perfil (desde 2070, 2080 y 2090), porque los feriados no se borran. Comando nuevo de preparación: `feriado-libre`; `ticket` acepta el nivel.
+  - En una base local, la tabla de niveles y los feriados aparecen al iniciar el servidor o al correr la semilla (`pnpm entorno pnpm db:sembrar`).
+  - Para el carril 1: al cerrar T10.2, después del reinicio del equipo, `pnpm verificar` dio 590 aprobadas y 1 fallida por tiempo: «D.1 el listado de asignaciones muestra las que salen de las unidades del alcance o llegan a ellas…» (`tests/integracion/asignaciones.test.ts`) tardó 6,5 s contra el plazo de 5 s de Vitest. Pasó al repetir el archivo solo (22 de 22). Si se repite, darle un plazo propio, como a la de T3.4.
 
 ## Bitácora de sesiones
 

@@ -5,11 +5,13 @@ import { eventoDeLaPlataforma, registrarEnBitacora } from '@/server/auditoria/bi
 
 import { CATALOGOS, PASO_DE_ORDEN } from './catalogos';
 import { ESTADOS_INICIALES, etiquetaInicial, TRANSICIONES_DE_TARJETA } from './estados';
+import { FERIADOS_INICIALES, NIVELES_DE_SERVICIO_INICIALES } from './niveles-de-servicio';
 import { CLAVES_DE_PARAMETRO, PARAMETROS } from './parametros';
 
 /**
  * Copia a la base los catálogos, estados, transiciones y parámetros que define el código (L.1, L.4;
- * docs/04-modelo-de-datos.md, sección 10). La llaman el servidor al iniciar y la semilla, dentro de
+ * docs/04-modelo-de-datos.md, sección 10), y desde T10.2 la tabla de niveles de servicio y los
+ * feriados iniciales (K.8, K.10 a K.13). La llaman el servidor al iniciar y la semilla, dentro de
  * una transacción. Agrega lo que falta y no pisa lo que cambió el administrador: los valores de
  * catálogo, las etiquetas y colores de los estados, si una transición manual está habilitada y el
  * valor de cada parámetro. Sí actualiza lo que es del código. Ninguna fila se borra.
@@ -35,6 +37,7 @@ export async function sincronizarConfiguracion(
     await sincronizarParametros(tx),
     await sincronizarEstados(tx),
     await sincronizarTransiciones(tx, eventos),
+    await sincronizarNivelesDeServicio(tx),
   ];
   await registrarEnBitacora(tx, eventos);
   return {
@@ -327,4 +330,32 @@ async function sincronizarTransiciones(
       ? await tx.transicionConfig.createMany({ data: nuevas, skipDuplicates: true })
       : { count: 0 };
   return { creados: count, actualizados };
+}
+
+/**
+ * Agrega los niveles de servicio y los feriados iniciales que faltan (T10.2). Un nivel cuyos plazos
+ * cambió el administrador, o un feriado que renombró o desactivó, no se toca: un feriado se reconoce
+ * por su fecha, que no cambia.
+ */
+async function sincronizarNivelesDeServicio(
+  tx: ClienteDeTransaccion,
+): Promise<ResultadoDeSincronizacion> {
+  const niveles = await tx.slaNivel.createMany({
+    data: Object.entries(NIVELES_DE_SERVICIO_INICIALES).map(([nivel, { respuesta, solucion }]) => ({
+      nivel: nivel as keyof typeof NIVELES_DE_SERVICIO_INICIALES,
+      respuestaCantidad: respuesta.cantidad,
+      respuestaUnidad: respuesta.unidad,
+      solucionCantidad: solucion.cantidad,
+      solucionUnidad: solucion.unidad,
+    })),
+    skipDuplicates: true,
+  });
+  const feriados = await tx.feriado.createMany({
+    data: FERIADOS_INICIALES.map(({ fecha, nombre }) => ({
+      fecha: new Date(`${fecha}T00:00:00.000Z`),
+      nombre,
+    })),
+    skipDuplicates: true,
+  });
+  return { creados: niveles.count + feriados.count, actualizados: 0 };
 }

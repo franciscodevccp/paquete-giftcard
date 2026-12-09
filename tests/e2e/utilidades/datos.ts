@@ -158,9 +158,18 @@ export function prepararSoporteDePrueba(sufijo: string, clave: string) {
   };
 }
 
-/** Registra con el servicio de la plataforma, a nombre de la cuenta, un ticket de nivel Medio. */
-export function registrarTicketDePrueba(correo: string, titulo: string): string {
-  return preparar(['ticket', correo, titulo]).trim();
+/** Registra con el servicio de la plataforma, a nombre de la cuenta, un ticket de nivel Medio u otro. */
+export function registrarTicketDePrueba(
+  correo: string,
+  titulo: string,
+  nivel: 'CRITICO' | 'ALTO' | 'MEDIO' | 'BAJO' = 'MEDIO',
+): string {
+  return preparar(['ticket', correo, titulo, nivel]).trim();
+}
+
+/** Un día sin feriado desde el 1 de enero de `anio`, «aaaa-mm-dd», para agregarlo (T10.2). */
+export function diaSinFeriado(anio: number): string {
+  return preparar(['feriado-libre', String(anio)]).trim();
 }
 
 /** Deja el caso C-15, el ticket `TKT-DEMO-0001` «En atención» (docs/09-datos-demo.md), si no existe. */

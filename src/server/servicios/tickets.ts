@@ -1,4 +1,5 @@
 import type { EstadoTicket, Prisma, TipoEventoTicket } from '@/generated/prisma/client';
+import { formatearFechaHora } from '@/lib/formato';
 import {
   ACCIONES_DE_SOPORTE,
   ESTADOS_QUE_ADMITEN,
@@ -27,6 +28,7 @@ import {
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { vigentesEn, type ContextoDeUsuario } from '@/server/permisos/contexto';
 import { estaEnAlcance, exigirAlcance } from '@/server/permisos/verificar';
+import { vencimientosDelTicket } from '@/server/servicios/niveles-de-servicio';
 
 import { exigirValorDeCatalogo } from './catalogos';
 
@@ -118,6 +120,8 @@ export async function registrarTicket(
     id: entrada.categoriaId,
     campo: 'categoriaId',
   });
+  // Los vencimientos se calculan con la tabla de niveles, el horario y los feriados vigentes (RN-116).
+  const vencimientos = await vencimientosDelTicket(ctx.tx, entrada.nivel, ahora);
   const ticket = await ctx.tx.ticket.create({
     data: {
       ...(opciones.folio ? { folio: opciones.folio } : {}),
@@ -128,6 +132,7 @@ export async function registrarTicket(
       creadoPorId: ctx.usuario.id,
       unidadId: quien.unidadPrincipalId,
       creadoEn: ahora,
+      ...vencimientos,
     },
     select: { id: true, folio: true },
   });
@@ -145,6 +150,7 @@ export async function registrarTicket(
       nivel: nombreDelNivel(entrada.nivel),
       categoria: categoria.nombre,
       estado: await etiquetaDelEstadoDeTicket(ctx.tx, 'ABIERTO'),
+      ...textosDeLosVencimientos(vencimientos),
     },
   });
   return { id: ticket.id, folio: ticket.folio, cambio: 'Se registró el ticket.' };
@@ -158,9 +164,44 @@ type TicketLeido = {
   version: number;
   creadoPorId: string;
   responsableId: string | null;
+  creadoEn: Date;
   primeraRespuestaEn: Date | null;
+  respuestaVenceEn: Date | null;
+  solucionVenceEn: Date | null;
   unidad: { ruta: string };
 };
+
+/** Los vencimientos, como los guarda la bitácora: «dd-mm-aaaa hh:mm». */
+function textosDeLosVencimientos(vencimientos: {
+  respuestaVenceEn: Date | null;
+  solucionVenceEn: Date | null;
+}): { venceRespuesta: string | null; venceSolucion: string | null } {
+  return {
+    venceRespuesta: vencimientos.respuestaVenceEn
+      ? formatearFechaHora(vencimientos.respuestaVenceEn)
+      : null,
+    venceSolucion: vencimientos.solucionVenceEn
+      ? formatearFechaHora(vencimientos.solucionVenceEn)
+      : null,
+  };
+}
+
+/** Los vencimientos de la bitácora de una reclasificación: el de respuesta, si se recalculó. */
+function vencimientosQueCambian(
+  vencimientos: { respuestaVenceEn: Date | null; solucionVenceEn: Date | null },
+  conLaRespuesta: boolean,
+): { venceRespuesta?: string | null; venceSolucion: string | null } {
+  const textos = textosDeLosVencimientos(vencimientos);
+  return conLaRespuesta ? textos : { venceSolucion: textos.venceSolucion };
+}
+
+/**
+ * Si se cumplió un plazo (RN-119): la respuesta o la solución llegaron a más tardar a su
+ * vencimiento. Null si el ticket no tiene vencimientos, porque se registró antes de T10.2.
+ */
+function cumplio(vence: Date | null, cuando: Date): boolean | null {
+  return vence === null ? null : cuando.getTime() <= vence.getTime();
+}
 
 /**
  * El ticket para una acción, o «no encontrado» si no existe o el usuario no lo ve. Una acción de
@@ -184,7 +225,10 @@ async function ticketParaLaAccion(
       version: true,
       creadoPorId: true,
       responsableId: true,
+      creadoEn: true,
       primeraRespuestaEn: true,
+      respuestaVenceEn: true,
+      solucionVenceEn: true,
       unidad: { select: { ruta: true } },
     },
   });
@@ -326,9 +370,21 @@ export async function comentarTicket(
 }
 
 /**
+ * La primera respuesta de soporte (RN-119): fija `primeraRespuestaEn` y si se cumplió el plazo de
+ * respuesta. Las respuestas siguientes no cambian nada.
+ */
+function primeraRespuesta(
+  ticket: TicketLeido,
+  ahora: Date,
+): Pick<Prisma.TicketUncheckedUpdateManyInput, 'primeraRespuestaEn' | 'cumplioRespuesta'> {
+  if (ticket.primeraRespuestaEn) return {};
+  return { primeraRespuestaEn: ahora, cumplioRespuesta: cumplio(ticket.respuestaVenceEn, ahora) };
+}
+
+/**
  * «Responder», de soporte (K.5; RN-119, RN-120): la respuesta y el estado en que queda el ticket.
- * La primera respuesta fija `primeraRespuestaEn`. Si el ticket no tenía responsable, quien responde
- * queda a cargo.
+ * La primera respuesta fija `primeraRespuestaEn` y el cumplimiento del plazo de respuesta. Si el
+ * ticket no tenía responsable, quien responde queda a cargo.
  */
 export async function responderTicket(
   entrada: RespuestaDeTicket,
@@ -339,7 +395,7 @@ export async function responderTicket(
   const toma = ticket.responsableId === null;
   await guardar(ctx.tx, ticket, {
     estado: entrada.estado,
-    primeraRespuestaEn: ticket.primeraRespuestaEn ?? ahora,
+    ...primeraRespuesta(ticket, ahora),
     ...(toma ? { responsableId: ctx.usuario.id } : {}),
   });
   await anotarEnElHistorial(
@@ -418,7 +474,12 @@ export async function asignarTicket(
   };
 }
 
-/** «Reclasificar», de soporte (K.9; RN-115): otro nivel, con motivo. No cambia el estado. */
+/**
+ * «Reclasificar», de soporte (K.9; RN-115): otro nivel, con motivo. No cambia el estado. Los plazos
+ * que siguen pendientes se recalculan con el nivel nuevo, desde el registro del ticket: el de
+ * solución siempre, porque el ticket no está resuelto, y el de respuesta mientras soporte no
+ * responde. Un plazo ya cumplido conserva su vencimiento y su indicador (supuesto de T10.2).
+ */
 export async function reclasificarTicket(
   entrada: ReclasificacionDeTicket,
   ctx: ContextoDeServicio,
@@ -430,7 +491,25 @@ export async function reclasificarTicket(
       nivel: [`El ticket ya es de nivel ${nombreDelNivel(entrada.nivel)}. Elija otro nivel.`],
     });
   }
-  await guardar(ctx.tx, ticket, { nivel: entrada.nivel });
+  const nuevos = await vencimientosDelTicket(ctx.tx, entrada.nivel, ticket.creadoEn);
+  // Un ticket registrado antes de T10.2 recibe sus dos vencimientos, con lo que ya ocurrió.
+  const respuestaPendiente = !ticket.primeraRespuestaEn || !ticket.respuestaVenceEn;
+  const vencimientos = {
+    solucionVenceEn: nuevos.solucionVenceEn,
+    solucionPlazoCantidad: nuevos.solucionPlazoCantidad,
+    solucionPlazoUnidad: nuevos.solucionPlazoUnidad,
+    ...(respuestaPendiente
+      ? {
+          respuestaVenceEn: nuevos.respuestaVenceEn,
+          respuestaPlazoCantidad: nuevos.respuestaPlazoCantidad,
+          respuestaPlazoUnidad: nuevos.respuestaPlazoUnidad,
+          cumplioRespuesta: ticket.primeraRespuestaEn
+            ? cumplio(nuevos.respuestaVenceEn, ticket.primeraRespuestaEn)
+            : null,
+        }
+      : {}),
+  };
+  await guardar(ctx.tx, ticket, { nivel: entrada.nivel, ...vencimientos });
   await anotarEnElHistorial(
     ctx,
     ticket,
@@ -449,8 +528,13 @@ export async function reclasificarTicket(
     entidadTipo: 'Ticket',
     entidadId: ticket.id,
     entidadFolio: ticket.folio,
-    datosAntes: { nivel: antes },
-    datosDespues: { nivel: despues, motivo: entrada.motivo },
+    // Los vencimientos que cambiaron: el de respuesta solo si estaba pendiente.
+    datosAntes: { nivel: antes, ...vencimientosQueCambian(ticket, respuestaPendiente) },
+    datosDespues: {
+      nivel: despues,
+      motivo: entrada.motivo,
+      ...vencimientosQueCambian(nuevos, respuestaPendiente),
+    },
   });
   return {
     id: ticket.id,
@@ -460,9 +544,9 @@ export async function reclasificarTicket(
 }
 
 /**
- * «Resolver», de soporte (K.7; RN-119): la solución queda en el historial y fija `resueltoEn`. Si
- * nadie había respondido, la solución es también la primera respuesta, y si el ticket no tenía
- * responsable, quien lo resuelve queda a cargo.
+ * «Resolver», de soporte (K.7; RN-119): la solución queda en el historial y fija `resueltoEn` y el
+ * cumplimiento del plazo de solución. Si nadie había respondido, la solución es también la primera
+ * respuesta, y si el ticket no tenía responsable, quien lo resuelve queda a cargo.
  */
 export async function resolverTicket(
   entrada: ResolucionDeTicket,
@@ -474,7 +558,8 @@ export async function resolverTicket(
   await guardar(ctx.tx, ticket, {
     estado: 'RESUELTO',
     resueltoEn: ahora,
-    primeraRespuestaEn: ticket.primeraRespuestaEn ?? ahora,
+    cumplioSolucion: cumplio(ticket.solucionVenceEn, ahora),
+    ...primeraRespuesta(ticket, ahora),
     ...(toma ? { responsableId: ctx.usuario.id } : {}),
   });
   await anotarEnElHistorial(

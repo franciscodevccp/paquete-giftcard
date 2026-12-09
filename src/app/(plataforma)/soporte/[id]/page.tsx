@@ -4,8 +4,9 @@ import { notFound } from 'next/navigation';
 import { AccionesDelTicket } from '@/components/soporte/acciones-del-ticket';
 import { EncabezadoDeTicket } from '@/components/soporte/encabezado-de-ticket';
 import { HistorialDeAtencion } from '@/components/soporte/historial-de-atencion';
+import { PlazosDelTicket } from '@/components/soporte/plazos-del-ticket';
 import { formatearFechaHora } from '@/lib/formato';
-import { esDeSoporte, obtenerTicket } from '@/server/consultas/tickets';
+import { datosDeLaMesaDeAyuda, esDeSoporte, obtenerTicket } from '@/server/consultas/tickets';
 import { exigirAlgunPermisoEnPagina } from '@/server/sesion';
 
 export const metadata: Metadata = { title: 'Ticket' };
@@ -14,8 +15,9 @@ export const metadata: Metadata = { title: 'Ticket' };
 const DATO = 'min-w-0 [overflow-wrap:anywhere]';
 
 /**
- * Detalle de un ticket (K.3 a K.7, K.9; RN-115 a RN-121): título, estado, nivel, categoría, quién lo
- * registró y desde qué unidad, su responsable, la descripción y el historial de atención y cierre.
+ * Detalle de un ticket (K.3 a K.7, K.9 a K.13; RN-115 a RN-121): título, estado, nivel, categoría,
+ * quién lo registró y desde qué unidad, su responsable, los vencimientos de respuesta y de solución
+ * con su cumplimiento, la descripción y el historial de atención y cierre.
  * Quien lo registró lo comenta y lo reabre; soporte lo responde, lo asigna, lo reclasifica, lo
  * resuelve y lo cierra. Lo ve quien lo registró y soporte con su alcance; para los demás no existe.
  */
@@ -28,6 +30,7 @@ export default async function DetalleDelTicket({ params }: { params: Promise<{ i
   const { id } = await params;
   const ticket = await obtenerTicket(usuario, id);
   if (!ticket) notFound();
+  const horario = await datosDeLaMesaDeAyuda();
   const ruta = `/soporte/${ticket.id}`;
 
   return (
@@ -116,6 +119,8 @@ export default async function DetalleDelTicket({ params }: { params: Promise<{ i
           )}
         </dl>
       </section>
+
+      <PlazosDelTicket plazos={ticket.plazos} horario={horario} />
 
       <section aria-labelledby="descripcion" className="max-w-4xl space-y-2">
         <h2 id="descripcion" className="text-lg font-semibold">

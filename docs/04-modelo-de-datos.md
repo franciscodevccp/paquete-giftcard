@@ -500,10 +500,10 @@ Los enlaces de recuperación de acceso son filas de `verification` (de Better Au
 
 | Entidad | Campos principales |
 |---|---|
-| `Ticket` | `folio` (`TKT-AAAA-NNNNNN`), `titulo`, `descripcion`, `nivel` (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`), `categoriaId`, `estado` (`ABIERTO`, `EN_ATENCION`, `EN_ESPERA_USUARIO`, `RESUELTO`, `CERRADO`), `creadoPorId`, `unidadId`, `responsableId`, `creadoEn`, `respuestaVenceEn`, `solucionVenceEn`, `primeraRespuestaEn`, `resueltoEn`, `cerradoEn`, `cumplioRespuesta`, `cumplioSolucion`, `version` |
+| `Ticket` | `folio` (`TKT-AAAA-NNNNNN`), `titulo`, `descripcion`, `nivel` (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`), `categoriaId`, `estado` (`ABIERTO`, `EN_ATENCION`, `EN_ESPERA_USUARIO`, `RESUELTO`, `CERRADO`), `creadoPorId`, `unidadId`, `responsableId`, `creadoEn`, `respuestaVenceEn`, `respuestaPlazoCantidad`, `respuestaPlazoUnidad`, `solucionVenceEn`, `solucionPlazoCantidad`, `solucionPlazoUnidad`, `primeraRespuestaEn`, `resueltoEn`, `cerradoEn`, `cumplioRespuesta`, `cumplioSolucion`, `version` |
 | `TicketEvento` | `ticketId`, `tipo` (`CREACION`, `COMENTARIO`, `RESPUESTA`, `ASIGNACION`, `CAMBIO_NIVEL`, `RESOLUCION`, `CIERRE`, `REAPERTURA`), `autorId`, `contenido`, `estadoAnterior`, `estadoNuevo`, `valorAnterior`, `valorNuevo`, `fecha` |
-| `SlaNivel` | `nivel`, `respuestaCantidad`, `respuestaUnidad` (`HORAS_HABILES`, `DIAS_HABILES`), `solucionCantidad`, `solucionUnidad` |
-| `Feriado` | `fecha` única, `nombre` |
+| `SlaNivel` | `nivel` (clave), `respuestaCantidad`, `respuestaUnidad` (`HORAS_HABILES`, `DIAS_HABILES`), `solucionCantidad`, `solucionUnidad`, `version`, `actualizadoPorId`, `actualizadoEn` |
+| `Feriado` | `fecha` única, `nombre`, `activo`, `version`, `creadoEn`, `actualizadoEn` |
 | `AvisoMantencion` | `titulo`, `mensaje`, `inicio`, `fin`, `publicadoEn`, `publicadoPorId`, `estado` (`PROGRAMADO`, `EN_CURSO`, `FINALIZADO`, `CANCELADO`), `autorizadoPor` |
 | `InformeDisponibilidad` | `anio`, `mes`, `porcentaje`, `minutosCaida`, `minutosMantencion`, `documentoId`, `publicadoEn` |
 
@@ -514,11 +514,18 @@ Requisitos K.3 a K.16.
 - **Folio:** `TKT-AAAA-NNNNNN`, con secuencia y el año de su fecha, como los de asignación. El caso C-15 de la DEMO tiene el folio fijo `TKT-DEMO-0001` (`docs/09`), que el disparador del año no toca; la base acepta solo esas dos formas (`CHECK`).
 - **Unidad:** la unidad principal de quien lo registra, en ese momento. Es el alcance del ticket (`docs/03`).
 - **Responsable:** nulo solo mientras el ticket está Abierto (`CHECK`): soporte lo toma al asignarlo, al responder o al resolver.
-- **Fechas:** `resueltoEn` existe solo en un ticket Resuelto o Cerrado, y `cerradoEn` solo en uno Cerrado (`CHECK`); reabrir borra `resueltoEn` y `cumplioSolucion`. La primera respuesta, la solución y el cierre no son anteriores al registro (`CHECK`). Los vencimientos y los indicadores de cumplimiento quedan nulos hasta la tabla de niveles (T10.2).
+- **Fechas:** `resueltoEn` existe solo en un ticket Resuelto o Cerrado, y `cerradoEn` solo en uno Cerrado (`CHECK`); reabrir borra `resueltoEn` y `cumplioSolucion`. La primera respuesta, la solución y el cierre no son anteriores al registro (`CHECK`). Los vencimientos y los indicadores de cumplimiento llegan con la tabla de niveles (T10.2, más abajo).
 - **Largos (supuestos):** título de 5 a 150 caracteres, descripción de 10 a 4.000, y comentarios, respuestas, soluciones y motivos hasta 4.000 (`CHECK`).
 - **Cambios:** la aplicación cambia solo la atención del ticket: estado, nivel, responsable, vencimientos, primera respuesta, solución, cierre, indicadores de cumplimiento y versión (privilegio por columna). Lo registrado (folio, quién, cuándo, unidad, título, descripción y categoría) no cambia. Cada cambio compara y aumenta `version`, salvo el comentario y la respuesta, que no deben perder lo escrito (`docs/05`, sección 9).
 - **Historial:** un `TicketEvento` por acción, solo de inserción (la aplicación no tiene `UPDATE` sobre la tabla). El comentario es de quien registró el ticket y la respuesta es de soporte. Si la acción cambió el estado, el evento guarda el anterior y el nuevo; la asignación guarda el nombre del responsable anterior y el del nuevo, la respuesta y la solución que toman un ticket sin responsable guardan el nombre de quien queda a cargo, y la reclasificación el código del nivel anterior y el del nuevo (`CHECK`). El comentario, la respuesta, la reclasificación, la solución y la reapertura llevan su texto (`CHECK`).
 - **Adjuntos (K.4):** los documentos del ticket llegan con el almacén de documentos (T4.1), que agrega `ticketId` a `Documento`.
+
+### Niveles de servicio y feriados (T10.2)
+
+- **SlaNivel:** una fila por nivel, con su nivel como clave. La copia de lo que define el código (al iniciar y en la semilla) la crea con los valores de las bases (`docs/05`, sección 9) si falta, sin pisar lo que cambió el administrador. Cada plazo es un entero de 1 a 999 (`CHECK`). La aplicación no borra filas y solo cambia los plazos, la versión y quién y cuándo los cambió (privilegio por columna).
+- **Feriado:** un día de Chile por fila (`fecha` única, guardada como fecha sin hora). La copia agrega los feriados nacionales iniciales que faltan. El nombre tiene de 3 a 100 caracteres, sin espacios al inicio ni al final (`CHECK`). La aplicación no borra filas ni cambia la fecha: solo el nombre, `activo`, la versión y `actualizadoEn` (privilegio por columna). Desactivado, el día vuelve a contar como hábil.
+- **Vencimientos del ticket:** `respuestaVenceEn` y `solucionVenceEn`, con la cantidad y la unidad del plazo con que se calcularon (`respuestaPlazoCantidad`, `respuestaPlazoUnidad`, `solucionPlazoCantidad`, `solucionPlazoUnidad`). Los seis van juntos o faltan juntos, vencen después del registro y sus cantidades van de 1 a 999 (`CHECK`). Faltan solo en un ticket registrado antes de T10.2, hasta que se reclasifique.
+- **Cumplimiento:** `cumplioRespuesta` dice si `primeraRespuestaEn` llegó a más tardar a `respuestaVenceEn`, y `cumplioSolucion` si `resueltoEn` llegó a más tardar a `solucionVenceEn`. Son nulos mientras falta alguna de las dos fechas, y la base exige que coincidan con ellas (`CHECK`).
 
 ---
 
