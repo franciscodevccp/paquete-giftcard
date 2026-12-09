@@ -52,6 +52,19 @@ function rendicionesVisibles(usuario: ContextoDeUsuario): Prisma.RendicionWhereI
 /** Un gasto suma mientras no esté anulado (RN-40). */
 const GASTO_VIGENTE: Prisma.GastoWhereInput = { estado: { not: 'ANULADO' } };
 
+/** Cantidad de respaldos vigentes de cada gasto pedido (E.4). */
+async function respaldosPorGasto(gastoIds: readonly string[]): Promise<Map<string, number>> {
+  if (gastoIds.length === 0) return new Map();
+  const filas = await db.documento.groupBy({
+    by: ['gastoId'],
+    where: { gastoId: { in: [...gastoIds] }, esVersionVigente: true },
+    _count: { _all: true },
+  });
+  return new Map(
+    filas.flatMap((fila) => (fila.gastoId ? [[fila.gastoId, fila._count._all] as const] : [])),
+  );
+}
+
 /** Suma y cantidad de los gastos vigentes de cada rendición pedida. */
 async function totalesDeGastos(rendicionIds: readonly string[]) {
   if (rendicionIds.length === 0) return new Map<string, { monto: number; cantidad: number }>();
@@ -299,6 +312,8 @@ export type GastoDeLaRendicion = {
    * que lleva el motivo en su sección «Anulación».
    */
   anulacion: { motivo: string; conLaRendicion: boolean } | null;
+  /** Respaldos vigentes del gasto (E.4), o null si el usuario no ve los documentos. */
+  respaldos: number | null;
 };
 
 export type DetalleDeRendicion = {
@@ -326,6 +341,8 @@ export type DetalleDeRendicion = {
   puedeAnular: boolean;
   /** Valores activos de «Categorías de gasto», para el formulario. Vacío si no registra gastos. */
   categorias: OpcionDeCatalogo[];
+  /** `documentos.ver` sobre la unidad de la rendición: ve sus respaldos (E.6). */
+  veRespaldos: boolean;
   /** Días que admite la fecha de utilización (RN-36), o null si no registra gastos. */
   limitesDeLaFecha: LimitesDeLaFecha | null;
 };
@@ -403,6 +420,7 @@ export async function obtenerDetalleDeRendicion(
     rendicion.tarjeta.fechaEntrega !== null;
   const puedeAnular =
     borrador && estaEnAlcance(usuario, PERMISO_PARA_ANULAR, rendicion.unidad.ruta);
+  const veRespaldos = estaEnAlcance(usuario, 'documentos.ver', rendicion.unidad.ruta);
 
   const dondeGastos: Prisma.GastoWhereInput = { rendicionId: rendicion.id };
   const [total, gastos, etiquetasDeRendicion, etiquetasDeGasto, totales] = await Promise.all([
@@ -434,6 +452,9 @@ export async function obtenerDetalleDeRendicion(
   const categorias = puedeRegistrarGastos
     ? await opcionesDeCatalogo(usuario, PERMISO_PARA_CREAR, 'CATEGORIA_GASTO')
     : [];
+  const respaldos = veRespaldos
+    ? await respaldosPorGasto(gastos.map((gasto) => gasto.id))
+    : new Map<string, number>();
   const { fechaEntrega, fechaVencimiento } = rendicion.tarjeta;
   const vigentes = totales.get(rendicion.id);
 
@@ -486,6 +507,7 @@ export async function obtenerDetalleDeRendicion(
                 gasto.anuladoEn?.getTime() === rendicion.anuladaEn?.getTime(),
             }
           : null,
+        respaldos: veRespaldos ? (respaldos.get(gasto.id) ?? 0) : null,
       })),
     },
     enlaces: {
@@ -497,6 +519,7 @@ export async function obtenerDetalleDeRendicion(
     puedeRegistrarGastos,
     puedeAnular,
     categorias,
+    veRespaldos,
     limitesDeLaFecha:
       puedeRegistrarGastos && fechaEntrega
         ? {

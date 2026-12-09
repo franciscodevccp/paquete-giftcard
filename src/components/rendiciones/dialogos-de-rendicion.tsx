@@ -73,10 +73,12 @@ function useDialogo<D extends FieldValues, S>(
   return {
     abierto,
     enviando,
-    cerrar() {
+    /** Cierra el diálogo y vuelve a leer la página, o abre `destino` si se indica. */
+    cerrar(destino?: string) {
       setAbierto(false);
       formulario.reset(inicial);
-      router.refresh();
+      if (destino) router.push(destino);
+      else router.refresh();
     },
     cambiarApertura(valor: boolean) {
       if (enviando) return;
@@ -182,7 +184,10 @@ function CamposDelGasto({
   );
 }
 
-/** «Agregar gasto» (E.1 a E.3): los datos del gasto, validados también en el servidor (RN-36). */
+/**
+ * «Agregar gasto» (E.1 a E.3): los datos del gasto, validados también en el servidor (RN-36). Al
+ * guardarlo, abre la página del gasto para adjuntar sus respaldos (E.4, O.5).
+ */
 export function AgregarGasto({
   rendicion,
   categorias,
@@ -214,7 +219,8 @@ export function AgregarGasto({
     toast.success(
       `Se agregó el gasto de ${formatearMonto(datos.monto)} a la rendición ${rendicion.folio}.`,
     );
-    dialogo.cerrar();
+    // Sigue en la página del gasto, para adjuntar sus respaldos (E.4, O.5).
+    dialogo.cerrar(`/rendiciones/${rendicion.id}/gastos/${resultado.datos.id}`);
   });
   return (
     <DialogoConFormulario

@@ -146,6 +146,8 @@ describe('B.3 B.4 textos de la auditoría', () => {
         'numeroDeDocumento',
         'gastos',
       ],
+      // Respaldos de la rendición (T4.3).
+      ...['gasto', 'giroDeLaFoto'],
     ];
     const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});
     expect(campos).toHaveLength(claves.length);

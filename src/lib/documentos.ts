@@ -155,6 +155,29 @@ export function esTipoDeArchivo(mime: string): mime is TipoDeArchivo {
   return Object.hasOwn(TIPOS_DE_ARCHIVO, mime);
 }
 
+/** Lo que ofrece el selector de archivos: los tipos aceptados y sus extensiones (RN-98). */
+export const ARCHIVOS_ACEPTADOS = Object.entries(TIPOS_DE_ARCHIVO)
+  .flatMap(([mime, { extensiones }]) => [mime, ...extensiones])
+  .join(',');
+
+/** Lo que ofrece la cámara del teléfono: solo fotos (O.5). */
+export const FOTOS_ACEPTADAS = Object.entries(TIPOS_DE_ARCHIVO)
+  .filter(([, { imagen }]) => imagen)
+  .map(([mime]) => mime)
+  .join(',');
+
+/**
+ * Si un archivo elegido es una foto que el navegador puede mostrar antes de enviarla: por su tipo o,
+ * si el navegador no lo informa, por su extensión.
+ */
+export function esFotoElegida(archivo: { name: string; type: string }): boolean {
+  if (archivo.type) return esTipoDeArchivo(archivo.type) && TIPOS_DE_ARCHIVO[archivo.type].imagen;
+  const nombre = archivo.name.toLowerCase();
+  return Object.values(TIPOS_DE_ARCHIVO).some(
+    ({ imagen, extensiones }) => imagen && extensiones.some((valida) => nombre.endsWith(valida)),
+  );
+}
+
 /** Resolución máxima de una imagen, en megapíxeles (supuesto de T4.1). */
 export const MAXIMO_DE_MEGAPIXELES = 64;
 
@@ -172,13 +195,57 @@ export function nombreParaDescargar(nombre: string, mime: string): string {
 }
 
 /**
- * Registros en que se carga un documento (RN-102). Supuesto de T4.1: hasta que existan las
- * rendiciones (T4.2), la tarjeta.
+ * Registros en que se carga un documento (RN-102): la tarjeta (T4.1), y los respaldos de una
+ * rendición, generales o de uno de sus gastos (E.4, T4.3).
  */
-export const VINCULOS_DE_CARGA = ['TARJETA'] as const;
+export const VINCULOS_DE_CARGA = ['TARJETA', 'RENDICION', 'GASTO'] as const;
+
+export type VinculoDeCarga = (typeof VINCULOS_DE_CARGA)[number];
 
 /** Cómo llegó el archivo: elegido entre los del equipo, o tomado con la cámara (O.5, T4.3). */
 export const ORIGENES_DE_CARGA = ['CARGA', 'CAMARA'] as const;
+
+/** Cómo llegó un archivo cargado, como lo dicen la pantalla y la bitácora. */
+export const NOMBRES_DEL_ORIGEN_DE_CARGA = {
+  CARGA: 'Archivo del equipo',
+  CAMARA: 'Cámara del teléfono',
+} as const satisfies Record<(typeof ORIGENES_DE_CARGA)[number], string>;
+
+/**
+ * Giro de una foto antes de guardarla, en grados y en el sentido del reloj (O.5): la persona la
+ * revisa y puede girarla. Se aplica después de la orientación que trae la foto.
+ */
+export const GIROS_DE_FOTO = ['0', '90', '180', '270'] as const;
+
+export type GiroElegido = (typeof GIROS_DE_FOTO)[number];
+
+/** El giro siguiente de «Girar»: un cuarto de vuelta en el sentido del reloj. */
+export function giroSiguiente(giro: GiroElegido): GiroElegido {
+  return GIROS_DE_FOTO[(GIROS_DE_FOTO.indexOf(giro) + 1) % GIROS_DE_FOTO.length] ?? '0';
+}
+
+/**
+ * Lo que impide enviar un archivo elegido, revisado en el navegador antes de enviarlo, con los
+ * mismos mensajes del servidor, o null. El servidor lo comprueba igual, por el contenido (RN-98).
+ */
+export function problemaDelArchivoElegido(
+  archivo: { name: string; size: number; type: string },
+  maximoMb: number,
+): string | null {
+  if (archivo.size === 0) return 'El archivo está vacío. Elija otro.';
+  if (archivo.size > maximoMb * 1024 * 1024) {
+    return `El archivo pesa más de ${maximoMb} MB. Elija uno más liviano.`;
+  }
+  const nombre = archivo.name.toLowerCase();
+  if (archivo.type.startsWith('image/hei') || /\.hei[cf]$/.test(nombre)) {
+    return 'Las fotos HEIC no se aceptan. Tome la foto desde la plataforma o guárdela como JPEG.';
+  }
+  // Un tipo que el navegador no reconoce llega vacío: lo decide el servidor, por el contenido.
+  if (archivo.type !== '' && !esTipoDeArchivo(archivo.type)) {
+    return 'El archivo debe ser una imagen JPEG, PNG o WebP, o un PDF.';
+  }
+  return null;
+}
 
 /**
  * Carga de un documento (E.4, E.5, RN-102): el archivo, el registro al que se vincula y su tipo. El
@@ -190,6 +257,7 @@ export const esquemaDeCarga = z.object({
   vinculoId: z.uuid('Falta el registro del documento.'),
   tipoDocumentalId: z.uuid('Elija el tipo de documento.'),
   origen: z.enum(ORIGENES_DE_CARGA, { error: 'El origen del archivo no es válido.' }),
+  giro: z.enum(GIROS_DE_FOTO, { error: 'El giro de la foto no es válido.' }).default('0'),
 });
 
 export type CargaDeDocumento = z.output<typeof esquemaDeCarga>;

@@ -24,7 +24,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
 | D. Asignación y entrega | 6 | 0 | 6 | 0 |
-| E. Rendición electrónica de gastos | 9 | 6 | 3 | 0 |
+| E. Rendición electrónica de gastos | 9 | 3 | 6 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
@@ -32,8 +32,8 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 18 | 9 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **81** | **49** | **0** |
-| Opcionales ofrecidas | 15 | 15 | 0 | 0 |
+| **Obligatorios** | **130** | **78** | **52** | **0** |
+| Opcionales ofrecidas | 15 | 14 | 1 | 0 |
 
 ## A. Requisitos generales
 
@@ -88,9 +88,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | E.1 | Registro de gastos asociados a cada tarjeta | Funcional | T4.2 | 6 | Construido | `/rendiciones/nueva`, que crea la rendición en borrador de una tarjeta entregada, y `/rendiciones/[id]`, con «Agregar gasto», «Editar» y «Quitar» y el total de los gastos (llegan a la DEMO al cerrar la fase 4) | |
 | E.2 | Registro de descripción del gasto | Funcional | T4.2 | 6 | Construido | «Descripción», obligatoria, en «Agregar gasto» y «Editar» de `/rendiciones/[id]` (llega a la DEMO al cerrar la fase 4) | |
 | E.3 | Registro de fecha de utilización | Funcional | T4.2 | 6 | Construido | «Fecha de utilización», obligatoria, en «Agregar gasto» y «Editar» de `/rendiciones/[id]`, que rechaza una fecha futura, anterior a la entrega o posterior al vencimiento (llega a la DEMO al cerrar la fase 4) | |
-| E.4 | Incorporación de documentos de respaldo | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
-| E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Pendiente | | |
-| E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Pendiente | | |
+| E.4 | Incorporación de documentos de respaldo | Funcional | T4.1, T4.3 | 8 | Construido | «Adjuntar respaldos» en la página de cada gasto, `/rendiciones/[id]/gastos/[gastoId]`, y los respaldos generales en la pestaña «Documentos», `/rendiciones/[id]/documentos` (llegan a la DEMO al cerrar la fase 4) | |
+| E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Construido | «Tipo de documento» de cada respaldo (boleta, factura, comprobante u otro antecedente), con fotos JPEG, PNG o WebP o archivos PDF, en `/rendiciones/[id]/gastos/[gastoId]` (llega a la DEMO al cerrar la fase 4) | |
+| E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Construido | La lista «Respaldos» de cada gasto y de la pestaña «Documentos» de `/rendiciones/[id]`, con «Vista previa» de cada uno (llega a la DEMO al cerrar la fase 4) | |
 | E.7 | Consulta del historial completo de gastos asociados a una tarjeta | Funcional | T4.5 | 6 | Pendiente | | |
 | E.8 | Validación automática de saldos disponibles y montos rendidos | Funcional | T4.4 | 9 | Pendiente | | |
 | E.9 | Administración de estados de rendición: aceptada, observada y rechazada | Funcional | T4.5 | 6 | Pendiente | | |
@@ -233,7 +233,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | O.2 | Autenticación Multifactor (MFA) | 8 | T13.1 | 2 | Pendiente | | |
 | O.3 | Firma electrónica avanzada. El Servicio actualmente cuenta con FirmaGob. | 8 | T0.7, T13.3 | 12 | Pendiente | | |
 | O.4 | Generación automática de actas o comprobantes en PDF | 4 | T3.4, T5.4, T6.2, T6.3, T6.4 | 4 | Pendiente | | |
-| O.5 | Captura de documentos mediante dispositivo móvil | 4 | T4.3 | 7 | Pendiente | | |
+| O.5 | Captura de documentos mediante dispositivo móvil | 4 | T4.3 | 7 | Construido | «Tomar foto» en el teléfono y «Continuar en el teléfono», con el código QR del gasto, en el computador, en `/rendiciones/[id]/gastos/[gastoId]` (llega a la DEMO al cerrar la fase 4) | |
 | O.6 | Aplicación móvil Android/iOS | 7 | — | — | No se declara | Fuera de alcance | — |
 | O.7 | Plataforma responsive para dispositivos móviles | 3 | T0.3 | 7 | Pendiente | | |
 | O.8 | OCR para lectura automática de boletas y comprobantes | 8 | T0.7, T11.1 | 7 | Pendiente | | |

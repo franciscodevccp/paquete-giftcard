@@ -299,6 +299,8 @@ const CAMPOS: Record<string, string> = {
   tipoDeDocumento: 'Tipo de documento',
   numeroDeDocumento: 'Número de documento',
   gastos: 'Gastos',
+  gasto: 'Gasto',
+  giroDeLaFoto: 'Giro de la foto',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

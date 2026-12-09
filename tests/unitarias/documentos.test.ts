@@ -1,13 +1,19 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  ARCHIVOS_ACEPTADOS,
+  esFotoElegida,
   esquemaDeVerificacion,
+  FOTOS_ACEPTADAS,
+  giroSiguiente,
   INSTITUCION,
   nombreDelDocumento,
   normalizarCodigoDeVerificacion,
   PLATAFORMA,
+  problemaDelArchivoElegido,
   type ContenidoDeDocumento,
 } from '@/lib/documentos';
+import { cantidadDeRespaldos } from '@/lib/rendiciones';
 import {
   huellaDelArchivo,
   huellaDelContenido,
@@ -245,5 +251,64 @@ describe('O.4 D.5 motor de PDF', () => {
     expect(nombreDelDocumento('COMPROBANTE_TRASPASO', 'TRA-2026-000001')).toBe(
       'comprobante-de-traspaso-TRA-2026-000001.pdf',
     );
+  });
+});
+
+describe('E.5 O.5 archivos elegidos en el navegador', () => {
+  const MB = 1024 * 1024;
+  const elegido = (name: string, type: string, size = 2048) => ({ name, type, size });
+
+  test('E.5 el navegador revisa el archivo antes de enviarlo, con los mensajes del servidor', () => {
+    expect(problemaDelArchivoElegido(elegido('boleta.jpg', 'image/jpeg'), 10)).toBeNull();
+    expect(problemaDelArchivoElegido(elegido('factura.pdf', 'application/pdf'), 10)).toBeNull();
+    // Sin tipo informado, decide el servidor por el contenido.
+    expect(problemaDelArchivoElegido(elegido('boleta', ''), 10)).toBeNull();
+    expect(problemaDelArchivoElegido(elegido('boleta.jpg', 'image/jpeg', 0), 10)).toBe(
+      'El archivo está vacío. Elija otro.',
+    );
+    expect(problemaDelArchivoElegido(elegido('boleta.jpg', 'image/jpeg', 10 * MB + 1), 10)).toBe(
+      'El archivo pesa más de 10 MB. Elija uno más liviano.',
+    );
+    expect(problemaDelArchivoElegido(elegido('boleta.jpg', 'image/jpeg', 10 * MB), 10)).toBeNull();
+    const heic =
+      'Las fotos HEIC no se aceptan. Tome la foto desde la plataforma o guárdela como JPEG.';
+    expect(problemaDelArchivoElegido(elegido('IMG_0001.HEIC', ''), 10)).toBe(heic);
+    expect(problemaDelArchivoElegido(elegido('foto', 'image/heif'), 10)).toBe(heic);
+    expect(problemaDelArchivoElegido(elegido('boleta.html', 'text/html'), 10)).toBe(
+      'El archivo debe ser una imagen JPEG, PNG o WebP, o un PDF.',
+    );
+  });
+
+  test('O.5 la cámara ofrece solo fotos, y el selector, fotos y PDF con sus extensiones', () => {
+    expect(FOTOS_ACEPTADAS).toBe('image/jpeg,image/png,image/webp');
+    expect(ARCHIVOS_ACEPTADOS.split(',')).toEqual([
+      'image/jpeg',
+      '.jpg',
+      '.jpeg',
+      'image/png',
+      '.png',
+      'image/webp',
+      '.webp',
+      'application/pdf',
+      '.pdf',
+    ]);
+    expect(esFotoElegida({ name: 'boleta.jpg', type: 'image/jpeg' })).toBe(true);
+    expect(esFotoElegida({ name: 'FOTO.WEBP', type: '' })).toBe(true);
+    expect(esFotoElegida({ name: 'factura.pdf', type: 'application/pdf' })).toBe(false);
+    expect(esFotoElegida({ name: 'factura.pdf', type: '' })).toBe(false);
+    expect(esFotoElegida({ name: 'IMG_0001.heic', type: 'image/heic' })).toBe(false);
+  });
+
+  test('O.5 «Girar» avanza un cuarto de vuelta y vuelve al inicio', () => {
+    expect(giroSiguiente('0')).toBe('90');
+    expect(giroSiguiente('90')).toBe('180');
+    expect(giroSiguiente('180')).toBe('270');
+    expect(giroSiguiente('270')).toBe('0');
+  });
+
+  test('E.4 la lista de gastos dice cuántos respaldos tiene cada uno', () => {
+    expect(cantidadDeRespaldos(0)).toBe('Sin respaldos');
+    expect(cantidadDeRespaldos(1)).toBe('1 respaldo');
+    expect(cantidadDeRespaldos(1234)).toBe('1.234 respaldos');
   });
 });

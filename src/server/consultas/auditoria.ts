@@ -623,8 +623,8 @@ export async function historialDeTicket(
 }
 
 /**
- * Historial de una rendición que el usuario ve (T4.2): sus eventos y los de sus gastos, o null si no
- * la ve.
+ * Historial de una rendición que el usuario ve (T4.2): sus eventos, los de sus gastos y los de sus
+ * respaldos (T4.3: la carga, la vista previa y la descarga), o null si no la ve.
  */
 export async function historialDeRendicion(
   usuario: ContextoDeUsuario,
@@ -633,14 +633,15 @@ export async function historialDeRendicion(
 ) {
   const rendicion = await buscarRendicionVisible(usuario, id);
   if (!rendicion) return null;
-  const gastos = await db.gasto.findMany({
-    where: { rendicionId: rendicion.id },
-    select: { id: true },
-  });
+  const [gastos, respaldos] = await Promise.all([
+    db.gasto.findMany({ where: { rendicionId: rendicion.id }, select: { id: true } }),
+    db.documento.findMany({ where: { rendicionId: rendicion.id }, select: { id: true } }),
+  ]);
   const eventos = await historialDe(
     [
       { tipo: 'Rendicion', ids: [rendicion.id] },
       { tipo: 'Gasto', ids: gastos.map((gasto) => gasto.id) },
+      { tipo: 'Documento', ids: respaldos.map((respaldo) => respaldo.id) },
     ],
     parametros,
   );

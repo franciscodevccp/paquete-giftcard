@@ -848,6 +848,8 @@ model Rendicion {
   creadoPor       User?                @relation("RendicionesRegistradas", fields: [creadoPorId], references: [id])
   actualizadoEn   DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   gastos          Gasto[]
+  /// Respaldos de la rendición (E.4, E.6): los generales y los de sus gastos.
+  documentos      Documento[]
 
   /// La clave foránea compuesta de `gasto` la usa: cada gasto es de la tarjeta de su rendición.
   @@unique([id, tarjetaId])
@@ -889,7 +891,11 @@ model Gasto {
   creadoPorId      String?            @map("creado_por_id") @db.Uuid
   creadoPor        User?              @relation("GastosRegistrados", fields: [creadoPorId], references: [id])
   actualizadoEn    DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  /// Respaldos del gasto (E.4, E.5).
+  documentos       Documento[]
 
+  /// La clave foránea compuesta de `documento` la usa: cada respaldo de un gasto es de su rendición.
+  @@unique([id, rendicionId])
   @@index([rendicionId, fechaUtilizacion])
   @@index([tarjetaId, estado])
   @@index([categoriaId])
@@ -946,6 +952,16 @@ model Documento {
   traspaso           Traspaso?            @relation(fields: [traspasoId], references: [id])
   tarjetaId          String?              @map("tarjeta_id") @db.Uuid
   tarjeta            Tarjeta?             @relation(fields: [tarjetaId], references: [id])
+  /// Respaldo de una rendición (E.4, T4.3): general de la rendición, o de uno de sus gastos. El de un
+  /// gasto trae también su rendición (`CHECK`), y la clave foránea compuesta asegura que el gasto
+  /// sea de ella. Un respaldo no tiene otro vínculo (`CHECK`).
+  rendicionId        String?              @map("rendicion_id") @db.Uuid
+  rendicion          Rendicion?           @relation(fields: [rendicionId], references: [id])
+  gastoId            String?              @map("gasto_id") @db.Uuid
+  gasto              Gasto?               @relation(fields: [gastoId, rendicionId], references: [id, rendicionId])
+  /// Adjunto de un ticket de soporte (K.4): lo carga el módulo de soporte. No tiene otro vínculo.
+  ticketId           String?              @map("ticket_id") @db.Uuid
+  ticket             Ticket?              @relation(fields: [ticketId], references: [id])
   /// Versiones (I.8): todas comparten su raíz, la versión 1, que es su propia raíz. La base la pone
   /// en la versión 1: el valor por omisión se reemplaza al insertar.
   raizId             String               @default(dbgenerated("gen_random_uuid()")) @map("raiz_id") @db.Uuid
@@ -976,6 +992,9 @@ model Documento {
   @@unique([raizId, numeroVersion])
   @@index([loteCargaId])
   @@index([tarjetaId])
+  @@index([rendicionId])
+  @@index([gastoId])
+  @@index([ticketId])
   @@index([unidadId])
   @@map("documento")
 }
@@ -1286,6 +1305,8 @@ model Ticket {
   actualizadoEn      DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   /// Historial de atención y cierre (K.7).
   eventos            TicketEvento[]
+  /// Adjuntos del ticket (K.4).
+  documentos         Documento[]
 
   @@index([creadoPorId, creadoEn])
   @@index([unidadId, creadoEn])

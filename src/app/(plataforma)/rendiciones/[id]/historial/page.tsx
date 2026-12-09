@@ -11,8 +11,8 @@ import { exigirPermisoEnPagina } from '@/server/sesion';
 export const metadata: Metadata = { title: 'Historial de la rendición' };
 
 /**
- * Historial de la rendición (B.4; docs/06-modulos-y-pantallas.md, regla 8): sus eventos y los de sus
- * gastos en la bitácora de auditoría. Lo ve quien ve el detalle.
+ * Historial de la rendición (B.4; docs/06-modulos-y-pantallas.md, regla 8): sus eventos, los de sus
+ * gastos y los de sus respaldos en la bitácora de auditoría. Lo ve quien ve el detalle.
  */
 export default async function HistorialDeLaRendicion({
   params,
@@ -31,10 +31,14 @@ export default async function HistorialDeLaRendicion({
 
   return (
     <div className="space-y-6">
-      <EncabezadoDeRendicion rendicion={historial.registro} actual={ruta} />
+      <EncabezadoDeRendicion
+        rendicion={historial.registro}
+        actual={ruta}
+        conDocumentos={tienePermiso(usuario, 'documentos.ver')}
+      />
       <p className="max-w-2xl text-muted-foreground">
-        Cambios de esta rendición y de sus gastos en la bitácora de auditoría, del más reciente al
-        más antiguo.
+        Cambios de esta rendición, de sus gastos y de sus respaldos en la bitácora de auditoría, del
+        más reciente al más antiguo.
       </p>
       <TablaDeHistorial
         titulo={historial.registro.folio}

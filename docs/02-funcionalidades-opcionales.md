@@ -183,6 +183,8 @@ Todos llevan folio, fecha y hora, usuario emisor, datos del registro, huella del
 
 Desde un computador, el formulario ofrece «Continuar en el teléfono»: muestra un código QR que abre ese mismo gasto en el teléfono para tomar la foto ahí.
 
+Desde T4.3, la captura está en la página de cada gasto (`/rendiciones/[id]/gastos/[gastoId]`), que se abre al guardar un gasto nuevo y desde «Respaldos» en la lista de gastos, porque el respaldo se vincula a un gasto ya registrado. El código QR lleva la dirección de esa página. La rendición admite además respaldos generales, en su pestaña «Documentos», con los mismos botones.
+
 **Reglas.** La imagen se valida por contenido, se recomprime y se le quitan los metadatos (incluida la ubicación) antes de guardarla. No requiere instalar nada.
 
 **Criterio de aceptación.**

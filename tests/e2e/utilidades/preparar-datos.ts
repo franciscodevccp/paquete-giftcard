@@ -19,6 +19,7 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts ticket <correo> <título>
  *   tsx tests/e2e/utilidades/preparar-datos.ts ticket-demo
  *   tsx tests/e2e/utilidades/preparar-datos.ts rendicion <sufijo> <clave>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts respaldos <sufijo> <clave>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -57,12 +58,15 @@
  * centro de responsabilidad, la encargada que entrega y una responsable («Responsable de rendición»
  * en esa unidad) que ingresa con esa contraseña, y una tarjeta asignada y entregada hoy a su cargo
  * con los servicios reales, para la rendición de gastos (T4.2). Escribe el identificador de la
- * tarjeta.
+ * tarjeta. `respaldos` prepara lo mismo que `rendicion` y, a nombre de la responsable, crea la
+ * rendición en borrador con un gasto de hoy de $18.990, para adjuntarle respaldos (T4.3). Escribe en
+ * JSON el identificador de la tarjeta, el id y el folio de la rendición, y el id del gasto.
  */
 import { randomBytes } from 'node:crypto';
 
 import { esquemaDeAsignacion, esquemaDeEntrega } from '../../../src/lib/asignaciones';
 import { diaEnChileComoFecha } from '../../../src/lib/fechas';
+import { esquemaDeGastoNuevo, esquemaDeRendicionNueva } from '../../../src/lib/rendiciones';
 import { esquemaDeTicket, type NivelDeTicket } from '../../../src/lib/tickets';
 import { rutaHija } from '../../../src/lib/unidades';
 import type { ContextoDeServicio, DetalleDeEvento } from '../../../src/server/acciones/cliente';
@@ -72,6 +76,7 @@ import { db } from '../../../src/server/db';
 import { cargarContexto } from '../../../src/server/permisos/contexto';
 import { crearAsignacion } from '../../../src/server/servicios/asignaciones';
 import { registrarEntrega } from '../../../src/server/servicios/entregas';
+import { agregarGasto, crearRendicion } from '../../../src/server/servicios/rendiciones';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
 import {
   asignarTicket,
@@ -1046,6 +1051,53 @@ async function prepararRendicion(sufijo: string, clave: string): Promise<string>
   return identificador;
 }
 
+/**
+ * Lo de `rendicion` y, a nombre de la responsable, su rendición en borrador con un gasto de hoy, como
+ * lo registraría ella en la pantalla (T4.2), para adjuntarle respaldos (T4.3).
+ */
+async function prepararRespaldos(sufijo: string, clave: string): Promise<string> {
+  const identificador = await prepararRendicion(sufijo, clave);
+  const correo = `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`;
+  const tarjeta = await db.tarjeta.findUniqueOrThrow({
+    where: { identificador },
+    select: { id: true },
+  });
+  const alimentacion = await db.itemCatalogo.findFirstOrThrow({
+    where: { catalogo: { clave: 'CATEGORIA_GASTO' }, codigo: 'ALIMENTACION' },
+    select: { id: true },
+  });
+  const rendicion = await comoLaCuenta(
+    correo,
+    { modulo: 'rendiciones', accion: 'CREAR' },
+    (ctx, ahora) =>
+      crearRendicion(esquemaDeRendicionNueva.parse({ tarjetaId: tarjeta.id }), ctx, ahora),
+  );
+  const gasto = await comoLaCuenta(
+    correo,
+    { modulo: 'rendiciones', accion: 'AGREGAR_GASTO' },
+    (ctx, ahora) =>
+      agregarGasto(
+        esquemaDeGastoNuevo.parse({
+          rendicionId: rendicion.id,
+          fechaUtilizacion: diaEnChileComoFecha(ahora).toISOString().slice(0, 10),
+          descripcion: 'Colaciones para la salida al parque',
+          categoriaId: alimentacion.id,
+          monto: '18.990',
+          tipoDocumento: 'BOLETA',
+          numeroDocumento: '004512',
+        }),
+        ctx,
+        ahora,
+      ),
+  );
+  return JSON.stringify({
+    tarjeta: identificador,
+    rendicionId: rendicion.id,
+    folio: rendicion.folio,
+    gastoId: gasto.id,
+  });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -1215,6 +1267,13 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [clave] = resto;
     if (!clave) throw new Error('Falta la contraseña');
     process.stdout.write(await prepararRendicion(correo, clave));
+    return;
+  }
+
+  if (comando === 'respaldos') {
+    const [clave] = resto;
+    if (!clave) throw new Error('Falta la contraseña');
+    process.stdout.write(await prepararRespaldos(correo, clave));
     return;
   }
 

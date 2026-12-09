@@ -439,6 +439,8 @@ T4.1 agrega `estado`, `raizId`, `numeroVersion`, `esVersionVigente` y `tarjetaId
 
 T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `contenido` y `huellaContenido`, y amplía el `CHECK` de vínculo a los tres registros. Un documento generado tiene los cuatro datos de la plantilla, su origen es `GENERADO` y su plantilla corresponde a su vínculo (`CHECK`). Hay uno por registro y plantilla (índices únicos de `asignacionId` con `plantilla` y de `traspasoId` con `plantilla`). `unidadId` es la unidad de destino del registro, y `subidoPorId` quien registró el hecho. Desde T3.4 la aplicación no modifica las filas de `documento` (sin privilegio `UPDATE`): un documento emitido no se sobrescribe (O.4, criterio 4). T8.2, con la nueva versión y la anulación, concederá `UPDATE` solo en las columnas que cambian, como el estado y la versión vigente.
 
+T4.3 agrega `rendicionId`, `gastoId` y `ticketId` (este, para los adjuntos de un ticket de K.4, que carga el módulo de soporte), con sus índices, y amplía el `CHECK` de vínculo a los tres. El respaldo de un gasto lleva también su rendición (`CHECK` `documento_gasto_con_su_rendicion`), y una clave foránea compuesta, de (`gastoId`, `rendicionId`) a (`id`, `rendicionId`) de `Gasto`, exige que el gasto sea de esa rendición. Un respaldo de la rendición o de un gasto no tiene otro vínculo (`documento_respaldo_solo_de_su_rendicion`), ni un adjunto de un ticket (`documento_adjunto_solo_de_su_ticket`), ni un documento generado. `unidadId` es la unidad de la rendición. La aplicación sigue sin modificar las filas de `documento`: un respaldo se agrega, y su anulación y sus versiones llegan con T8.2.
+
 ---
 
 ## 7. Alertas y correo

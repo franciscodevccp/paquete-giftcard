@@ -89,7 +89,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `read-excel-file`, `write-excel-file` | 9.3.20, 4.1.1 | Leer y escribir Excel |
 | `papaparse` | 5.7.1 | Leer y escribir CSV |
 | `pdfmake` | 0.3.15 | Generar PDF en el servidor, con el QR de su código de verificación (T3.4) |
-| `qrcode` | 1.5.4 | Códigos QR en pantalla (O.2, O.5) |
+| `qrcode` | 1.5.4 | Códigos QR en pantalla (O.2, O.5). Desde T4.3, el de «Continuar en el teléfono» |
 | `fflate` | 0.8.3 | Archivos ZIP (expediente, exportación total) |
 | `@google-cloud/storage` | 9.0.0 | Almacén de documentos |
 | `@google-cloud/vision` | 6.2.0 | OCR |
@@ -160,6 +160,8 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | shadcn 4.23 | La CLI (solo desarrollo) arrastra `minimatch` con dos avisos moderados de `pnpm audit`. No entra en la imagen de producción |
 | nuqs 2.10 | Con el adaptador de Next.js, cada `pushState` que no hace nuqs vacía su cola de cambios. Si una pantalla a la que se llegó con un enlace cambia la URL con nuqs en su efecto de montaje, el cambio se pierde: Next.js registra la navegación en el historial después de ese efecto. En ese caso se usa `router.replace` de Next.js, como la tarjeta que llega elegida al asistente de asignación (T3.2) |
 | Node.js 26 | Instalar pnpm de forma explícita en el Dockerfile |
+| `qrcode` 1.5 | No trae tipos: `src/types/qrcode.d.ts` declara solo `create`, que entrega la matriz de módulos. La pantalla dibuja el código como SVG en el servidor (`src/components/rendiciones/codigo-qr.tsx`), sin `dangerouslySetInnerHTML` (T4.3) |
+| `next dev` | Guarda el cliente de Prisma en `globalThis` (`src/server/db.ts`), así que la recarga en caliente no toma el cliente que se generó después de una migración: hay que reiniciar el servidor de desarrollo antes de probar las pantallas (T4.3) |
 | `pdfmake` 0.3 | Es CommonJS y no trae tipos: `src/types/pdfmake.d.ts` declara solo lo que usa la plataforma. Corre fuera del empaquetado de Next.js (`serverExternalPackages` en `next.config.mts`). Las fuentes Roboto salen de `pdfmake/build/vfs_fonts.js`, y las políticas de acceso niegan toda URL y todo archivo local: un documento no carga nada de afuera. Con las ligaduras de Roboto, el texto que se copia del PDF pierde letras («verifcación»): se desactivan con `fontFeatures: { liga: false }`. Con la fecha de creación fija, el mismo contenido da el mismo archivo (T3.4) |
 
 **Antes de usar una API de Next.js 16, Prisma 7, Better Auth, pg-boss o FirmaGob, leer su documentación oficial vigente. No programar de memoria:** estas versiones cambiaron respecto de las anteriores.

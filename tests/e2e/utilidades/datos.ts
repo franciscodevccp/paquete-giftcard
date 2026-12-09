@@ -229,3 +229,22 @@ export function prepararRendicionDePrueba(sufijo: string, clave: string) {
     nombreDeLaResponsable: `Responsable de rendiciones ${sufijo}`,
   };
 }
+
+/**
+ * Prepara la prueba de los respaldos (T4.3): lo de la rendición de gastos y, a nombre de la
+ * responsable, su rendición en borrador con un gasto de hoy de $18.990 («Colaciones para la salida
+ * al parque», con boleta).
+ */
+export function prepararRespaldosDePrueba(sufijo: string, clave: string) {
+  const creados = JSON.parse(preparar(['respaldos', sufijo, clave])) as {
+    tarjeta: string;
+    rendicionId: string;
+    folio: string;
+    gastoId: string;
+  };
+  return {
+    ...creados,
+    correoDeLaResponsable: `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`,
+    nombreDeLaResponsable: `Responsable de rendiciones ${sufijo}`,
+  };
+}

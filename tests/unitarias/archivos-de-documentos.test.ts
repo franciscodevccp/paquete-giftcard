@@ -249,3 +249,74 @@ describe('RN-103 entrega de los documentos', () => {
     );
   });
 });
+
+describe('O.5 giro de la foto', () => {
+  /** Una foto PNG de 40 × 20: la mitad izquierda roja y la derecha azul, para ver hacia dónde gira. */
+  async function mitades(): Promise<Uint8Array> {
+    const salida = await sharp({
+      create: { width: 40, height: 20, channels: 3, background: { r: 0, g: 0, b: 255 } },
+    })
+      .composite([
+        {
+          input: {
+            create: { width: 20, height: 20, channels: 3, background: { r: 255, g: 0, b: 0 } },
+          },
+          left: 0,
+          top: 0,
+        },
+      ])
+      .png()
+      .toBuffer();
+    return new Uint8Array(salida);
+  }
+
+  /** Ancho, alto y el color dominante de la esquina superior izquierda de la imagen guardada. */
+  async function resultado(contenido: Uint8Array) {
+    const { data, info } = await sharp(contenido).raw().toBuffer({ resolveWithObject: true });
+    const [rojo = 0, , azul = 0] = data.subarray(0, info.channels);
+    return { ancho: info.width, alto: info.height, arriba: rojo > azul ? 'rojo' : 'azul' };
+  }
+
+  test('O.5 la foto se gira en el sentido del reloj, un cuarto de vuelta por vez', async () => {
+    const foto = await mitades();
+    const girada = async (giro: 0 | 90 | 180 | 270) =>
+      resultado(
+        (await prepararArchivo({ nombre: 'boleta.png', contenido: foto }, MAXIMO_MB, { giro }))
+          .contenido,
+      );
+    // Sin girar, la mitad roja queda a la izquierda: arriba a la izquierda es rojo.
+    expect(await girada(0)).toEqual({ ancho: 40, alto: 20, arriba: 'rojo' });
+    // Un cuarto de vuelta: lo de la izquierda queda arriba.
+    expect(await girada(90)).toEqual({ ancho: 20, alto: 40, arriba: 'rojo' });
+    // Media vuelta: la mitad roja queda a la derecha.
+    expect(await girada(180)).toEqual({ ancho: 40, alto: 20, arriba: 'azul' });
+    // Tres cuartos: lo de la izquierda queda abajo.
+    expect(await girada(270)).toEqual({ ancho: 20, alto: 40, arriba: 'azul' });
+  });
+
+  test('O.5 el giro se aplica después de la orientación que trae la foto, y sin metadatos', async () => {
+    // La foto de lado (orientación 6) queda derecha, de 20 × 40, y el cuarto de vuelta la deja de 40 × 20.
+    const preparado = await prepararArchivo(
+      { nombre: 'boleta.jpg', contenido: await fotoConMetadatos() },
+      MAXIMO_MB,
+      { giro: 90 },
+    );
+    const guardado = await sharp(preparado.contenido).metadata();
+    expect([guardado.width, guardado.height]).toEqual([40, 20]);
+    expect(guardado.exif).toBeUndefined();
+    expect(guardado.orientation).toBeUndefined();
+    expect(preparado.sha256).toBe(sha256(preparado.contenido));
+  });
+
+  test('O.5 un PDF no se gira: se guarda tal como llega', async () => {
+    expect(
+      await rechazoDe(
+        prepararArchivo({ nombre: 'factura.pdf', contenido: PDF }, MAXIMO_MB, { giro: 90 }),
+      ),
+    ).toEqual({ giro: ['Solo se giran las fotos: un PDF se guarda tal como llega.'] });
+    const igual = await prepararArchivo({ nombre: 'factura.pdf', contenido: PDF }, MAXIMO_MB, {
+      giro: 0,
+    });
+    expect(igual.contenido).toEqual(PDF);
+  });
+});
