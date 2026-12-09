@@ -14,7 +14,7 @@ La autorización combina tres cosas:
 
 Un usuario puede tener varios roles, cada uno con su propio alcance. Por ejemplo, la misma persona puede ser revisora en la Dirección Regional del Biobío y auditora a nivel nacional.
 
-**Regla central:** para ejecutar una acción sobre un registro, el usuario necesita el permiso **y** que el registro pertenezca a una unidad dentro de su alcance para ese permiso. Las dos condiciones se comprueban en el servidor, en cada acción y en cada consulta.
+**Regla central:** para ejecutar una acción sobre un registro, el usuario necesita el permiso **y** que el registro pertenezca a una unidad dentro de su alcance para ese permiso. Las dos condiciones se comprueban en el servidor, en cada acción y en cada consulta. La exportación del listado de tarjetas y la de los reportes (T9.3) exigen además `reportes.exportar`, y el archivo trae solo los registros que están en el alcance de los dos permisos a la vez.
 
 ## Unidades organizacionales
 
