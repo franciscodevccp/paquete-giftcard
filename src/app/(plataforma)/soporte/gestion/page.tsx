@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { FiltrosDeListado } from '@/components/comunes/filtros-de-listado';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
+import { CeldaDePlazo } from '@/components/soporte/celda-de-plazo';
 import { NavegacionDeSoporte } from '@/components/soporte/navegacion-de-soporte';
 import { formatearFechaHora } from '@/lib/formato';
 import { leerParametrosDeListado, type ParametrosDeBusqueda } from '@/lib/listados';
@@ -23,6 +24,12 @@ const RUTA = '/soporte/gestion';
 const OPCIONES_DE_RESPONSABLE = [
   { valor: 'mios', etiqueta: 'A mi cargo' },
   { valor: 'sin', etiqueta: 'Sin asignar' },
+] as const;
+
+/** Filtro «Plazo» (K.10 a K.13): tickets sin resolver con un plazo vencido, o a tiempo. */
+const OPCIONES_DE_PLAZO = [
+  { valor: 'vencidos', etiqueta: 'Vencidos' },
+  { valor: 'en_plazo', etiqueta: 'En plazo' },
 ] as const;
 
 const COLUMNAS: ColumnaDeTabla<FilaDeTicket, OrdenDeTickets>[] = [
@@ -55,6 +62,11 @@ const COLUMNAS: ColumnaDeTabla<FilaDeTicket, OrdenDeTickets>[] = [
     titulo: 'Estado',
     orden: 'estado',
     celda: (fila) => <EtiquetaEstado etiqueta={fila.estado.etiqueta} tono={fila.estado.tono} />,
+  },
+  {
+    clave: 'plazo',
+    titulo: 'Plazo',
+    celda: (fila) => <CeldaDePlazo plazo={fila.plazo} />,
   },
   {
     clave: 'categoria',
@@ -129,6 +141,7 @@ export default async function GestionDeTickets({
           { clave: 'nivel', etiqueta: 'Nivel', opciones: opciones.niveles },
           { clave: 'categoria', etiqueta: 'Categoría', opciones: opciones.categorias },
           { clave: 'responsable', etiqueta: 'Responsable', opciones: OPCIONES_DE_RESPONSABLE },
+          { clave: 'plazo', etiqueta: 'Plazo', opciones: OPCIONES_DE_PLAZO },
         ]}
       />
 

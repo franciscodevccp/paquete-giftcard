@@ -8,8 +8,8 @@ const ESTILOS = {
 } as const;
 
 /**
- * Franja fija de aviso (docs/06-modulos-y-pantallas.md, regla 10): la leyenda de la DEMO y el aviso
- * de mantención vigente, que se conecta en la tarea T10.3.
+ * Franja fija de aviso (docs/06-modulos-y-pantallas.md, regla 10): la leyenda de la DEMO y los
+ * avisos de mantención vigentes (T10.3, `FranjaDeMantenciones`).
  */
 export function FranjaAviso({
   tipo,

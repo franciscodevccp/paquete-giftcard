@@ -317,7 +317,7 @@ Cómo funciona (T0.6):
 | `totales.verificar` | Diaria, 01:00 | Compara los totales guardados con el cálculo desde cero |
 | `auditoria.verificar_cadena` | Diaria, 01:30 | Verifica la cadena de huellas de la bitácora (T1.6). Deja el resultado en `ejecucion_tarea` y, si la cadena está alterada, un error en el registro |
 | `respaldo.diario` | Diaria, 02:00 | Respaldo cifrado de la base hacia el almacén de respaldos. No la corre este proceso: la lanza el temporizador del servidor, porque `pg_dump` corre en el contenedor de la base (T8.3, «Respaldo y recuperación») |
-| `disponibilidad.informe` | Día 1 de cada mes | Genera el informe mensual |
+| `disponibilidad.informe` | Día 1 de cada mes, 00:30 | Genera el informe mensual del mes anterior, si no existe (T10.3) |
 | `demo.reiniciar` | Diaria, 03:00, solo en DEMO | Restaura los datos ficticios |
 
 Las horas son de Chile continental. Toda tarea debe poder ejecutarse dos veces sin duplicar efectos.
@@ -386,7 +386,7 @@ Reglas de despliegue:
 4. Cloudflare en modo de cifrado completo y estricto. El servidor solo acepta tráfico web.
 5. Si el VPS ya usa otro mecanismo de despliegue (el de la demo anterior), se mantiene ese mecanismo y se adapta este documento.
 
-`/api/salud` responde el estado de la aplicación y de la base de datos. Un monitor externo, alojado fuera del servidor, la consulta cada minuto. De ahí sale el informe mensual de disponibilidad (K.14, K.15).
+`/api/salud` responde el estado de la aplicación y de la base de datos. Un monitor externo, alojado fuera del servidor, la consulta cada minuto. De ahí sale el informe mensual de disponibilidad (K.14, K.15): desde T10.3, la consulta con el token del monitor guarda su minuto en `chequeo_monitor`, y esa escritura es la comprobación de la base.
 
 Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 
@@ -419,6 +419,17 @@ Cómo funciona (T8.3; el procedimiento está en `docs/operacion/respaldo.md`):
 - **Retención.** Se conservan los respaldos de los últimos 35 días y el primero de cada mes de Chile durante 24 meses, contando el mes en curso. El resto se borra después de cada respaldo verificado.
 - **Clave.** `RESPALDO_CLAVE` vive en el servidor y, además, en el gestor de secretos de la persona: sin ella ningún respaldo se puede leer, tampoco en otro servidor.
 - `scripts/exportar-todo.ts` genera la entrega de término de contrato: base en SQL y CSV, documentos con índice, reportes históricos y bitácoras (K.23 a K.27).
+
+Entrega de información al término del contrato (T10.4, K.23 a K.27; el procedimiento está en `docs/operacion/entrega-de-informacion.md`):
+
+- **Paquete.** `pnpm exportar-todo --destino <carpeta>` (`src/server/entrega/`) crea la carpeta `entrega-aaaa-mm-dd-hhmm`, que nunca reemplaza otra, con un `LEEME.txt`, la huella SHA-256 de cada archivo (`indice-de-archivos.csv` y `sumas-sha256.txt`) y la de su índice, que se informa aparte. Es una carpeta y no un ZIP: se comprime con `tar` al entregarla. En el servidor la corre el servicio `entrega` de `docker/demo/compose.yml`, con la imagen de la semilla, el almacén en solo lectura y `/srv/giftcard/entrega` como destino.
+- **Una foto de la base.** La base, los datos de los documentos, las bitácoras y la verificación de la cadena salen de una transacción de solo lectura con lectura repetible. Los archivos de los documentos y los reportes se leen después: la entrega se corre sin usuarios conectados.
+- **Base de datos (K.24).** El SQL y los CSV se arman desde el catálogo de PostgreSQL, así que una tabla nueva entra sola. El SQL crea los tipos y las tablas, inserta los datos y después agrega las claves primarias, los índices únicos, las restricciones `CHECK` y las claves foráneas; no trae valores por omisión, funciones, disparadores, secuencias, índices de búsqueda ni privilegios. Los CSV siguen RFC 4180 en UTF-8 sin BOM y con CRLF: un nulo va vacío y un texto vacío entre comillas, como `COPY ... CSV`. Un texto que empieza como fórmula lleva un apóstrofo (`docs/08`, sección 4), salvo en los CSV de las tablas con `--valores-exactos`; el SQL trae siempre el texto exacto.
+- **Excepción al SQL manual** (tabla «Base de datos»): `src/server/entrega/base-de-datos.ts` lee el catálogo y cada tabla con SQL, porque Prisma no lo hace. Solo lee, dentro de la transacción de solo lectura; los nombres de tablas y columnas salen del catálogo y van entre comillas, los valores van como parámetros, y no recibe texto de un usuario. El resto de la entrega usa Prisma.
+- **Lo que no se entrega.** Las sesiones, los enlaces de recuperación, el registro de las migraciones, y el hash de las contraseñas y los tokens de `account` (`TABLAS_EXCLUIDAS` y `COLUMNAS_EXCLUIDAS`). Una prueba exige que toda columna con nombre de credencial quede fuera.
+- **Documentos (K.25).** Cada archivo del almacén va a la carpeta de su registro, comparado con su huella, con `documentos/indice.csv`. Uno que falta o no coincide queda marcado y en los problemas, y el script termina con código 1. Un campo nuevo de `Documento` que apunte a otro registro se suma a `VINCULOS_DEL_DOCUMENTO` (`src/server/entrega/documentos.ts`): lo exige una prueba.
+- **Reportes (K.26) y bitácoras (K.27).** Cada reporte del catálogo por año, en Excel y en PDF, en partes de 30.000 y 5.000 filas, y cada informe de disponibilidad en PDF. La bitácora y el registro de accesos van con las columnas de sus exportaciones, y los movimientos de las tarjetas, con los nombres de unidades y personas.
+- La entrega deja el evento «Exportar» del módulo Soporte en la bitácora, a nombre de la plataforma, con la huella del índice.
 
 ## Pruebas
 

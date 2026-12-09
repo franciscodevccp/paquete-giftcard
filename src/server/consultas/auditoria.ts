@@ -33,6 +33,8 @@ import {
 } from './catalogos-de-adquisicion';
 import { obtenerEstado } from './estados';
 import { obtenerFlujo } from './flujos';
+import { obtenerAviso } from './mantenciones';
+import { obtenerFeriado, obtenerNivelDeServicio } from './niveles-de-servicio';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
 import { buscarRendicionVisible } from './rendiciones';
@@ -621,6 +623,48 @@ export async function historialDeTicket(
   if (!ticket) return null;
   const eventos = await historialDe([{ tipo: 'Ticket', ids: [ticket.id] }], parametros);
   return { registro: ticket, ...eventos };
+}
+
+/**
+ * Historial de un nivel de la tabla de niveles de servicio, o null si no existe o el usuario no
+ * administra los niveles.
+ */
+export async function historialDeNivelDeServicio(
+  usuario: ContextoDeUsuario,
+  nivel: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const registro = await obtenerNivelDeServicio(usuario, nivel);
+  if (!registro) return null;
+  const eventos = await historialDe(
+    [{ tipo: 'NivelDeServicio', ids: [registro.nivel] }],
+    parametros,
+  );
+  return { registro, ...eventos };
+}
+
+/** Historial de un feriado, o null si no existe o el usuario no administra los feriados. */
+export async function historialDeFeriado(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const feriado = await obtenerFeriado(usuario, id);
+  if (!feriado) return null;
+  const eventos = await historialDe([{ tipo: 'Feriado', ids: [feriado.id] }], parametros);
+  return { registro: feriado, ...eventos };
+}
+
+/** Historial de un aviso de mantención, o null si no existe o el usuario no administra los avisos. */
+export async function historialDeAviso(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const aviso = await obtenerAviso(usuario, id);
+  if (!aviso) return null;
+  const eventos = await historialDe([{ tipo: 'AvisoMantencion', ids: [aviso.id] }], parametros);
+  return { registro: aviso, ...eventos };
 }
 
 /**

@@ -18,6 +18,9 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts soporte <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts ticket <correo> <título>
  *   tsx tests/e2e/utilidades/preparar-datos.ts ticket-demo
+ *   tsx tests/e2e/utilidades/preparar-datos.ts mes-sin-informe <año>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts aviso-en-curso <correo> <título>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts retirar-aviso <correo> <título>
  *   tsx tests/e2e/utilidades/preparar-datos.ts rendicion <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts respaldos <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts repositorio <sufijo> <correo>
@@ -55,6 +58,11 @@
  * esa contraseña (T10.1). `ticket` registra con el servicio real, a nombre de la cuenta, un ticket
  * de nivel Medio y escribe su folio. `ticket-demo` deja el caso C-15, el ticket `TKT-DEMO-0001` «En
  * atención» y de nivel Alto (docs/09-datos-demo.md), si no existe: lo comparten todas las corridas.
+ * `mes-sin-informe` escribe el primer mes sin informe de disponibilidad desde enero de ese año
+ * («aaaa-mm»), para que la prueba lo genere (T10.3): los informes no se borran. `aviso-en-curso` deja,
+ * a nombre de la cuenta, un aviso de mantención autorizado que empezó hace una hora y termina en dos,
+ * y escribe su id. `retirar-aviso` saca de la franja el aviso con ese título, con el servicio real a
+ * nombre de la cuenta: lo cancela si está programado o lo finaliza si está en curso.
  * `rendicion` crea, bajo la Dirección Regional del Biobío, una unidad propia de la prueba con un
  * centro de responsabilidad, la encargada que entrega y una responsable («Responsable de rendición»
  * en esa unidad) que ingresa con esa contraseña, y una tarjeta asignada y entregada hoy a su cargo
@@ -72,7 +80,7 @@ import { randomBytes } from 'node:crypto';
 import { esquemaDeAsignacion, esquemaDeEntrega } from '../../../src/lib/asignaciones';
 import { diaEnChileComoFecha } from '../../../src/lib/fechas';
 import { esquemaDeGastoNuevo, esquemaDeRendicionNueva } from '../../../src/lib/rendiciones';
-import { esquemaDeTicket, type NivelDeTicket } from '../../../src/lib/tickets';
+import { esquemaDeTicket, NIVELES_DE_TICKET, type NivelDeTicket } from '../../../src/lib/tickets';
 import { rutaHija } from '../../../src/lib/unidades';
 import type { ContextoDeServicio, DetalleDeEvento } from '../../../src/server/acciones/cliente';
 import { evaluarAlertas } from '../../../src/server/alertas/motor';
@@ -82,6 +90,7 @@ import { cargarContexto } from '../../../src/server/permisos/contexto';
 import { crearAsignacion } from '../../../src/server/servicios/asignaciones';
 import { emitirDocumentosDe } from '../../../src/server/servicios/documentos-generados';
 import { registrarEntrega } from '../../../src/server/servicios/entregas';
+import { cancelarAviso, finalizarMantencion } from '../../../src/server/servicios/mantenciones';
 import { agregarGasto, crearRendicion } from '../../../src/server/servicios/rendiciones';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
 import {
@@ -915,6 +924,65 @@ async function prepararTicketDemo(): Promise<void> {
   );
 }
 
+const UNA_HORA = 60 * 60 * 1000;
+
+/**
+ * Un aviso de mantención ya en curso, autorizado, a nombre de la cuenta (T10.3). La plataforma no
+ * publica avisos de una ventana que ya empezó: se inserta como habría quedado al publicarlo dos horas
+ * antes, con menos de 48 horas de anticipación y su justificación.
+ */
+async function prepararAvisoEnCurso(correo: string, titulo: string): Promise<string> {
+  const cuenta = await db.user.findUniqueOrThrow({
+    where: { email: correo },
+    select: { id: true },
+  });
+  const ahora = Date.now();
+  const publicadoEn = new Date(ahora - 2 * UNA_HORA);
+  const { id } = await db.avisoMantencion.create({
+    data: {
+      titulo,
+      mensaje: 'La plataforma puede responder con lentitud mientras dura la mantención.',
+      publicadoEn,
+      publicadoPorId: cuenta.id,
+      inicio: new Date(ahora - UNA_HORA),
+      fin: new Date(ahora + 2 * UNA_HORA),
+      fueraDePlazo: true,
+      enHorarioLaboral: false,
+      justificacion: 'Mantención de una prueba de extremo a extremo.',
+      autorizadaPor: 'Jefatura de TI del Servicio, prueba de extremo a extremo',
+      autorizacionRegistradaEn: publicadoEn,
+    },
+    select: { id: true },
+  });
+  return id;
+}
+
+/** Saca de la franja el aviso vigente con ese título: lo cancela o lo finaliza (T10.3). */
+async function retirarAviso(correo: string, titulo: string): Promise<void> {
+  const ahora = new Date();
+  const aviso = await db.avisoMantencion.findFirst({
+    where: { titulo, canceladoEn: null, finalizadaEn: null, fin: { gt: ahora } },
+    select: { id: true, version: true, inicio: true },
+  });
+  if (!aviso) return;
+  if (aviso.inicio > ahora) {
+    await comoLaCuenta(correo, { modulo: 'soporte', accion: 'CANCELAR_AVISO' }, (ctx) =>
+      cancelarAviso(
+        {
+          id: aviso.id,
+          version: aviso.version,
+          motivo: 'Lo retira la prueba de extremo a extremo al terminar.',
+        },
+        ctx,
+      ),
+    );
+    return;
+  }
+  await comoLaCuenta(correo, { modulo: 'soporte', accion: 'FINALIZAR_MANTENCION' }, (ctx) =>
+    finalizarMantencion({ id: aviso.id, version: aviso.version }, ctx),
+  );
+}
+
 /**
  * Rendición de gastos (T4.2): una tarjeta de $50.000 asignada y entregada hoy a la responsable, en una
  * unidad propia bajo el Biobío, con los servicios reales y sus eventos en la bitácora. Devuelve el
@@ -1194,8 +1262,6 @@ async function principal([comando, correo, ...resto]: string[]) {
     await prepararCargaDemo();
     return;
   }
-  if (!correo) throw new Error('Falta el correo o el sufijo');
-
   if (comando === 'ticket-demo') {
     await prepararTicketDemo();
     return;
@@ -1243,16 +1309,76 @@ async function principal([comando, correo, ...resto]: string[]) {
   }
 
   if (comando === 'ticket') {
-    const [titulo] = resto;
+    const [titulo, nivel = 'MEDIO'] = resto;
     if (!titulo) throw new Error('Falta el título');
+    if (!(NIVELES_DE_TICKET as readonly string[]).includes(nivel)) {
+      throw new Error(`Nivel desconocido: ${nivel}`);
+    }
     const { folio } = await registrarTicketComo(correo, {
       titulo,
       descripcion:
         'La pantalla muestra un error al guardar. Ocurre siempre, también al reintentar.',
-      nivel: 'MEDIO',
+      nivel: nivel as NivelDeTicket,
     });
     process.stdout.write(folio);
     return;
+  }
+
+  if (comando === 'mes-sin-informe') {
+    // Un mes sin informe desde enero de ese año, para que la prueba lo genere (T10.3). Los informes
+    // no se borran: cada corrida toma el mes siguiente.
+    const anio = Number(correo);
+    if (!Number.isInteger(anio) || anio < 2000 || anio > 2020) throw new Error('Año inválido');
+    const tomados = new Set(
+      (
+        await db.informeDisponibilidad.findMany({
+          where: { anio: { gte: anio } },
+          select: { anio: true, mes: true },
+        })
+      ).map((informe) => informe.anio * 100 + informe.mes),
+    );
+    for (let numero = anio * 12; numero < 2025 * 12; numero += 1) {
+      const [anioDelMes, mes] = [Math.floor(numero / 12), (numero % 12) + 1];
+      if (!tomados.has(anioDelMes * 100 + mes)) {
+        process.stdout.write(`${anioDelMes}-${String(mes).padStart(2, '0')}`);
+        return;
+      }
+    }
+    throw new Error('No quedan meses sin informe');
+  }
+
+  if (comando === 'aviso-en-curso' || comando === 'retirar-aviso') {
+    const [titulo] = resto;
+    if (!titulo) throw new Error('Falta el título');
+    if (comando === 'aviso-en-curso')
+      process.stdout.write(await prepararAvisoEnCurso(correo, titulo));
+    else await retirarAviso(correo, titulo);
+    return;
+  }
+
+  if (comando === 'feriado-libre') {
+    // Un día sin feriado desde el 1 de enero de ese año, para que la prueba lo agregue (T10.2). Los
+    // feriados no se borran: cada corrida toma el siguiente día libre.
+    const anio = Number(correo);
+    if (!Number.isInteger(anio) || anio < 2030 || anio > 2099) throw new Error('Año inválido');
+    const desde = new Date(Date.UTC(anio, 0, 1));
+    const tomados = new Set(
+      (
+        await db.feriado.findMany({ where: { fecha: { gte: desde } }, select: { fecha: true } })
+      ).map(({ fecha }) => fecha.toISOString().slice(0, 10)),
+    );
+    for (
+      let dia = desde;
+      dia.getUTCFullYear() <= 2100;
+      dia = new Date(dia.getTime() + 86_400_000)
+    ) {
+      const texto = dia.toISOString().slice(0, 10);
+      if (!tomados.has(texto)) {
+        process.stdout.write(texto);
+        return;
+      }
+    }
+    throw new Error('No quedan días sin feriado');
   }
 
   if (comando === 'catalogos') {

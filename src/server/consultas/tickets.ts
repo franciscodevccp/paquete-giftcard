@@ -4,6 +4,12 @@ import type { Prisma, TipoEventoTicket } from '@/generated/prisma/client';
 import type { TonoDeEstado } from '@/lib/estados';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import {
+  plazoDelListado,
+  plazosDelTicket,
+  type PlazoDelListado,
+  type PlazoDelTicket,
+} from '@/lib/niveles-de-servicio';
+import {
   accionesPosibles,
   ESTADOS_AL_RESPONDER,
   ESTADOS_DE_TICKET,
@@ -111,6 +117,8 @@ export const LISTADO_DE_GESTION_DE_TICKETS = {
     categoria: 'identificador',
     /** `mios`: a cargo del usuario; `sin`: sin responsable. */
     responsable: ['mios', 'sin'],
+    /** Tickets sin resolver con un plazo pendiente vencido, o con sus plazos pendientes a tiempo. */
+    plazo: ['vencidos', 'en_plazo'],
   },
 } as const satisfies ConfiguracionDeListado<string, string>;
 
@@ -136,7 +144,47 @@ export type FilaDeTicket = {
   registradoPor: string;
   unidad: string;
   creadoEn: Date;
+  /**
+   * El plazo que corre (K.10 a K.13): el de respuesta mientras soporte no responde, y después el de
+   * solución. Null si el ticket se registró antes de la tabla de niveles.
+   */
+  plazo: PlazoDelListado | null;
 };
+
+/** Las columnas de los vencimientos y su cumplimiento, para los plazos del ticket. */
+const COLUMNAS_DE_LOS_PLAZOS = {
+  respuestaVenceEn: true,
+  respuestaPlazoCantidad: true,
+  respuestaPlazoUnidad: true,
+  solucionVenceEn: true,
+  solucionPlazoCantidad: true,
+  solucionPlazoUnidad: true,
+  cumplioRespuesta: true,
+  cumplioSolucion: true,
+} as const satisfies Prisma.TicketSelect;
+
+/** Estados de un ticket que todavía no se resuelve: sus plazos pendientes corren. */
+const SIN_RESOLVER = ['ABIERTO', 'EN_ATENCION', 'EN_ESPERA_USUARIO'] as const;
+
+/**
+ * Filtro «Plazo» de la gestión: un ticket sin resolver está vencido si soporte no respondió y pasó
+ * el vencimiento de la respuesta, o si pasó el de la solución; si no, está en plazo. Un ticket
+ * registrado antes de la tabla de niveles no tiene plazos y no aparece con este filtro.
+ */
+function condicionDelPlazo(plazo: string | undefined, ahora: Date): Prisma.TicketWhereInput {
+  if (plazo !== 'vencidos' && plazo !== 'en_plazo') return {};
+  const vencido: Prisma.TicketWhereInput = {
+    OR: [
+      { primeraRespuestaEn: null, respuestaVenceEn: { lt: ahora } },
+      { solucionVenceEn: { lt: ahora } },
+    ],
+  };
+  return {
+    estado: { in: [...SIN_RESOLVER] },
+    solucionVenceEn: { not: null },
+    ...(plazo === 'vencidos' ? vencido : { NOT: vencido }),
+  };
+}
 
 function ordenDeTickets(
   orden: OrdenDeTickets,
@@ -164,6 +212,7 @@ async function listar(
   usuario: ContextoDeUsuario,
   where: Prisma.TicketWhereInput,
   parametros: { orden: OrdenDeTickets; direccion: 'asc' | 'desc'; pagina: number; tamano: number },
+  ahora: Date,
 ): Promise<{ filas: FilaDeTicket[]; total: number }> {
   const [total, tickets, etiquetas] = await Promise.all([
     db.ticket.count({ where }),
@@ -179,6 +228,7 @@ async function listar(
         nivel: true,
         estado: true,
         creadoEn: true,
+        ...COLUMNAS_DE_LOS_PLAZOS,
         categoria: { select: { nombre: true } },
         responsable: { select: { name: true } },
         creadoPor: { select: { name: true } },
@@ -200,6 +250,7 @@ async function listar(
       registradoPor: ticket.creadoPor.name,
       unidad: nombreDe(ticket.unidad),
       creadoEn: ticket.creadoEn,
+      plazo: plazoDelListado(ticket, ahora),
     })),
   };
 }
@@ -208,6 +259,7 @@ async function listar(
 export async function listarMisTickets(
   usuario: ContextoDeUsuario,
   parametros: ParametrosDeMisTickets,
+  ahora: Date = new Date(),
 ): Promise<{ filas: FilaDeTicket[]; total: number }> {
   exigirPermiso(usuario, PERMISO_PARA_REGISTRAR);
   const { filtros } = parametros;
@@ -222,16 +274,18 @@ export async function listarMisTickets(
       ],
     },
     parametros,
+    ahora,
   );
 }
 
 /**
- * «Gestión de tickets» (K.3 a K.7): los tickets del alcance de soporte, de todas las personas, con
- * los filtros y el orden pedidos.
+ * «Gestión de tickets» (K.3 a K.7, K.10 a K.13): los tickets del alcance de soporte, de todas las
+ * personas, con los filtros y el orden pedidos.
  */
 export async function listarTicketsDeSoporte(
   usuario: ContextoDeUsuario,
   parametros: ParametrosDeGestionDeTickets,
+  ahora: Date = new Date(),
 ): Promise<{ filas: FilaDeTicket[]; total: number }> {
   if (!esDeSoporte(usuario)) throw new ErrorSinPermiso('soporte.ver_todos');
   const { filtros } = parametros;
@@ -246,9 +300,11 @@ export async function listarTicketsDeSoporte(
         filtros.categoria ? { categoriaId: filtros.categoria } : {},
         filtros.responsable === 'mios' ? { responsableId: usuario.id } : {},
         filtros.responsable === 'sin' ? { responsableId: null } : {},
+        condicionDelPlazo(filtros.plazo, ahora),
       ],
     },
     parametros,
+    ahora,
   );
 }
 
@@ -323,6 +379,11 @@ export type DetalleDeTicket = {
   primeraRespuestaEn: Date | null;
   resueltoEn: Date | null;
   cerradoEn: Date | null;
+  /**
+   * Plazo de respuesta y de solución, con su vencimiento y su indicador de cumplimiento (K.10 a
+   * K.13). Null si el ticket se registró antes de la tabla de niveles.
+   */
+  plazos: { respuesta: PlazoDelTicket; solucion: PlazoDelTicket } | null;
   version: number;
   /** Las acciones que el usuario puede hacer en el estado actual, en el orden en que se ofrecen. */
   acciones: AccionDeTicket[];
@@ -401,6 +462,7 @@ export async function obtenerTicket(
       primeraRespuestaEn: true,
       resueltoEn: true,
       cerradoEn: true,
+      ...COLUMNAS_DE_LOS_PLAZOS,
       version: true,
       categoria: { select: { nombre: true } },
       creadoPor: { select: { name: true, cargo: true, email: true } },
@@ -469,6 +531,7 @@ export async function obtenerTicket(
     primeraRespuestaEn: ticket.primeraRespuestaEn,
     resueltoEn: ticket.resueltoEn,
     cerradoEn: ticket.cerradoEn,
+    plazos: plazosDelTicket(ticket, ahora),
     version: ticket.version,
     acciones,
     responsables: responsables.map((persona) => ({ valor: persona.id, etiqueta: persona.name })),

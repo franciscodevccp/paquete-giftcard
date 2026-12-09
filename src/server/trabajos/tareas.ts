@@ -1,5 +1,6 @@
 import { evaluacionDeAlertas } from './alertas';
 import { envioDeCorreos, resumenDiarioDeAlertas } from './correos';
+import { informeDeDisponibilidad } from './disponibilidad';
 import { reintentoDeDocumentos } from './documentos';
 import { latido } from './latido';
 import { cierreDeSesionesVencidas } from './sesiones';
@@ -20,4 +21,5 @@ export const TAREAS: readonly TareaProgramada[] = [
   envioDeCorreos,
   resumenDiarioDeAlertas,
   reintentoDeDocumentos,
+  informeDeDisponibilidad,
 ];

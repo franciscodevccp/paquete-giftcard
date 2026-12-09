@@ -118,14 +118,17 @@ bash scripts/desplegar-demo.sh --ensayar-falla
 
 ## Monitor externo
 
-Lo configura una persona, en un servicio alojado fuera del servidor (K.14). Su historial es la base del informe mensual de disponibilidad (K.15).
+Lo configura una persona, en un servicio alojado fuera del servidor (K.14). Con su token, la plataforma guarda cada minuto en que respondió, y con esos minutos arma el informe mensual de disponibilidad (K.15, `mantenciones.md`). El historial del servicio de monitoreo sirve para contrastarlo.
 
 | Qué | Valor |
 |---|---|
 | Dirección | `https://demo-giftcard.aeroconce.cl/api/salud` |
 | Frecuencia | Cada minuto |
+| Cabecera | `Authorization: Bearer ` seguido del valor de `MONITOR_TOKEN` de `/srv/giftcard/aplicacion.env`. Sin ella, la plataforma responde, pero no guarda el minuto y el mes queda «Sin medición» |
 | Respuesta sana | Código 200, con la palabra `ok` en el cuerpo |
 | Aviso | Al teléfono, por la aplicación del servicio o por SMS |
+
+El token es un secreto: se copia del servidor al servicio de monitoreo y no se escribe en otro lugar.
 
 Para comprobar que avisa, detenga la aplicación a propósito. Mientras está detenida, `/api/salud` responde 502:
 

@@ -138,6 +138,9 @@ describe('B.3 B.4 textos de la auditoría', () => {
       ...['canalPlataforma', 'canalCorreo', 'alResponsable', 'rolesDestinatarios'],
       'notificaciones',
       ...['titulo', 'nivel', 'categoria'],
+      ...['venceRespuesta', 'venceSolucion', 'respuesta', 'solucion'],
+      ...['inicio', 'fin', 'fueraDePlazo', 'enHorarioLaboral', 'justificacion', 'autorizadaPor'],
+      ...['finalizadaEn', 'mes', 'disponibilidad', 'minutosSinRespuesta', 'minutosEnMantencion'],
       ...[
         'tarjeta',
         'fechaDeUtilizacion',
@@ -150,6 +153,7 @@ describe('B.3 B.4 textos de la auditoría', () => {
       ...['gasto', 'giroDeLaFoto'],
       ...['prioridad', 'condiciones', 'niveles'],
       ...['preferencias', 'destinatario'],
+      ...['archivos', 'documentos', 'huella', 'problemas'],
     ];
     const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});
     expect(campos).toHaveLength(claves.length);

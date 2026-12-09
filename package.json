@@ -35,7 +35,8 @@
     "db:volumen": "tsx scripts/volumen.ts",
     "carril:preparar": "tsx scripts/preparar-carril.ts",
     "entorno": "tsx scripts/con-entorno.ts",
-    "auth:esquema": "node scripts/generar-esquema-de-auth.mjs"
+    "auth:esquema": "node scripts/generar-esquema-de-auth.mjs",
+    "exportar-todo": "tsx scripts/exportar-todo.ts"
   },
   "dependencies": {
     "@google-cloud/storage": "9.0.0",

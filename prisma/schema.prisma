@@ -102,8 +102,13 @@ model User {
   gastosAnulados             Gasto[]        @relation("GastosAnulados")
 
   /// Sus preferencias de notificación y los correos que se le enviaron (T7.3).
-  preferenciasDeNotificacion PreferenciaNotificacion[] @relation("PreferenciasDeNotificacion")
-  correosRecibidos           CorreoEnviado[]           @relation("CorreosRecibidos")
+  preferenciasDeNotificacion    PreferenciaNotificacion[] @relation("PreferenciasDeNotificacion")
+  correosRecibidos              CorreoEnviado[]           @relation("CorreosRecibidos")
+  /// Niveles de servicio cuyos plazos cambió (T10.2).
+  nivelesDeServicioActualizados SlaNivel[]                @relation("NivelesDeServicioActualizados")
+  /// Avisos de mantención que publicó e informes de disponibilidad que generó (T10.3).
+  avisosDeMantencionPublicados  AvisoMantencion[]         @relation("AvisosDeMantencionPublicados")
+  informesDeDisponibilidad      InformeDisponibilidad[]   @relation("InformesDeDisponibilidadGenerados")
 
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
@@ -258,19 +263,19 @@ model CentroResponsabilidad {
 /// /administracion/roles. No se borra: un rol creado por el administrador se desactiva. Los ocho
 /// roles de sistema no se renombran ni se desactivan.
 model Rol {
-  id            String       @id @default(uuid(7)) @db.Uuid
+  id             String       @id @default(uuid(7)) @db.Uuid
   /// Único sin distinguir mayúsculas: lo revisa el servicio.
-  nombre        String       @unique
-  descripcion   String       @default("")
-  esSistema     Boolean      @default(false) @map("es_sistema")
-  activo        Boolean      @default(true)
-  version       Int          @default(0)
-  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
-  creadoPorId   String?      @map("creado_por_id") @db.Uuid
-  creadoPor     User?        @relation(fields: [creadoPorId], references: [id])
-  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
-  permisos      RolPermiso[]
-  asignaciones  UsuarioRol[]
+  nombre         String       @unique
+  descripcion    String       @default("")
+  esSistema      Boolean      @default(false) @map("es_sistema")
+  activo         Boolean      @default(true)
+  version        Int          @default(0)
+  creadoEn       DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId    String?      @map("creado_por_id") @db.Uuid
+  creadoPor      User?        @relation(fields: [creadoPorId], references: [id])
+  actualizadoEn  DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  permisos       RolPermiso[]
+  asignaciones   UsuarioRol[]
   /// Niveles de los flujos de aprobación que resuelve este rol (T5.1).
   nivelesDeFlujo NivelFlujo[]
 
@@ -1361,44 +1366,49 @@ enum TipoEventoTicket {
 /// Ticket de soporte (K.3 a K.7 y K.9; RN-115 a RN-121). Su alcance es la unidad de quien lo
 /// registró (docs/03).
 model Ticket {
-  id                 String               @id @default(uuid(7)) @db.Uuid
+  id                     String               @id @default(uuid(7)) @db.Uuid
   /// `TKT-AAAA-NNNNNN`. Lo pone la base con `folio_ticket()` y su secuencia; el caso C-15 de la
   /// DEMO es `TKT-DEMO-0001` (migración de T10.1).
-  folio              String               @unique @default(dbgenerated("folio_ticket()"))
+  folio                  String               @unique @default(dbgenerated("folio_ticket()"))
   /// De 5 a 150 caracteres (`CHECK`).
-  titulo             String
+  titulo                 String
   /// De 10 a 4.000 caracteres (`CHECK`).
-  descripcion        String
-  nivel              NivelTicket
+  descripcion            String
+  nivel                  NivelTicket
   /// Valor del catálogo «Categorías de ticket».
-  categoriaId        String               @map("categoria_id") @db.Uuid
-  categoria          ItemCatalogo         @relation("CategoriaDelTicket", fields: [categoriaId], references: [id])
-  estado             EstadoTicket         @default(ABIERTO)
+  categoriaId            String               @map("categoria_id") @db.Uuid
+  categoria              ItemCatalogo         @relation("CategoriaDelTicket", fields: [categoriaId], references: [id])
+  estado                 EstadoTicket         @default(ABIERTO)
   /// Quién lo registró, y su unidad principal de ese momento, que es el alcance del ticket.
-  creadoPorId        String               @map("creado_por_id") @db.Uuid
-  creadoPor          User                 @relation("TicketsRegistrados", fields: [creadoPorId], references: [id])
-  unidadId           String               @map("unidad_id") @db.Uuid
-  unidad             UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  creadoPorId            String               @map("creado_por_id") @db.Uuid
+  creadoPor              User                 @relation("TicketsRegistrados", fields: [creadoPorId], references: [id])
+  unidadId               String               @map("unidad_id") @db.Uuid
+  unidad                 UnidadOrganizacional @relation(fields: [unidadId], references: [id])
   /// Quién lo atiende (K.6). Nulo solo mientras está Abierto (`CHECK`).
-  responsableId      String?              @map("responsable_id") @db.Uuid
-  responsable        User?                @relation("ResponsableDelTicket", fields: [responsableId], references: [id])
-  creadoEn           DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
-  /// Vencimientos de respuesta y de solución (RN-116), que calcula la tabla de niveles (T10.2).
-  respuestaVenceEn   DateTime?            @map("respuesta_vence_en") @db.Timestamptz(3)
-  solucionVenceEn    DateTime?            @map("solucion_vence_en") @db.Timestamptz(3)
+  responsableId          String?              @map("responsable_id") @db.Uuid
+  responsable            User?                @relation("ResponsableDelTicket", fields: [responsableId], references: [id])
+  creadoEn               DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Vencimientos de respuesta y de solución (RN-116), con los plazos de la tabla de niveles con que
+  /// se calcularon (T10.2). Todos o ninguno (`CHECK`): nulos en un ticket registrado antes de T10.2.
+  respuestaVenceEn       DateTime?            @map("respuesta_vence_en") @db.Timestamptz(3)
+  respuestaPlazoCantidad Int?                 @map("respuesta_plazo_cantidad")
+  respuestaPlazoUnidad   UnidadPlazo?         @map("respuesta_plazo_unidad")
+  solucionVenceEn        DateTime?            @map("solucion_vence_en") @db.Timestamptz(3)
+  solucionPlazoCantidad  Int?                 @map("solucion_plazo_cantidad")
+  solucionPlazoUnidad    UnidadPlazo?         @map("solucion_plazo_unidad")
   /// Primera respuesta de soporte, paso a Resuelto y cierre (RN-119).
-  primeraRespuestaEn DateTime?            @map("primera_respuesta_en") @db.Timestamptz(3)
-  resueltoEn         DateTime?            @map("resuelto_en") @db.Timestamptz(3)
-  cerradoEn          DateTime?            @map("cerrado_en") @db.Timestamptz(3)
-  /// Si se cumplió cada plazo. Nulo mientras no se sabe (T10.2).
-  cumplioRespuesta   Boolean?             @map("cumplio_respuesta")
-  cumplioSolucion    Boolean?             @map("cumplio_solucion")
-  version            Int                  @default(0)
-  actualizadoEn      DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  primeraRespuestaEn     DateTime?            @map("primera_respuesta_en") @db.Timestamptz(3)
+  resueltoEn             DateTime?            @map("resuelto_en") @db.Timestamptz(3)
+  cerradoEn              DateTime?            @map("cerrado_en") @db.Timestamptz(3)
+  /// Si se cumplió cada plazo (RN-119): nulo mientras no se responde o no se resuelve (`CHECK`).
+  cumplioRespuesta       Boolean?             @map("cumplio_respuesta")
+  cumplioSolucion        Boolean?             @map("cumplio_solucion")
+  version                Int                  @default(0)
+  actualizadoEn          DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   /// Historial de atención y cierre (K.7).
-  eventos            TicketEvento[]
+  eventos                TicketEvento[]
   /// Adjuntos del ticket (K.4).
-  documentos         Documento[]
+  documentos             Documento[]
 
   @@index([creadoPorId, creadoEn])
   @@index([unidadId, creadoEn])
@@ -1434,6 +1444,128 @@ model TicketEvento {
   @@index([ticketId, fecha])
   @@index([autorId])
   @@map("ticket_evento")
+}
+
+/// Unidad de un plazo de la tabla de niveles de servicio (RN-116 a RN-118).
+enum UnidadPlazo {
+  HORAS_HABILES
+  DIAS_HABILES
+}
+
+/// Tabla de niveles de servicio (K.10 a K.13; RN-116; T10.2): plazo máximo de respuesta y de solución
+/// de cada nivel de ticket. La copia de la configuración crea los cuatro niveles con los valores de
+/// las bases (src/server/configuracion/niveles-de-servicio.ts), y el administrador los cambia: un
+/// cambio rige para los vencimientos que se calculen después.
+model SlaNivel {
+  nivel             NivelTicket @id
+  /// De 1 a 999 (`CHECK`).
+  respuestaCantidad Int         @map("respuesta_cantidad")
+  respuestaUnidad   UnidadPlazo @map("respuesta_unidad")
+  /// De 1 a 999 (`CHECK`).
+  solucionCantidad  Int         @map("solucion_cantidad")
+  solucionUnidad    UnidadPlazo @map("solucion_unidad")
+  version           Int         @default(0)
+  /// Quién cambió los plazos por última vez, y cuándo. Nulos mientras rigen los de las bases.
+  actualizadoPorId  String?     @map("actualizado_por_id") @db.Uuid
+  actualizadoPor    User?       @relation("NivelesDeServicioActualizados", fields: [actualizadoPorId], references: [id])
+  actualizadoEn     DateTime?   @map("actualizado_en") @db.Timestamptz(3)
+
+  @@map("sla_nivel")
+}
+
+/// Días que no cuentan en los plazos de soporte (K.8; RN-117; supuesto S-08; T10.2). La copia de la
+/// configuración agrega los feriados nacionales iniciales, y el administrador agrega otros, cambia
+/// su nombre, los desactiva y los reactiva. La fecha no cambia (privilegio por columna), y ninguno
+/// se borra.
+model Feriado {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  /// Un día de Chile, único.
+  fecha         DateTime  @unique @db.Date
+  /// De 3 a 100 caracteres (`CHECK`).
+  nombre        String
+  activo        Boolean   @default(true)
+  version       Int       @default(0)
+  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime? @map("actualizado_en") @db.Timestamptz(3)
+
+  @@map("feriado")
+}
+
+/// Aviso de mantención programada (K.16, K.17; RN-122 y RN-123; T10.3). Lo publica soporte con
+/// `soporte.publicar_avisos` nacional, y se muestra a todos los usuarios en la franja superior
+/// mientras está programado o en curso. El estado no se guarda: sale de las fechas
+/// (src/lib/mantenciones.ts). La ventana avisada no cambia (privilegio por columna), y ningún aviso
+/// se borra: se cancela con motivo.
+model AvisoMantencion {
+  id                       String    @id @default(uuid(7)) @db.Uuid
+  /// De 5 a 150 caracteres (`CHECK`).
+  titulo                   String
+  /// Lo que se dice a los usuarios: de 10 a 500 caracteres (`CHECK`).
+  mensaje                  String
+  /// Ventana avisada, en el futuro al publicarla: el fin llega hasta 72 horas después del inicio.
+  inicio                   DateTime  @db.Timestamptz(3)
+  fin                      DateTime  @db.Timestamptz(3)
+  publicadoEn              DateTime  @default(now()) @map("publicado_en") @db.Timestamptz(3)
+  publicadoPorId           String    @map("publicado_por_id") @db.Uuid
+  publicadoPor             User      @relation("AvisosDeMantencionPublicados", fields: [publicadoPorId], references: [id])
+  /// Publicado con menos de 48 horas de anticipación (RN-122). La base lo comprueba (`CHECK`).
+  fueraDePlazo             Boolean   @map("fuera_de_plazo")
+  /// La ventana toca el horario laboral (K.17): de lunes a viernes, en el horario de soporte.
+  enHorarioLaboral         Boolean   @map("en_horario_laboral")
+  /// Por qué se publica fuera de plazo o en horario laboral: obligatoria en esos casos (`CHECK`).
+  justificacion            String?
+  /// Quién autorizó la mantención en el Servicio, y cómo, con la fecha en que se registró. Sin
+  /// autorización, el tiempo de la mantención cuenta como no disponible.
+  autorizadaPor            String?   @map("autorizada_por")
+  autorizacionRegistradaEn DateTime? @map("autorizacion_registrada_en") @db.Timestamptz(3)
+  /// Fin real, cuando soporte la finaliza antes del fin avisado.
+  finalizadaEn             DateTime? @map("finalizada_en") @db.Timestamptz(3)
+  /// Cancelación antes del inicio, con su motivo.
+  canceladoEn              DateTime? @map("cancelado_en") @db.Timestamptz(3)
+  motivoCancelacion        String?   @map("motivo_cancelacion")
+  version                  Int       @default(0)
+  actualizadoEn            DateTime? @map("actualizado_en") @db.Timestamptz(3)
+
+  @@index([fin])
+  @@index([inicio])
+  @@map("aviso_mantencion")
+}
+
+/// Minuto en que la plataforma respondió al monitor externo (K.14, K.15; T10.3): `/api/salud` lo
+/// registra cuando la consulta trae el token del monitor. Solo de inserción.
+model ChequeoMonitor {
+  minuto DateTime @id @db.Timestamptz(3)
+
+  @@map("chequeo_monitor")
+}
+
+/// Informe mensual de disponibilidad (K.15; T10.3): uno por mes de Chile, que genera el día 1 la tarea
+/// `disponibilidad.informe` o soporte con «Generar informe». Guarda las cifras y los textos del PDF,
+/// que se arma al descargarlo. No se modifica ni se borra.
+model InformeDisponibilidad {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  anio                 Int
+  /// De 1 a 12.
+  mes                  Int
+  minutosDelMes        Int       @map("minutos_del_mes")
+  /// Desde cuándo hay medición en el mes; nulo si el monitor no respondió en él.
+  medidoDesde          DateTime? @map("medido_desde") @db.Timestamptz(3)
+  minutosMedidos       Int       @map("minutos_medidos")
+  minutosMantencion    Int       @map("minutos_mantencion")
+  minutosCaida         Int       @map("minutos_caida")
+  /// Disponibilidad en centésimas de punto, truncada (9.973 es 99,73 %); nula sin medición.
+  porcentajeCentesimas Int?      @map("porcentaje_centesimas")
+  cumpleMeta           Boolean?  @map("cumple_meta")
+  /// Textos del informe tal como se imprimen, y el SHA-256 de su JSON canónico.
+  contenido            Json
+  huellaContenido      String    @map("huella_contenido")
+  generadoEn           DateTime  @default(now()) @map("generado_en") @db.Timestamptz(3)
+  /// Quién lo generó; nulo cuando lo generó la plataforma.
+  generadoPorId        String?   @map("generado_por_id") @db.Uuid
+  generadoPor          User?     @relation("InformesDeDisponibilidadGenerados", fields: [generadoPorId], references: [id])
+
+  @@unique([anio, mes])
+  @@map("informe_disponibilidad")
 }
 
 // 10. Configuración (T1.7)
@@ -1583,24 +1715,24 @@ enum AlcanceNivelFlujo {
 /// rendición se aplica el flujo activo de mayor prioridad cuyas condiciones se cumplen (RN-50), y sus
 /// niveles se copian a la rendición (RN-51, T4.4).
 model FlujoAprobacion {
-  id            String          @id @default(uuid(7)) @db.Uuid
+  id            String       @id @default(uuid(7)) @db.Uuid
   /// Único sin distinguir mayúsculas (índice sobre `lower(nombre)` en la migración).
   nombre        String
-  activo        Boolean         @default(true)
+  activo        Boolean      @default(true)
   /// De 1 a 999: con más de un flujo posible, se aplica el de número mayor. Única entre los flujos
   /// activos (índice parcial en la migración).
   prioridad     Int
   /// Condiciones, todas opcionales. Un flujo sin condiciones es general: vale para toda rendición.
-  tipoUnidad    TipoUnidad?     @map("tipo_unidad")
-  regionCodigo  String?         @map("region_codigo")
+  tipoUnidad    TipoUnidad?  @map("tipo_unidad")
+  regionCodigo  String?      @map("region_codigo")
   /// Rango del total declarado de la rendición, con los dos extremos incluidos.
-  montoDesde    Int?            @map("monto_desde")
-  montoHasta    Int?            @map("monto_hasta")
-  version       Int             @default(0)
-  creadoEn      DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
-  creadoPorId   String?         @map("creado_por_id") @db.Uuid
-  creadoPor     User?           @relation("FlujosCreados", fields: [creadoPorId], references: [id])
-  actualizadoEn DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  montoDesde    Int?         @map("monto_desde")
+  montoHasta    Int?         @map("monto_hasta")
+  version       Int          @default(0)
+  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?      @map("creado_por_id") @db.Uuid
+  creadoPor     User?        @relation("FlujosCreados", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   niveles       NivelFlujo[]
 
   @@map("flujo_aprobacion")

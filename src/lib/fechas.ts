@@ -127,3 +127,29 @@ export function periodoEnChile(desde?: string, hasta?: string): { gte?: Date; lt
 export function horaDeChileComoUtc(instante: Date): Date {
   return new Date(instante.getTime() + desfaseDeChile(instante));
 }
+
+const UNA_HORA = 60 * 60 * 1000;
+
+/**
+ * Lee una fecha y hora de Chile escrita como «aaaa-mm-ddThh:mm» (el valor de un campo
+ * `datetime-local`). Null si no existe: un día inválido o una hora que se salta el cambio de hora de
+ * septiembre. En la hora que se repite en abril, toma la primera vez (T10.3).
+ */
+export function leerFechaYHoraDeChile(texto: string): Date | null {
+  const partes = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(texto);
+  const dia = partes ? leerDia(partes[1] ?? '') : null;
+  if (!partes || !dia) return null;
+  const [hora, minuto] = [Number(partes[2]), Number(partes[3])];
+  if (hora > 23 || minuto > 59) return null;
+  const comoUtc = Date.UTC(dia.anio, dia.mes - 1, dia.dia, hora, minuto);
+  // El desfase de medio día antes y de medio día después: distintos solo si hay cambio de hora.
+  const candidatos = [comoUtc - 12 * UNA_HORA, comoUtc + 12 * UNA_HORA]
+    .map((referencia) => comoUtc - desfaseDeChile(new Date(referencia)))
+    .filter((instante) => relojEnChile(new Date(instante)) === comoUtc);
+  return candidatos.length === 0 ? null : new Date(Math.min(...candidatos));
+}
+
+/** La fecha y hora de Chile de un instante, como la escribe un campo `datetime-local`. */
+export function fechaYHoraDeChileParaCampo(instante: Date): string {
+  return new Date(relojEnChile(instante)).toISOString().slice(0, 16);
+}

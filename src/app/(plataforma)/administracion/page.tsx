@@ -91,6 +91,28 @@ const SECCIONES: readonly {
     permiso: 'admin.correos',
     nacional: true,
   },
+  {
+    titulo: 'Niveles de servicio',
+    descripcion: 'Plazos máximos de respuesta y de solución de los tickets de soporte, por nivel.',
+    ruta: '/administracion/niveles-de-servicio',
+    permiso: 'admin.parametros',
+    nacional: true,
+  },
+  {
+    titulo: 'Feriados',
+    descripcion: 'Días que no cuentan en los plazos de soporte: agregar, renombrar y desactivar.',
+    ruta: '/administracion/feriados',
+    permiso: 'admin.parametros',
+    nacional: true,
+  },
+  {
+    titulo: 'Avisos de mantención',
+    descripcion:
+      'Publicar las mantenciones con 48 horas de anticipación, registrar su autorización y finalizarlas.',
+    ruta: '/administracion/avisos',
+    permiso: 'soporte.publicar_avisos',
+    nacional: true,
+  },
 ];
 
 /** Administración: entrada a las secciones que permite el perfil del usuario. */
