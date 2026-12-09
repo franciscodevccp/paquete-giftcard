@@ -37,7 +37,8 @@ export function DocumentosDelRegistro({ documentos }: { documentos: DocumentoPar
               <p className="text-sm">
                 <span className="font-medium">{titulo}</span>
                 <span className="text-muted-foreground">
-                  : pendiente. La plataforma lo generará en cuanto pueda.
+                  : pendiente. La plataforma lo generará cuando se reinicie; si no aparece, escriba
+                  a soporte.
                 </span>
               </p>
             )}

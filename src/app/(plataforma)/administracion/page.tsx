@@ -70,6 +70,13 @@ const SECCIONES: readonly {
     nacional: true,
   },
   {
+    titulo: 'Reglas de alerta',
+    descripcion: 'Qué alertas se generan, sus umbrales en días, sus canales y quién las recibe.',
+    ruta: '/administracion/alertas',
+    permiso: 'alertas.configurar',
+    nacional: true,
+  },
+  {
     titulo: 'Niveles de servicio',
     descripcion: 'Plazos máximos de respuesta y de solución de los tickets de soporte, por nivel.',
     ruta: '/administracion/niveles-de-servicio',

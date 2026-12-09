@@ -652,7 +652,7 @@ describe('C.8 exportación del listado', () => {
       'Listado de tarjetas',
       'Filtros: Estado: Disponible',
       'Emitido el 07-12-2026 12:00 por Encargado del Biobío',
-      '1 filas',
+      '1 fila',
     ]);
     const titulos = hoja.findIndex((fila) => fila[0] === 'Identificador');
     expect(hoja[titulos]).toEqual(COLUMNAS_DE_TARJETAS.map((columna) => columna.titulo));

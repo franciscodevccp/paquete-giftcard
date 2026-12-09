@@ -1,6 +1,7 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { ENTIDADES_CON_ESTADO } from '@/lib/estados';
 import type { ClienteDeTransaccion, EventoDeBitacora } from '@/server/acciones/cliente';
+import { sincronizarReglasDeAlerta } from '@/server/alertas/reglas';
 import { eventoDeLaPlataforma, registrarEnBitacora } from '@/server/auditoria/bitacora';
 
 import { CATALOGOS, PASO_DE_ORDEN } from './catalogos';
@@ -14,7 +15,8 @@ import { CLAVES_DE_PARAMETRO, PARAMETROS } from './parametros';
  * feriados iniciales (K.8, K.10 a K.13). La llaman el servidor al iniciar y la semilla, dentro de
  * una transacción. Agrega lo que falta y no pisa lo que cambió el administrador: los valores de
  * catálogo, las etiquetas y colores de los estados, si una transición manual está habilitada y el
- * valor de cada parámetro. Sí actualiza lo que es del código. Ninguna fila se borra.
+ * valor de cada parámetro. Sí actualiza lo que es del código. Ninguna fila se borra. Desde T7.1 crea
+ * también las reglas de alerta que faltan (`src/server/alertas/reglas.ts`), sin tocar las que existen.
  *
  * Solo repone un campo del administrador cuando una regla del código lo exige: un valor que la
  * plataforma usa queda activo, una transición automática queda habilitada y una con motivo
@@ -37,6 +39,8 @@ export async function sincronizarConfiguracion(
     await sincronizarParametros(tx),
     await sincronizarEstados(tx),
     await sincronizarTransiciones(tx, eventos),
+    // Las reglas de alerta (T7.1, RN-95): se crean las que faltan, con sus roles destinatarios.
+    await sincronizarReglasDeAlerta(tx),
     await sincronizarNivelesDeServicio(tx),
   ];
   await registrarEnBitacora(tx, eventos);

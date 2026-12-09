@@ -1,4 +1,5 @@
 import {
+  nombreParaDescargar,
   normalizarCodigoDeVerificacion,
   PLANTILLAS_DE_DOCUMENTO,
   type ContenidoDeDocumento,
@@ -10,6 +11,7 @@ import { ESTADOS_DE_TRASPASO } from '@/lib/traspasos';
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
 import { almacen } from '@/server/almacenamiento';
 import { ESTADOS_INICIALES } from '@/server/configuracion/estados';
+import { tarjetasVisibles } from '@/server/consultas/visibilidad-de-tarjetas';
 import { ErrorDeNegocio, ErrorNoEncontrado } from '@/server/errores';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { huellaDelArchivo, huellaDelContenido } from '@/server/pdf/autenticidad';
@@ -18,11 +20,13 @@ import { estaEnAlcance } from '@/server/permisos/verificar';
 import { registro } from '@/server/registro';
 
 /**
- * Descarga y verificación de los documentos que genera la plataforma (O.4, RN-103;
- * docs/05-reglas-de-negocio.md, sección 7). Un documento se ve y se descarga con el permiso de
- * documentos y alcance sobre la unidad de origen o la de destino de su registro, como el registro
- * mismo. Fuera de alcance, «no encontrado», igual que un código que no existe. Cada descarga y cada
- * verificación dejan su evento.
+ * Vista previa, descarga y verificación de los documentos (RN-103; docs/05-reglas-de-negocio.md,
+ * sección 7). Un documento se ve con `documentos.ver` y se descarga con `documentos.descargar`, con
+ * alcance sobre su registro, como el registro mismo: el que genera la plataforma, sobre la unidad de
+ * origen o la de destino de su asignación o su traspaso; el de una tarjeta, sobre una unidad que ve
+ * la tarjeta; el archivo original de un lote, sobre la unidad del lote. Fuera de alcance, «no
+ * encontrado», igual que un documento o un código que no existe. Antes de entregar un archivo se
+ * compara con su huella. Cada vista previa, descarga y verificación deja su evento.
  */
 
 export type EstadoDelRegistro = { etiqueta: string; tono: TonoDeEstado };
@@ -186,37 +190,167 @@ async function exigirDocumento(
 const elDocumento = (documento: DocumentoEncontrado) =>
   `el ${PLANTILLAS_DE_DOCUMENTO[documento.plantilla].titulo.toLowerCase()} ${documento.registro.folio}`;
 
-export type DocumentoDescargado = { nombre: string; mime: string; contenido: Uint8Array };
+/** Un documento por entregar: su archivo y lo que dice su evento. */
+type DocumentoParaEntregar = {
+  id: string;
+  nombreOriginal: string;
+  mime: string;
+  sha256: string;
+  claveAlmacen: string;
+  /** «el comprobante de asignación ASG-2026-000001», «el documento «boleta.jpg» de la tarjeta …». */
+  descripcion: string;
+  /** Folio o identificador del registro, para la bitácora. */
+  folio: string | null;
+  datos: Record<string, unknown>;
+};
 
 /**
- * «Descargar» un documento (RN-103): exige `documentos.descargar` sobre su registro. El archivo debe
- * coincidir con la huella que se registró al emitirlo: si no, la descarga se rechaza y queda en el
- * registro del servidor.
+ * Cualquier documento, si existe y el usuario tiene el permiso sobre su registro; si no, «no
+ * encontrado» (RN-103). Las consultas van una tras otra, en la transacción de la acción.
  */
+async function exigirDocumentoParaEntregar(
+  ctx: ContextoDeServicio,
+  permiso: ClaveDePermiso,
+  id: string,
+): Promise<DocumentoParaEntregar> {
+  const noEncontrado = () =>
+    new ErrorNoEncontrado(`Documento ${id} inexistente o fuera del alcance de ${permiso}`);
+  const documento = await ctx.tx.documento.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      nombreOriginal: true,
+      mime: true,
+      sha256: true,
+      claveAlmacen: true,
+      plantilla: true,
+      tarjetaId: true,
+      loteCargaId: true,
+      tipoDocumental: { select: { nombre: true } },
+    },
+  });
+  if (!documento) throw noEncontrado();
+  const { nombreOriginal, tipoDocumental } = documento;
+  const archivo = {
+    id: documento.id,
+    nombreOriginal,
+    mime: documento.mime,
+    sha256: documento.sha256,
+    claveAlmacen: documento.claveAlmacen,
+  };
+
+  // Generado por la plataforma: el alcance de su asignación o de su traspaso.
+  if (documento.plantilla) {
+    const generado = await exigirDocumento(ctx, permiso, { id });
+    return {
+      ...archivo,
+      descripcion: elDocumento(generado),
+      folio: generado.registro.folio,
+      datos: {
+        documento: PLANTILLAS_DE_DOCUMENTO[generado.plantilla].titulo,
+        codigoDeVerificacion: generado.codigoVerificacion,
+      },
+    };
+  }
+
+  // Cargado en una tarjeta: quien ve la tarjeta, también una unidad que la custodió antes.
+  if (documento.tarjetaId) {
+    const tarjeta = await ctx.tx.tarjeta.findFirst({
+      where: { AND: [{ id: documento.tarjetaId }, tarjetasVisibles(ctx.usuario, permiso)] },
+      select: { identificador: true },
+    });
+    if (!tarjeta) throw noEncontrado();
+    return {
+      ...archivo,
+      descripcion: `el documento «${nombreOriginal}» de la tarjeta ${tarjeta.identificador}`,
+      folio: tarjeta.identificador,
+      datos: {
+        documento: nombreOriginal,
+        tipoDocumental: tipoDocumental.nombre,
+        identificador: tarjeta.identificador,
+      },
+    };
+  }
+
+  // Archivo original de un lote de carga: la unidad del lote.
+  if (documento.loteCargaId) {
+    const lote = await ctx.tx.loteCarga.findUniqueOrThrow({
+      where: { id: documento.loteCargaId },
+      select: { unidad: { select: { ruta: true } } },
+    });
+    if (!estaEnAlcance(ctx.usuario, permiso, lote.unidad.ruta)) throw noEncontrado();
+    return {
+      ...archivo,
+      descripcion: `el archivo original «${nombreOriginal}» de un lote de carga`,
+      folio: null,
+      datos: { documento: nombreOriginal, tipoDocumental: tipoDocumental.nombre },
+    };
+  }
+
+  throw noEncontrado();
+}
+
+/**
+ * El archivo del documento, si coincide con la huella que se registró al guardarlo (RN-100). Si no,
+ * no se entrega y queda en el registro del servidor.
+ */
+async function archivoIntegro(documento: DocumentoParaEntregar): Promise<Uint8Array> {
+  const contenido = await almacen().leer(documento.claveAlmacen);
+  if (huellaDelArchivo(contenido) !== documento.sha256) {
+    registro.error(
+      { documentoId: documento.id },
+      'El archivo de un documento no coincide con su huella',
+    );
+    throw new ErrorDeNegocio(
+      'El archivo del documento no coincide con el que se guardó. Escriba a soporte e indique el código de referencia.',
+      `Huella distinta en el documento ${documento.id}`,
+    );
+  }
+  return contenido;
+}
+
+export type DocumentoDescargado = { nombre: string; mime: string; contenido: Uint8Array };
+
+/** Entrega el archivo, comprobado con su huella, y anota el evento. */
+async function entregar(
+  ctx: ContextoDeServicio,
+  permiso: ClaveDePermiso,
+  id: string,
+  verbo: 'Descargó' | 'Vio',
+): Promise<DocumentoDescargado> {
+  const documento = await exigirDocumentoParaEntregar(ctx, permiso, id);
+  const contenido = await archivoIntegro(documento);
+  ctx.anotarEvento({
+    descripcion: `${verbo} ${documento.descripcion}`,
+    entidadTipo: 'Documento',
+    entidadId: documento.id,
+    ...(documento.folio ? { entidadFolio: documento.folio } : {}),
+    datosDespues: documento.datos,
+  });
+  return {
+    nombre: nombreParaDescargar(documento.nombreOriginal, documento.mime),
+    mime: documento.mime,
+    contenido,
+  };
+}
+
+/** «Descargar» un documento (RN-103): exige `documentos.descargar` sobre su registro. */
 export async function descargarDocumento(
   { id }: { id: string },
   ctx: ContextoDeServicio,
 ): Promise<DocumentoDescargado> {
-  const documento = await exigirDocumento(ctx, 'documentos.descargar', { id });
-  const contenido = await almacen().leer(documento.claveAlmacen);
-  if (huellaDelArchivo(contenido) !== documento.sha256) {
-    registro.error({ documentoId: id }, 'El archivo de un documento no coincide con su huella');
-    throw new ErrorDeNegocio(
-      'El archivo del documento no coincide con el que emitió la plataforma. Escriba a soporte e indique el código de referencia.',
-      `Huella distinta en el documento ${id}`,
-    );
-  }
-  ctx.anotarEvento({
-    descripcion: `Descargó ${elDocumento(documento)}`,
-    entidadTipo: 'Documento',
-    entidadId: documento.id,
-    entidadFolio: documento.registro.folio,
-    datosDespues: {
-      documento: PLANTILLAS_DE_DOCUMENTO[documento.plantilla].titulo,
-      codigoDeVerificacion: documento.codigoVerificacion,
-    },
-  });
-  return { nombre: documento.nombreOriginal, mime: documento.mime, contenido };
+  return entregar(ctx, 'documentos.descargar', id, 'Descargó');
+}
+
+/**
+ * Vista previa de un documento (RN-103): exige `documentos.ver` sobre su registro. El archivo se
+ * muestra en la página en lugar de descargarse.
+ */
+export async function verDocumento(
+  { id }: { id: string },
+  ctx: ContextoDeServicio,
+): Promise<DocumentoDescargado> {
+  return entregar(ctx, 'documentos.ver', id, 'Vio');
 }
 
 /** Si el archivo guardado coincide con su huella, o si no se pudo leer del almacén. */

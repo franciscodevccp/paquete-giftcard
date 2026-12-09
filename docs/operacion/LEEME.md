@@ -5,8 +5,8 @@ Esta carpeta se llena durante el proyecto. Cada documento lo escribe la tarea in
 | Documento | Lo escribe | Requisitos que respalda |
 |---|---|---|
 | `despliegue.md` | T0.5 | L.7, K.18 |
-| `respaldo.md` | T8.3 | I.9, K.19, K.20 |
-| `recuperacion.md` | T8.3 y T14.4 | K.21, K.22. Incluye cómo levantar la DEMO en otro servidor |
+| `respaldo.md` | T8.3 | I.9, K.18, K.19, K.20, K.22 |
+| `recuperacion.md` | T8.3 y T14.4 | K.19, K.21, K.22. Incluye cómo levantar la DEMO en otro servidor |
 | `mantenciones.md` | T10.3 | K.16, K.17, K.18 |
 | `entrega-de-informacion.md` | T10.4 | K.23 a K.27 |
 | `prueba-de-volumen.md` | T14.3 | J.1 a J.5 |
