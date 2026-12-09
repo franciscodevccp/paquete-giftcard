@@ -12,6 +12,7 @@ function seccionesDeLaTarjeta(id: string): Seccion[] {
     { titulo: 'Resumen', href: `/tarjetas/${id}` },
     { titulo: 'Trazabilidad', href: `/tarjetas/${id}/trazabilidad` },
     { titulo: 'Historial de movimientos', href: `/tarjetas/${id}/movimientos` },
+    { titulo: 'Cadena de custodia', href: `/tarjetas/${id}/custodia` },
     { titulo: 'Historial', href: `/tarjetas/${id}/historial` },
   ];
 }

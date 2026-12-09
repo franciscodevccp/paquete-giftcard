@@ -1,6 +1,6 @@
 /**
  * Ejecuta un comando con las variables del equipo local: las de `.env.example`, con las bases y el
- * puerto del carril si la copia es uno (docs/operacion/trabajo-en-paralelo.md). Así un comando
+ * puerto del carril si la copia es uno (.claude/rules/trabajo-en-paralelo.md). Así un comando
  * manual nunca toca las bases de otra copia.
  *
  *   pnpm entorno pnpm db:desplegar

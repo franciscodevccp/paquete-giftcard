@@ -960,6 +960,10 @@ function describirPaso(
       frases.push(`Deja de ser responsable ${movimiento.responsableOrigen.name}.`);
     }
   }
+  // Una tarjeta anulada en manos de una persona deja de estar a su cargo (D.6, T3.5).
+  if (movimiento.tipo === 'CAMBIO_ESTADO' && movimiento.responsableOrigen) {
+    frases.push(`Deja de estar a cargo de ${movimiento.responsableOrigen.name}.`);
+  }
   if (movimiento.tipo === 'AJUSTE_MONTO' && movimiento.montoAnterior !== null) {
     frases.push(
       `El monto asignado pasó de ${formatearMonto(movimiento.montoAnterior)} a ${formatearMonto(movimiento.monto ?? 0)}.`,

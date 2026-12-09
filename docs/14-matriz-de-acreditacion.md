@@ -23,7 +23,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | A. Requisitos generales | 3 | 1 | 2 | 0 |
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
-| D. Asignación y entrega | 6 | 1 | 5 | 0 |
+| D. Asignación y entrega | 6 | 0 | 6 | 0 |
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
@@ -32,7 +32,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **100** | **30** | **0** |
+| **Obligatorios** | **130** | **99** | **31** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -79,7 +79,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | D.3 | Registro de fecha y responsable de entrega | Funcional | T3.3 | 5 | Construido | «Registrar entrega» en `/asignaciones/[id]`, con la fecha de entrega, quién entrega, quién recibe y la fecha límite de rendición, y «Confirmar recepción» para quien recibió; la ficha de cada tarjeta muestra a cargo de quién está y su plazo de rendición (llegan a la DEMO al cerrar la fase 3) | |
 | D.4 | Registro de finalidad o motivo de la asignación | Funcional | T3.2 | 4 | Construido | «Finalidad» y «Detalle de la finalidad» en `/asignaciones/nueva`, del catálogo «Finalidades de asignación» de `/administracion/catalogos` (llegan a la DEMO al cerrar la fase 3) | |
 | D.5 | Generación de comprobantes de asignación | Funcional | T3.4 | 4 | Construido | «Comprobante de asignación» en la sección «Documentos» de `/asignaciones/[id]`: un PDF que la plataforma genera sola al asignar, con folio, tarjetas, responsable, fecha y finalidad o motivo, y un código de verificación con QR que se confirma en `/documentos/verificar` (llegan a la DEMO al cerrar la fase 3) | |
-| D.6 | Trazabilidad completa de la cadena de custodia | Funcional | T3.1, T3.5 | 5 | Pendiente | | |
+| D.6 | Trazabilidad completa de la cadena de custodia | Funcional | T3.1, T3.5 | 5 | Construido | Pestaña «Cadena de custodia» de la ficha de cada tarjeta en `/tarjetas`: cada registro, traspaso, asignación, entrega y anulación, de quién a quién, cuándo y con su comprobante en PDF, y si la cadena tiene vacíos; `/asignaciones/traspasos`, con cada traspaso de custodia y su comprobante (llegan a la DEMO al cerrar la fase 3) | |
 
 ## E. Rendición electrónica de gastos
 

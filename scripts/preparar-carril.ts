@@ -1,6 +1,6 @@
 /**
  * Prepara una copia de trabajo como carril de trabajo en paralelo
- * (docs/operacion/trabajo-en-paralelo.md): crea sus dos bases en la base local de Docker, les aplica
+ * (.claude/rules/trabajo-en-paralelo.md): crea sus dos bases en la base local de Docker, les aplica
  * las migraciones, siembra la de desarrollo y deja escrito el número del carril.
  *
  *   pnpm carril:preparar <número del 2 al 9>
