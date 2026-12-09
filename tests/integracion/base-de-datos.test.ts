@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
 import { db } from '@/server/db';
 
+import { carrilDeLaCopia } from '../entorno-local.mts';
 import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
 
 /**
@@ -9,6 +10,9 @@ import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
  * Sobre ella, el usuario de la aplicación recibe los permisos por defecto de la primera migración.
  */
 const TABLA = 'prueba_conexion';
+
+/** La base de pruebas de esta copia: la de la copia principal o la de su carril. */
+const BASE_DE_PRUEBAS = carrilDeLaCopia()?.baseDePruebas ?? 'giftcard_pruebas';
 
 beforeAll(async () => {
   await clienteDueno().$executeRawUnsafe(
@@ -40,7 +44,7 @@ describe('BASE base de datos', () => {
 
     const sesion = await db.$queryRaw<{ usuario: string; base: string }[]>`
       SELECT current_user AS usuario, current_database() AS base`;
-    expect(sesion).toEqual([{ usuario: 'giftcard_app', base: 'giftcard_pruebas' }]);
+    expect(sesion).toEqual([{ usuario: 'giftcard_app', base: BASE_DE_PRUEBAS }]);
     expect(await leer()).toEqual([{ id: 1n, texto: 'Rendición de prueba' }]);
   });
 
