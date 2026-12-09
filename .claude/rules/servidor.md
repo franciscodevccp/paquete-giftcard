@@ -32,7 +32,7 @@ paths:
 ## Datos
 
 - Solo Prisma, importado desde `src/server/db.ts`.
-- SQL manual solo en la búsqueda de documentos, con parámetros. Nunca se concatena texto del usuario.
+- SQL manual solo en la búsqueda de documentos, con parámetros, y en la lectura de la entrega de información (`src/server/entrega/base-de-datos.ts`: solo lee, en una transacción de solo lectura, con los nombres del catálogo entre comillas y los valores como parámetros). Nunca se concatena texto del usuario.
 - Nada de `delete` ni `deleteMany` sobre entidades de negocio. Se anula con motivo.
 - Nada de `update` ni `delete` sobre `EventoAuditoria` ni `RegistroAcceso`.
 - Montos como `Int`. Fechas con zona horaria.

@@ -59,7 +59,7 @@
 |---|---|
 | Esquemas | Toda entrada del usuario pasa por un esquema Zod en el servidor: formularios, parámetros de la URL, filtros y archivos |
 | Listas cerradas | Los campos de orden, los filtros y las columnas se validan contra una lista definida en el código |
-| Consultas | Solo Prisma. El SQL manual existe únicamente en migraciones y en la búsqueda de documentos, y siempre con parámetros. Nunca se concatena texto del usuario |
+| Consultas | Solo Prisma. El SQL manual existe únicamente en migraciones, en la búsqueda de documentos y en la lectura de la entrega de información al término (`src/server/entrega/base-de-datos.ts`: solo lee, en una transacción de solo lectura, con los nombres del catálogo entre comillas), y siempre con parámetros. Nunca se concatena texto del usuario |
 | Salida | React escapa el contenido. No se usa `dangerouslySetInnerHTML`. El fragmento resaltado de la búsqueda se construye de forma segura |
 | Archivos de carga masiva | Límite de filas y de tamaño. Al **exportar** a Excel o CSV, las celdas que empiezan con `=`, `+`, `-` o `@` se neutralizan para evitar fórmulas inyectadas |
 | Redirecciones | Solo a rutas internas. El parámetro de retorno tras el ingreso se valida |
@@ -192,7 +192,7 @@ Antes de marcar una tarea como terminada, comprobar lo que aplique:
 - [ ] Toda entrada tiene esquema Zod.
 - [ ] Hay una prueba sin permiso y una prueba fuera de alcance.
 - [ ] La operación escribe en la bitácora dentro de la transacción.
-- [ ] No se agregó SQL manual fuera de los lugares permitidos.
+- [ ] No se agregó SQL manual fuera de los lugares permitidos (migraciones, búsqueda de documentos y lectura de la entrega de información).
 - [ ] Ningún secreto, contraseña ni dato sensible llega a registros, bitácora o respuestas de error.
 - [ ] Los listados nuevos paginan en el servidor y filtran por alcance.
 - [ ] Los archivos nuevos pasan por la validación de contenido.

@@ -90,7 +90,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `papaparse` | 5.7.1 | Leer y escribir CSV |
 | `pdfmake` | 0.3.15 | Generar PDF en el servidor, con el QR de su código de verificación (T3.4) |
 | `qrcode` | 1.5.4 | Códigos QR en pantalla (O.2, O.5). Desde T4.3, el de «Continuar en el teléfono» |
-| `fflate` | 0.8.3 | Archivos ZIP (expediente, exportación total) |
+| `fflate` | 0.8.3 | Archivos ZIP (expediente). La entrega de información al término (T10.4) es una carpeta, sin ZIP |
 | `@google-cloud/storage` | 9.0.0 | Almacén de documentos |
 | `@google-cloud/vision` | 6.2.0 | OCR |
 | `tesseract.js` | 7.0.0 | OCR local alternativo |
@@ -163,6 +163,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | `qrcode` 1.5 | No trae tipos: `src/types/qrcode.d.ts` declara solo `create`, que entrega la matriz de módulos. La pantalla dibuja el código como SVG en el servidor (`src/components/rendiciones/codigo-qr.tsx`), sin `dangerouslySetInnerHTML` (T4.3) |
 | `next dev` | Guarda el cliente de Prisma en `globalThis` (`src/server/db.ts`), así que la recarga en caliente no toma el cliente que se generó después de una migración: hay que reiniciar el servidor de desarrollo antes de probar las pantallas (T4.3) |
 | `pdfmake` 0.3 | Es CommonJS y no trae tipos: `src/types/pdfmake.d.ts` declara solo lo que usa la plataforma. Corre fuera del empaquetado de Next.js (`serverExternalPackages` en `next.config.mts`). Las fuentes Roboto salen de `pdfmake/build/vfs_fonts.js`, y las políticas de acceso niegan toda URL y todo archivo local: un documento no carga nada de afuera. Con las ligaduras de Roboto, el texto que se copia del PDF pierde letras («verifcación»): se desactivan con `fontFeatures: { liga: false }`. Con la fecha de creación fija, el mismo contenido da el mismo archivo (T3.4) |
+| PostgreSQL | Un `CHECK` cuyo resultado es nulo se acepta: con `estado = 'X' AND fecha > inicio`, una fila sin `fecha` pasa. Cada rama exige sus columnas con `IS NOT NULL`, y una división usa `NULLIF` (T10.3; la migración `20261209161937_historial_de_tickets_sin_nulos` corrigió los del historial de tickets) |
 
 **Antes de usar una API de Next.js 16, Prisma 7, Better Auth, pg-boss o FirmaGob, leer su documentación oficial vigente. No programar de memoria:** estas versiones cambiaron respecto de las anteriores.
 
@@ -355,7 +356,7 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | Permisos | Los fija la primera migración. En cada tabla y secuencia nueva, la aplicación puede leer, insertar y actualizar, pero no borrar filas. No puede crear tablas, ni siquiera temporales, ni borrarlas. Una tabla que necesite `DELETE` (por ejemplo, las sesiones de Better Auth) lo recibe en su propia migración. La semilla y el reinicio de la DEMO usan el usuario de migraciones |
 | Bitácora | El usuario de la aplicación solo puede insertar y leer en `evento_auditoria` y `registro_acceso`. Un disparador rechaza cualquier `UPDATE` o `DELETE` |
 | Migraciones | Siempre con `prisma migrate`. Nunca se edita una migración ya aplicada. Las migraciones destructivas se consultan antes |
-| SQL manual | Solo dentro de migraciones (extensiones, índices parciales, disparadores, columna `tsvector`, restricciones `CHECK`), en la búsqueda de documentos, siempre con parámetros, y en las utilidades de `tests/integracion/` que vacían la base de pruebas o comprueban permisos |
+| SQL manual | Solo dentro de migraciones (extensiones, índices parciales, disparadores, columna `tsvector`, restricciones `CHECK`), en la búsqueda de documentos, siempre con parámetros, en la lectura de la entrega de información al término (`src/server/entrega/base-de-datos.ts`, solo lectura: ver «Respaldo y recuperación») y en las utilidades de `tests/integracion/` que vacían la base de pruebas o comprueban permisos |
 | Desarrollo local | `pnpm db:levantar` levanta PostgreSQL 18.7 con Docker (`docker/compose.desarrollo.yml`) en el puerto 5433 de `127.0.0.1`, con las bases `giftcard` y `giftcard_pruebas`. Usa el 5433 para no chocar con un PostgreSQL instalado en el equipo. Ahí `giftcard_migraciones` puede crear bases, porque `prisma migrate dev` necesita una base sombra. Acepta 300 conexiones, porque hasta tres copias trabajan a la vez, y cada carril de trabajo en paralelo tiene sus bases `giftcard_cN` y `giftcard_cN_pruebas`, que crea `pnpm carril:preparar` (`.claude/rules/trabajo-en-paralelo.md`) |
 | Conexiones | Un grupo de conexiones por proceso, dimensionado para un servidor de 2 vCPU |
 | Zona horaria | La base guarda UTC. La conversión a hora de Chile ocurre al mostrar |

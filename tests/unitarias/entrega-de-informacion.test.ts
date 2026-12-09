@@ -78,6 +78,23 @@ describe('K.25 nombres de los archivos', () => {
       'documentos/sin-vinculo',
     );
   });
+
+  test('K.25 el respaldo de un gasto va a la carpeta de su rendición, y el adjunto de un ticket a la del ticket', () => {
+    const gasto = '0193b1c2-7d4e-7a00-8000-000000000001';
+    expect(
+      carpetaDelDocumento({ vinculos: [null, null, null, null, 'REN-2026-000001', gasto, null] }),
+    ).toBe('documentos/rendiciones/REN-2026-000001');
+    // El gasto nunca elige la carpeta: sin su rendición, el documento no tendría dónde ir.
+    expect(carpetaDelDocumento({ vinculos: [null, null, null, null, null, gasto, null] })).toBe(
+      'documentos/sin-vinculo',
+    );
+    expect(
+      carpetaDelDocumento({ vinculos: [null, null, null, null, 'REN-2026-000001', null, null] }),
+    ).toBe('documentos/rendiciones/REN-2026-000001');
+    expect(
+      carpetaDelDocumento({ vinculos: [null, null, null, null, null, null, 'TKT-2026-000001'] }),
+    ).toBe('documentos/tickets/TKT-2026-000001');
+  });
 });
 
 describe('K.24 literales del SQL', () => {

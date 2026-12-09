@@ -28,12 +28,12 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
-| I. Notificaciones, alertas y gestión documental | 9 | 8 | 1 | 0 |
+| I. Notificaciones, alertas y gestión documental | 9 | 7 | 2 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
-| K. Soporte técnico y niveles de servicio (SLA) | 27 | 18 | 9 | 0 |
+| K. Soporte técnico y niveles de servicio (SLA) | 27 | 4 | 23 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **78** | **52** | **0** |
-| Opcionales ofrecidas | 15 | 14 | 1 | 0 |
+| **Obligatorios** | **130** | **63** | **67** | **0** |
+| Opcionales ofrecidas | 15 | 13 | 2 | 0 |
 
 ## A. Requisitos generales
 
@@ -198,7 +198,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | K.22 | Mecanismos que aseguren integridad, disponibilidad y trazabilidad de los datos | Servicio | T1.6, T8.3 | Propuesta técnica | Construido | Huella SHA-256 de cada documento, que se comprueba al descargarlo; bitácora solo de inserción, con su cadena de huellas verificada cada día (`/auditoria/bitacora`); respaldos cifrados, autenticados y verificados al guardarlos (`docs/operacion/respaldo.md`, llegan a la DEMO al desplegar T8.3) | |
 | K.23 | Entrega íntegra de la información al término del contrato, sin costo adicional | Servicio | T10.4 | Propuesta técnica | Construido | `pnpm exportar-todo --destino <carpeta>` (`scripts/exportar-todo.ts`) genera la carpeta `entrega-aaaa-mm-dd-hhmm` con la base, los documentos, los reportes y las bitácoras, un `LEEME.txt` y la huella SHA-256 de cada archivo, sin reemplazar una entrega anterior; en el servidor, el servicio `entrega` (`docs/operacion/entrega-de-informacion.md`). Ensayo del 09/12/2026 en la base del carril 2; en la DEMO lo corre la persona después de desplegar T10.4. Borrador: `docs/oferta/propuesta-tecnica.md`, sección 7 | |
 | K.24 | Entrega de base de datos en formato interoperable | Servicio | T10.4 | Propuesta técnica | Construido | `base-de-datos/esquema-y-datos.sql`, que se carga en una base vacía de PostgreSQL con sus claves, restricciones e índices únicos, y un CSV por tabla (RFC 4180, UTF-8, nulo vacío y texto vacío entre comillas), sin las sesiones ni las credenciales. La prueba carga el SQL en un esquema vacío y compara con la base cada fila del SQL y de los CSV | |
-| K.25 | Entrega de documentación asociada a rendiciones y respaldos | Servicio | T10.4 | Propuesta técnica | Pendiente | Hoy cada documento va en la carpeta de su tarjeta, asignación, traspaso o lote de carga, con `documentos/indice.csv` y su huella comprobada (uno que falta o cambió queda marcado). Falta el vínculo a la rendición y al gasto, que llega con T4.3: la prueba exige sumarlo a `VINCULOS_DEL_DOCUMENTO` | |
+| K.25 | Entrega de documentación asociada a rendiciones y respaldos | Servicio | T10.4 | Propuesta técnica | Construido | `pnpm exportar-todo`: cada documento va en la carpeta de su tarjeta, asignación, traspaso, lote de carga, rendición o ticket (los respaldos de un gasto, en la de su rendición), con `documentos/indice.csv`, una columna por vínculo y su huella comprobada (uno que falta o cambió queda marcado). Pruebas «K.25 …» de `tests/integracion/entrega-de-informacion.test.ts` y `tests/unitarias/entrega-de-informacion.test.ts`. La corrida sobre la base de la DEMO queda para después del despliegue (T10.4) | |
 | K.26 | Entrega de reportes históricos | Servicio | T10.4 | Propuesta técnica | Construido | `reportes/`: cada reporte del catálogo, un archivo por año desde el primer registro, en Excel y en PDF con su fila «Total», y cada informe mensual de disponibilidad en PDF. H.4 a H.11 entran solos al sumarse al catálogo | |
 | K.27 | Entrega de bitácoras de auditoría y trazabilidad | Servicio | T10.4 | Propuesta técnica | Construido | `bitacoras/`: la bitácora de auditoría completa, el registro de accesos y los movimientos de las tarjetas, en CSV, con la cadena de la bitácora verificada al generar el paquete | |
 

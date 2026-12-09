@@ -22,7 +22,7 @@ Una carpeta `entrega-aaaa-mm-dd-hhmm`, con la hora de Chile en que se generó:
 | `base-de-datos/esquema-y-datos.sql` | La estructura y los datos de la base, en SQL de PostgreSQL | K.24 |
 | `base-de-datos/tablas/<tabla>.csv` | Un CSV por tabla, con el nombre de cada columna en la primera línea | K.24 |
 | `base-de-datos/tablas.csv` | Cuántas filas tiene cada tabla y qué columnas se omitieron | K.24 |
-| `documentos/<registro>/<identificador>/NN-<nombre>` | Cada documento, en la carpeta del registro al que pertenece: tarjetas, asignaciones, traspasos o lotes de carga | K.25 |
+| `documentos/<registro>/<identificador>/NN-<nombre>` | Cada documento, en la carpeta del registro al que pertenece: tarjetas, asignaciones, traspasos, lotes de carga, rendiciones o tickets. Los respaldos de un gasto van en la carpeta de su rendición, y el índice dice de qué gasto son | K.25 |
 | `documentos/indice.csv` | Cada documento con su registro, tipo, versión, estado, quién lo subió, cuándo, su huella y si coincide con ella | K.25 |
 | `reportes/<reporte>/<reporte>-<año>.xlsx` y `.pdf` | Cada reporte de la plataforma, un archivo por año desde el primer registro, con su fila «Total». Un año sin filas no genera archivo, y uno con más de 30.000 filas en Excel o 5.000 en PDF va en partes, con el total al final de la última | K.26 |
 | `reportes/disponibilidad/informe-de-disponibilidad-aaaa-mm.pdf` | Cada informe mensual de disponibilidad (K.15), con el contenido con que se generó | K.26 |
@@ -49,7 +49,7 @@ Formatos:
 
 Una prueba (`tests/integracion/entrega-de-informacion.test.ts`) exige que toda columna cuyo nombre termina como una credencial (`password`, `secret`, `token`, `pin`, `cvv`, `cvc`, `canje`, `backup_codes`) quede fuera: una columna así que agregue una tarea futura, por ejemplo la del segundo factor (T13.1), falla la prueba hasta que se excluya. La plataforma nunca guarda la clave, el PIN ni el código de canje de una tarjeta (`CLAUDE.md`, regla 9).
 
-Pendiente (K.25): hoy los documentos se vinculan a tarjetas, asignaciones, traspasos y lotes de carga. Cuando T4.3 vincule los respaldos a la rendición y al gasto, el índice suma sus columnas y sus carpetas: lo exige la misma prueba.
+Documentos (K.25): desde la integración del 09/12, el índice tiene una columna por cada vínculo del documento: tarjeta, asignación, traspaso, lote de carga, rendición, gasto y ticket. Un vínculo nuevo que agregue una tarea futura falla la prueba «K.25 todo campo de Documento que apunta a otro registro…» hasta que se sume a `VINCULOS_DEL_DOCUMENTO` (`src/server/entrega/documentos.ts`).
 
 ## 3. Generar el paquete en el servidor
 
