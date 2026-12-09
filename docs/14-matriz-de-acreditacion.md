@@ -150,7 +150,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | I.6 | Consulta histórica de documentos | Funcional | T8.1 | 18 | Pendiente | | |
 | I.7 | Asociación de documentos a cada rendición | Funcional | T4.1, T8.1 | 18 | Pendiente | | |
 | I.8 | Trazabilidad documental completa | Funcional | T8.2 | 18 | Pendiente | | |
-| I.9 | Respaldo de información durante el plazo contractual definido | Mixto | T8.3 | Propuesta técnica | Pendiente | | |
+| I.9 | Respaldo de información durante el plazo contractual definido | Mixto | T8.3 | Propuesta técnica | Construido | Respaldo diario cifrado y verificado, con retención de 35 días y un mensual por 24 meses, en la carpeta `respaldos/` del bucket (`respaldos-gcs.ts`, probado con un bucket de mentira); los documentos nunca se reemplazan (`ifGenerationMatch: 0`). Falta el bucket con versionado (persona) | |
 
 ## J. Crecimiento y escalabilidad
 
@@ -193,7 +193,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | K.17 | Mantenciones realizadas preferentemente fuera del horario laboral | Servicio | T10.3, T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 6.1 | |
 | K.18 | Mantenciones sin afectar la integridad de la información | Servicio | T8.3, T10.3 | Propuesta técnica | Construido | Cada despliegue toma un respaldo cifrado y verificado antes de aplicar las migraciones, y no despliega si no puede respaldar (`docs/operacion/despliegue.md`). Llega a la DEMO al desplegar T8.3 | |
 | K.19 | Mecanismos de respaldo y recuperación ante contingencias | Servicio | T8.3 | Propuesta técnica | Construido | `docker/demo/respaldar.sh`, `docker/demo/restaurar.sh` y la orden `respaldo` (`docs/operacion/respaldo.md` y `recuperacion.md`), con el ensayo de restauración del 09/12/2026. Llegan a la DEMO al desplegar T8.3 | |
-| K.20 | Respaldos periódicos de la información | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
+| K.20 | Respaldos periódicos de la información | Servicio | T8.3 | Propuesta técnica | Construido | Temporizador diario a las 02:00 de Chile (`docker/demo/giftcard-respaldo.timer`) y almacén de respaldos en el bucket (`respaldos-gcs.ts`, `docker/demo/respaldo.sh`, `compose.bucket.yml`), probado con un bucket de mentira. Sale del servidor cuando la persona entrega la credencial del bucket | |
 | K.21 | Procedimientos documentados de recuperación ante fallas | Servicio | T8.3 | Propuesta técnica | Construido | `docs/operacion/recuperacion.md`, con el ensayo de restauración del 09/12/2026 en el equipo de desarrollo. El ensayo en el servidor lo hace la persona al desplegar T8.3 | |
 | K.22 | Mecanismos que aseguren integridad, disponibilidad y trazabilidad de los datos | Servicio | T1.6, T8.3 | Propuesta técnica | Construido | Huella SHA-256 de cada documento, que se comprueba al descargarlo; bitácora solo de inserción, con su cadena de huellas verificada cada día (`/auditoria/bitacora`); respaldos cifrados, autenticados y verificados al guardarlos (`docs/operacion/respaldo.md`, llegan a la DEMO al desplegar T8.3) | |
 | K.23 | Entrega íntegra de la información al término del contrato, sin costo adicional | Servicio | T10.4 | Propuesta técnica | Pendiente | | |

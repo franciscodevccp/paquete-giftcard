@@ -8,7 +8,7 @@
 #
 # Los nombres de los respaldos cifrados los lista:
 #
-#   docker compose --file /srv/giftcard/compose.yml --profile respaldo run --rm -T respaldo listar
+#   bash /srv/giftcard/respaldo.sh listar
 #
 # Reemplaza la base completa por la del respaldo:
 # 1. Descifra el respaldo y verifica su huella (un volcado .dump se usa tal cual), y lo lee completo
@@ -47,7 +47,7 @@ if [[ "$NOMBRE" == *.dump ]]; then
   cp -- "$NOMBRE" "$volcado"
 else
   paso "Descifrado y verificación del respaldo $NOMBRE"
-  compose --profile respaldo run --rm -T respaldo leer "$NOMBRE" > "$volcado"
+  bash "$BASE/respaldo.sh" leer "$NOMBRE" > "$volcado"
   echo "El respaldo se descifró completo y coincide con su huella."
 fi
 compose exec -T db pg_restore --file=/dev/null < "$volcado"

@@ -66,6 +66,12 @@ read -rsp 'Clave de los respaldos: ' RESPALDO_CLAVE && export RESPALDO_CLAVE
 ENTORNO=demo ALMACEN_PROVEEDOR=local RESPALDO_RUTA_LOCAL="$HOME/respaldos-demo" pnpm respaldo leer 20261209T050000Z-diario --salida restaurar.dump
 ```
 
+Con el bucket, el mismo comando lee la carpeta `respaldos/` del bucket en lugar de una carpeta del equipo, con una clave JSON de una cuenta de servicio que pueda leerlo:
+
+```bash
+ENTORNO=demo ALMACEN_PROVEEDOR=gcs GCS_BUCKET=<nombre del bucket> GOOGLE_APPLICATION_CREDENTIALS="$HOME/gcs-respaldos.json" pnpm respaldo leer 20261209T050000Z-diario --salida restaurar.dump
+```
+
 `restaurar.dump` es el volcado sin cifrar: se restaura en una base de prueba con `pg_restore` y se borra al terminar (Git ignora los archivos `*.dump`).
 
 ## Servidor nuevo
@@ -75,7 +81,7 @@ Si se pierde el servidor de la DEMO. La tarea T14.4 completa este procedimiento 
 1. Preparar el servidor nuevo como en `despliegue.md`, «Primera vez en un servidor», hasta antes de desplegar.
 2. **Antes del primer despliegue**, agregar a `/srv/giftcard/.env` la clave de los respaldos del gestor de secretos, en una línea `RESPALDO_CLAVE=…`. Sin ella, el despliegue genera una clave nueva, que no lee los respaldos anteriores.
 3. Desplegar.
-4. Copiar los respaldos al volumen `respaldos` del servidor nuevo: los archivos `.cifrado` y `.json` del respaldo que se restaurará. Con el bucket, este paso no hace falta: el servidor nuevo lee el mismo bucket.
+4. Copiar los respaldos al volumen `respaldos` del servidor nuevo: los archivos `.cifrado` y `.json` del respaldo que se restaurará. Con el bucket, en vez de copiarlos se dejan su credencial y `RESPALDO_GCS_BUCKET` como en `respaldo.md`, «Pasos de la persona», paso 5: el servidor nuevo lee el mismo bucket.
 5. Restaurar con `--sin-respaldo-previo`, porque la base nueva solo tiene la semilla:
 
    ```bash

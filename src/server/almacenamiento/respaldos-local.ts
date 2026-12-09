@@ -4,14 +4,8 @@ import { link, mkdir, readdir, rm, stat, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
+import { esNombreDeRespaldo, exigirNombreDeRespaldo } from './nombres-de-respaldo';
 import type { AlmacenDeRespaldos } from './respaldos';
-
-/**
- * Nombres que acepta la carpeta: letras, dígitos, guiones y puntos, sin empezar con punto ni llevar
- * «..». Así ninguno sale de la carpeta, y los archivos temporales, que empiezan con punto, no se
- * listan.
- */
-const NOMBRE_SEGURO = /^[0-9A-Za-z][0-9A-Za-z._-]{0,199}$/;
 
 /**
  * Almacén de respaldos en una carpeta del disco: el de desarrollo, el de las pruebas y el de la
@@ -20,13 +14,7 @@ const NOMBRE_SEGURO = /^[0-9A-Za-z][0-9A-Za-z._-]{0,199}$/;
  */
 export function crearAlmacenDeRespaldosLocal(carpeta: string): AlmacenDeRespaldos {
   const raiz = resolve(carpeta);
-
-  const esValido = (nombre: string) => NOMBRE_SEGURO.test(nombre) && !nombre.includes('..');
-
-  function rutaDe(nombre: string): string {
-    if (!esValido(nombre)) throw new Error(`Nombre de archivo de respaldo inválido: ${nombre}`);
-    return join(raiz, nombre);
-  }
+  const rutaDe = (nombre: string) => join(raiz, exigirNombreDeRespaldo(nombre));
 
   return {
     async guardar(nombre, contenido) {
@@ -34,11 +22,15 @@ export function crearAlmacenDeRespaldosLocal(carpeta: string): AlmacenDeRespaldo
       await mkdir(raiz, { recursive: true });
       // Se escribe con un nombre temporal, que `listar` no muestra, y se publica completo.
       const temporal = join(raiz, `.${nombre}.${randomUUID()}.parcial`);
+      const escritura = createWriteStream(temporal, { flags: 'wx' });
       try {
-        await pipeline(contenido, createWriteStream(temporal, { flags: 'wx' }));
+        await pipeline(contenido, escritura);
         // `link` falla si el destino ya existe: un archivo guardado nunca se reemplaza.
         await link(temporal, destino);
       } finally {
+        // Si el contenido falla, `pipeline` termina antes de que se cierre el archivo. En Windows,
+        // un archivo abierto que se borra sigue en la carpeta hasta cerrarse: se espera el cierre.
+        if (!escritura.closed) await new Promise((cerrado) => escritura.once('close', cerrado));
         await rm(temporal, { force: true });
       }
     },
@@ -58,7 +50,7 @@ export function crearAlmacenDeRespaldosLocal(carpeta: string): AlmacenDeRespaldo
       }
       const archivos = [];
       for (const entrada of entradas) {
-        if (!entrada.isFile() || !esValido(entrada.name)) continue;
+        if (!entrada.isFile() || !esNombreDeRespaldo(entrada.name)) continue;
         const { size } = await stat(join(raiz, entrada.name));
         archivos.push({ nombre: entrada.name, bytes: size });
       }

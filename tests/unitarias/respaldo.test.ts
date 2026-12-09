@@ -6,12 +6,14 @@ import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 
 import { parse } from 'dotenv';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import type { AlmacenDeRespaldos } from '@/server/almacenamiento/respaldos';
 import {
-  crearAlmacenDeRespaldos,
-  type AlmacenDeRespaldos,
-} from '@/server/almacenamiento/respaldos';
+  crearAlmacenDeRespaldosGcs,
+  TAMANO_DEL_TROZO_DE_SUBIDA,
+  type BucketDeRespaldos,
+} from '@/server/almacenamiento/respaldos-gcs';
 import { crearAlmacenDeRespaldosLocal } from '@/server/almacenamiento/respaldos-local';
 import { ErrorDeEntorno } from '@/server/entorno';
 import {
@@ -34,6 +36,14 @@ import {
   verificarRespaldo,
 } from '@/server/respaldo/respaldos';
 import { respaldosVencidos, type RespaldoParaRetener } from '@/server/respaldo/retencion';
+
+// Las pruebas nunca llaman al servicio real: con ALMACEN_PROVEEDOR=gcs, el bucket del entorno es el
+// bucket de mentira que entrega cada prueba.
+const { bucketDelEntorno } = vi.hoisted(() => ({ bucketDelEntorno: vi.fn() }));
+vi.mock('@/server/almacenamiento/gcs', async (importarOriginal) => ({
+  ...(await importarOriginal<Record<string, unknown>>()),
+  bucketDelEntorno,
+}));
 
 const CLAVE = 'clave-de-las-pruebas-del-respaldo-de-la-base';
 const OTRA_CLAVE = 'otra-clave-de-las-pruebas-del-respaldo-de-la-base';
@@ -82,6 +92,65 @@ function conUnBitCambiado(contenido: Buffer, posicion: number): Buffer {
   const copia = Buffer.from(contenido);
   copia.writeUInt8(copia.readUInt8(posicion) ^ 0x01, posicion);
   return copia;
+}
+
+/**
+ * Un bucket en memoria con lo que usa el almacén de respaldos, que anota cada llamada, con la
+ * semántica de Google Cloud Storage: un objeto se publica solo cuando su subida termina, y la
+ * precondición `ifGenerationMatch: 0` rechaza la subida si el objeto ya existe.
+ */
+function bucketDeRespaldosDePrueba(objetosIniciales: Record<string, string> = {}) {
+  const objetos = new Map(
+    Object.entries(objetosIniciales).map(([clave, texto]) => [clave, Buffer.from(texto)]),
+  );
+  const llamadas: { metodo: string; clave: string; opciones?: unknown }[] = [];
+  const noExiste = () => new Error('404 No such object');
+  const bucket = {
+    file(clave: string) {
+      return {
+        createWriteStream(opciones: { preconditionOpts?: { ifGenerationMatch?: number } }) {
+          llamadas.push({ metodo: 'createWriteStream', clave, opciones });
+          const trozos: Buffer[] = [];
+          return new Writable({
+            write(trozo: Buffer, _codificacion, listo) {
+              trozos.push(Buffer.from(trozo));
+              listo();
+            },
+            final(listo) {
+              if (opciones.preconditionOpts?.ifGenerationMatch === 0 && objetos.has(clave)) {
+                listo(new Error('412 Precondition Failed'));
+                return;
+              }
+              objetos.set(clave, Buffer.concat(trozos));
+              listo();
+            },
+          });
+        },
+        createReadStream() {
+          llamadas.push({ metodo: 'createReadStream', clave });
+          const contenido = objetos.get(clave);
+          if (contenido) return Readable.from([contenido]);
+          return new Readable({
+            read() {
+              this.destroy(noExiste());
+            },
+          });
+        },
+        delete() {
+          llamadas.push({ metodo: 'delete', clave });
+          return objetos.delete(clave) ? Promise.resolve([{}]) : Promise.reject(noExiste());
+        },
+      };
+    },
+    getFiles(opciones: { prefix?: string }) {
+      llamadas.push({ metodo: 'getFiles', clave: opciones.prefix ?? '', opciones });
+      const archivos = [...objetos]
+        .filter(([clave]) => clave.startsWith(opciones.prefix ?? ''))
+        .map(([name, contenido]) => ({ name, metadata: { size: String(contenido.length) } }));
+      return Promise.resolve([archivos]);
+    },
+  } as unknown as BucketDeRespaldos;
+  return { bucket, objetos, llamadas };
 }
 
 describe('K.22 cifrado de los respaldos', () => {
@@ -452,10 +521,138 @@ describe('BASE almacén de respaldos en disco', () => {
     expect(await almacen.listar()).toEqual([]);
     expect(await crearAlmacenDeRespaldosLocal(join(carpeta, 'no-existe')).listar()).toEqual([]);
   });
+});
 
-  test('BASE el almacén en Google Cloud Storage todavía no existe y lo dice', async () => {
-    const enLaNube = crearAlmacenDeRespaldos({ proveedor: 'gcs', bucket: 'respaldos' });
-    await expect(enLaNube.listar()).rejects.toThrow('después de la tarea T4.1');
+describe('I.9 K.20 almacén de respaldos en el bucket', () => {
+  test('K.20 guarda cada respaldo en la carpeta respaldos/ del bucket y nunca reemplaza un objeto', async () => {
+    const { bucket, objetos, llamadas } = bucketDeRespaldosDePrueba();
+    let pedidos = 0;
+    const almacen = crearAlmacenDeRespaldosGcs(() => {
+      pedidos += 1;
+      return Promise.resolve(bucket);
+    });
+
+    await almacen.guardar('a.cifrado', enTrozos(Buffer.from('uno')));
+    expect(llamadas).toEqual([
+      {
+        metodo: 'createWriteStream',
+        clave: 'respaldos/a.cifrado',
+        opciones: {
+          resumable: true,
+          chunkSize: TAMANO_DEL_TROZO_DE_SUBIDA,
+          contentType: 'application/octet-stream',
+          preconditionOpts: { ifGenerationMatch: 0 },
+        },
+      },
+    ]);
+    // Trozos de 16 MiB: múltiplo de 256 KiB y al menos 8 MiB, como pide la biblioteca.
+    expect(TAMANO_DEL_TROZO_DE_SUBIDA % (256 * 1024)).toBe(0);
+    expect(TAMANO_DEL_TROZO_DE_SUBIDA).toBeGreaterThanOrEqual(8 * 1024 * 1024);
+    expect(objetos.get('respaldos/a.cifrado')?.toString()).toBe('uno');
+    expect((await juntar(almacen.leer('a.cifrado'))).toString()).toBe('uno');
+
+    // Con el mismo nombre, la precondición impide reemplazarlo.
+    await expect(almacen.guardar('a.cifrado', enTrozos(Buffer.from('otro')))).rejects.toThrow(
+      '412',
+    );
+    expect((await juntar(almacen.leer('a.cifrado'))).toString()).toBe('uno');
+
+    // El bucket se pidió una sola vez, al primer uso.
+    expect(pedidos).toBe(1);
+  });
+
+  test('K.20 una subida que se corta a mitad de camino no deja nada en el bucket', async () => {
+    const { bucket, objetos } = bucketDeRespaldosDePrueba();
+    const almacen = crearAlmacenDeRespaldosGcs(() => Promise.resolve(bucket));
+
+    async function* seCorta(): AsyncGenerator<Uint8Array> {
+      yield Buffer.from('una parte');
+      throw new Error('La entrada se cortó.');
+    }
+    await expect(almacen.guardar('b.cifrado', seCorta())).rejects.toThrow('La entrada se cortó.');
+    expect([...objetos.keys()]).toEqual([]);
+    expect(await almacen.listar()).toEqual([]);
+  });
+
+  test('K.20 lista y borra solo los respaldos de su carpeta, con su tamaño', async () => {
+    const { bucket } = bucketDeRespaldosDePrueba({
+      '2026/12/6f1d1c52-6a43-4c1e-9d1a-2a7c4f7e8b90': 'un documento',
+      'respaldos/': '',
+      'respaldos/sub/x.cifrado': 'en otra carpeta',
+      'respaldos/.a.cifrado.parcial': 'un archivo temporal',
+      'respaldos/a.cifrado': 'uno',
+      'respaldos/a.json': '{}',
+    });
+    const almacen = crearAlmacenDeRespaldosGcs(() => Promise.resolve(bucket));
+
+    expect(await almacen.listar()).toEqual([
+      { nombre: 'a.cifrado', bytes: 3 },
+      { nombre: 'a.json', bytes: 2 },
+    ]);
+
+    await almacen.borrar('a.json');
+    expect(await almacen.listar()).toEqual([{ nombre: 'a.cifrado', bytes: 3 }]);
+    await expect(almacen.borrar('a.json')).rejects.toThrow('404');
+    await expect(juntar(almacen.leer('a.json'))).rejects.toThrow('404');
+  });
+
+  test('K.20 rechaza los nombres que salen de su carpeta sin llamar al bucket', async () => {
+    const { bucket, llamadas } = bucketDeRespaldosDePrueba();
+    let pedidos = 0;
+    const almacen = crearAlmacenDeRespaldosGcs(() => {
+      pedidos += 1;
+      return Promise.resolve(bucket);
+    });
+
+    for (const nombre of ['../fuera', '..', 'a..b', '.oculto', 'a/b', 'a\\b', '']) {
+      await expect(almacen.guardar(nombre, enTrozos(Buffer.from('x'))), nombre).rejects.toThrow(
+        'Nombre de archivo de respaldo inválido',
+      );
+      expect(() => almacen.leer(nombre), nombre).toThrow('Nombre de archivo de respaldo inválido');
+      await expect(almacen.borrar(nombre), nombre).rejects.toThrow(
+        'Nombre de archivo de respaldo inválido',
+      );
+    }
+    expect({ pedidos, llamadas }).toEqual({ pedidos: 0, llamadas: [] });
+  });
+
+  test('I.9 K.20 K.22 el respaldo diario se guarda cifrado, se verifica y se retiene en el bucket', async () => {
+    const { bucket, objetos } = bucketDeRespaldosDePrueba();
+    const almacen = crearAlmacenDeRespaldosGcs(() => Promise.resolve(bucket));
+    const guardar = (volcado: Buffer, ahora: Date) =>
+      guardarRespaldo({
+        almacen,
+        clave: CLAVE,
+        tipo: 'diario',
+        volcado: enTrozos(volcado, [65_536]),
+        ahora: () => ahora,
+      });
+
+    const primeroDeEnero = (await guardar(volcadoDePrueba(10), new Date('2026-01-10T05:00:00Z')))
+      .ficha.nombre;
+    const vencido = (await guardar(volcadoDePrueba(10), new Date('2026-01-20T05:00:00Z'))).ficha
+      .nombre;
+    const volcado = volcadoDePrueba(5000);
+    const { ficha, borrados, conservados } = await guardar(volcado, AHORA);
+
+    expect({ borrados, conservados }).toEqual({ borrados: [vencido], conservados: 2 });
+    expect([...objetos.keys()].sort()).toEqual(
+      [primeroDeEnero, ficha.nombre].flatMap((nombre) => [
+        `respaldos/${nombre}.cifrado`,
+        `respaldos/${nombre}.json`,
+      ]),
+    );
+    // En el bucket queda cifrado y sin la clave.
+    const cifrado = objetos.get(`respaldos/${ficha.nombre}.cifrado`) ?? Buffer.alloc(0);
+    expect(sha256(cifrado)).toBe(ficha.cifrado.sha256);
+    expect(cifrado.includes(Buffer.from('GC-DEMO-0001'))).toBe(false);
+    expect(cifrado.includes(Buffer.from(CLAVE))).toBe(false);
+
+    await expect(
+      verificarRespaldo({ almacen, clave: CLAVE, nombre: ficha.nombre }),
+    ).resolves.toMatchObject({ nombre: ficha.nombre, ficha });
+    const leido = await juntar(leerRespaldo({ almacen, clave: CLAVE, nombre: ficha.nombre }));
+    expect(leido.equals(volcado)).toBe(true);
   });
 });
 
@@ -492,12 +689,21 @@ describe('K.19 variables del respaldo', () => {
     expect(problemas({ ...ejemplo, RESPALDO_RUTA_LOCAL: '' })).toEqual([
       'RESPALDO_RUTA_LOCAL: es obligatoria con ALMACEN_PROVEEDOR=local',
     ]);
+    // Con el bucket, su nombre y la credencial, como en el almacén de documentos.
     expect(problemas({ ...ejemplo, ALMACEN_PROVEEDOR: 'gcs' })).toEqual([
       'GCS_BUCKET: es obligatoria con ALMACEN_PROVEEDOR=gcs',
+      'GOOGLE_APPLICATION_CREDENTIALS: es obligatoria con ALMACEN_PROVEEDOR=gcs',
     ]);
-    expect(problemas({ ...ejemplo, ALMACEN_PROVEEDOR: 'gcs', GCS_BUCKET: 'respaldos' })).toEqual(
-      [],
-    );
+    const enElBucket = {
+      ...ejemplo,
+      ALMACEN_PROVEEDOR: 'gcs',
+      GCS_BUCKET: 'bucket-de-la-plataforma',
+      GOOGLE_APPLICATION_CREDENTIALS: '/run/secrets/gcs-respaldos',
+    };
+    expect(configuracionDeRespaldo(enElBucket)).toEqual({
+      clave: ejemplo.RESPALDO_CLAVE,
+      almacen: { proveedor: 'gcs', bucket: 'bucket-de-la-plataforma' },
+    });
   });
 
   test('K.19 fuera de desarrollo exige una clave propia, sin mostrar su valor', () => {
@@ -604,6 +810,49 @@ describe('K.19 órdenes del respaldo', () => {
     );
   });
 
+  test('K.19 K.20 con ALMACEN_PROVEEDOR=gcs guarda, lista y lee en la carpeta respaldos/ del bucket', async () => {
+    const { bucket, objetos } = bucketDeRespaldosDePrueba();
+    bucketDelEntorno.mockReset();
+    bucketDelEntorno.mockResolvedValue(bucket);
+    const enElBucket = {
+      variables: {
+        ENTORNO: 'demo',
+        ALMACEN_PROVEEDOR: 'gcs',
+        RESPALDO_CLAVE: CLAVE,
+        GCS_BUCKET: 'bucket-de-la-plataforma',
+        GOOGLE_APPLICATION_CREDENTIALS: '/run/secrets/gcs-respaldos',
+      },
+    };
+    const volcado = volcadoDePrueba();
+
+    const guardado = await orden(['guardar', 'diario'], {
+      ...enElBucket,
+      entrada: Readable.from([volcado]),
+    });
+    expect(guardado).toMatchObject({ codigo: 0, errores: '' });
+    expect(guardado.salida).toContain('Respaldo 20261209T050000Z-diario guardado y verificado.');
+    expect([...objetos.keys()].sort()).toEqual([
+      'respaldos/20261209T050000Z-diario.cifrado',
+      'respaldos/20261209T050000Z-diario.json',
+    ]);
+
+    const listado = await orden(['listar'], enElBucket);
+    expect(listado.salida).toMatch(
+      /20261209T050000Z-diario\s+09-12-2026 02:00\s+.+ KB\s+verificado/,
+    );
+    const leido = await orden(['leer', '20261209T050000Z-diario'], enElBucket);
+    expect(leido.codigo).toBe(0);
+    expect(leido.volcado.equals(volcado)).toBe(true);
+
+    // Cada orden pide el bucket de GCS_BUCKET, y en el disco no queda nada.
+    expect(bucketDelEntorno.mock.calls).toEqual([
+      ['bucket-de-la-plataforma'],
+      ['bucket-de-la-plataforma'],
+      ['bucket-de-la-plataforma'],
+    ]);
+    expect(await crearAlmacenDeRespaldosLocal(carpeta).listar()).toEqual([]);
+  });
+
   test('K.19 muestra el uso y termina con el código 2 si la orden no es válida', async () => {
     for (const argumentos of [
       [],
@@ -706,7 +955,9 @@ describe('K.18 K.20 scripts del servidor de la DEMO', () => {
   test('K.20 el despliegue instala el respaldo diario solo después de quedar sano', () => {
     const despliegue = leer('docker/demo/desplegar-en-servidor.sh');
     const pasos = posiciones(despliegue, [
-      'install -m 700 "$FUENTE/docker/demo/respaldar.sh" "$FUENTE/docker/demo/restaurar.sh" .',
+      'install -m 700 "$FUENTE/docker/demo/respaldar.sh" "$FUENTE/docker/demo/restaurar.sh"',
+      '"$FUENTE/docker/demo/respaldo.sh" .',
+      'install -m 644 "$FUENTE/docker/demo/compose.bucket.yml" compose.bucket.yml',
       'paso "Cambio de versión"',
       'sed -i "s/^VERSION=.*/VERSION=$VERSION/" .env',
       'paso "Respaldo diario"',
@@ -731,7 +982,7 @@ describe('K.18 K.20 scripts del servidor de la DEMO', () => {
     const pasos = posiciones(respaldo, [
       'pg_dump --username=postgres --format=custom giftcard > "$volcado"',
       'pg_restore --file=/dev/null < "$volcado"',
-      'run --rm -T respaldo guardar "$TIPO" < "$volcado"',
+      'bash "$BASE/respaldo.sh" guardar "$TIPO" < "$volcado"',
     ]);
     expect(pasos).toEqual([...pasos].sort((a, b) => a - b));
   });
@@ -740,7 +991,7 @@ describe('K.18 K.20 scripts del servidor de la DEMO', () => {
     const restauracion = leer('docker/demo/restaurar.sh');
     expect(restauracion).toContain('set -euo pipefail');
     const pasos = posiciones(restauracion, [
-      'run --rm -T respaldo leer "$NOMBRE" > "$volcado"',
+      'bash "$BASE/respaldo.sh" leer "$NOMBRE" > "$volcado"',
       'pg_restore --file=/dev/null < "$volcado"',
       'Escriba RESTAURAR para continuar',
       'bash "$BASE/respaldar.sh" manual',
@@ -761,5 +1012,34 @@ describe('K.18 K.20 scripts del servidor de la DEMO', () => {
     expect(servicio).toContain('read_only: true');
     expect(servicio).toContain('RESPALDO_CLAVE: ${RESPALDO_CLAVE:-}');
     expect(servicio).not.toContain('env_file');
+  });
+
+  test('K.20 con la credencial del bucket, los respaldos salen del servidor sin llegar a la base ni a los secretos de la aplicación', () => {
+    const ordenes = leer('docker/demo/respaldo.sh');
+    expect(ordenes).toContain('set -euo pipefail');
+    const pasos = posiciones(ordenes, [
+      'archivos=(--file "$BASE/compose.yml")',
+      'if [ -f "$BASE/gcs-respaldos.json" ]; then',
+      'archivos+=(--file "$BASE/compose.bucket.yml")',
+      'exec docker compose "${archivos[@]}" --profile respaldo run --rm -T respaldo "$@"',
+    ]);
+    expect(pasos).toEqual([...pasos].sort((a, b) => a - b));
+
+    const enElBucket = leer('docker/demo/compose.bucket.yml');
+    expect(enElBucket).toContain('ALMACEN_PROVEEDOR: gcs');
+    expect(enElBucket).toContain(
+      'GCS_BUCKET: ${RESPALDO_GCS_BUCKET:?falta RESPALDO_GCS_BUCKET en .env}',
+    );
+    expect(enElBucket).toContain('GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcs-respaldos');
+    expect(enElBucket).toContain('file: /srv/giftcard/gcs-respaldos.json');
+    // La red por omisión de Docker sale a internet; la base está solo en la red del proyecto.
+    expect(enElBucket).toContain('network_mode: bridge');
+    expect(enElBucket).not.toContain('networks:');
+    expect(enElBucket).not.toContain('env_file');
+    // Cambia solo el servicio `respaldo`, y su único secreto es la credencial del bucket.
+    expect([...enElBucket.matchAll(/^ {2}([\w-]+):$/gm)].map(([, clave]) => clave)).toEqual([
+      'respaldo',
+      'gcs-respaldos',
+    ]);
   });
 });
