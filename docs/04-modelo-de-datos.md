@@ -515,10 +515,11 @@ Los enlaces de recuperación de acceso son filas de `verification` (de Better Au
 | `TicketEvento` | `ticketId`, `tipo` (`CREACION`, `COMENTARIO`, `RESPUESTA`, `ASIGNACION`, `CAMBIO_NIVEL`, `RESOLUCION`, `CIERRE`, `REAPERTURA`), `autorId`, `contenido`, `estadoAnterior`, `estadoNuevo`, `valorAnterior`, `valorNuevo`, `fecha` |
 | `SlaNivel` | `nivel` (clave), `respuestaCantidad`, `respuestaUnidad` (`HORAS_HABILES`, `DIAS_HABILES`), `solucionCantidad`, `solucionUnidad`, `version`, `actualizadoPorId`, `actualizadoEn` |
 | `Feriado` | `fecha` única, `nombre`, `activo`, `version`, `creadoEn`, `actualizadoEn` |
-| `AvisoMantencion` | `titulo`, `mensaje`, `inicio`, `fin`, `publicadoEn`, `publicadoPorId`, `estado` (`PROGRAMADO`, `EN_CURSO`, `FINALIZADO`, `CANCELADO`), `autorizadoPor` |
-| `InformeDisponibilidad` | `anio`, `mes`, `porcentaje`, `minutosCaida`, `minutosMantencion`, `documentoId`, `publicadoEn` |
+| `AvisoMantencion` | `titulo`, `mensaje`, `inicio`, `fin`, `publicadoEn`, `publicadoPorId`, `fueraDePlazo`, `enHorarioLaboral`, `justificacion`, `autorizadaPor`, `autorizacionRegistradaEn`, `finalizadaEn`, `canceladoEn`, `motivoCancelacion`, `version`, `actualizadoEn`. El estado (`PROGRAMADO`, `EN_CURSO`, `FINALIZADO`, `CANCELADO`) no se guarda: sale de las fechas |
+| `ChequeoMonitor` | `minuto` (clave) |
+| `InformeDisponibilidad` | `anio` y `mes` únicos, `minutosDelMes`, `medidoDesde`, `minutosMedidos`, `minutosMantencion`, `minutosCaida`, `porcentajeCentesimas`, `cumpleMeta`, `contenido` (JSON), `huellaContenido`, `generadoEn`, `generadoPorId` |
 
-Requisitos K.3 a K.16.
+Requisitos K.3 a K.18.
 
 ### Ticket y TicketEvento (T10.1)
 
@@ -537,6 +538,12 @@ Requisitos K.3 a K.16.
 - **Feriado:** un día de Chile por fila (`fecha` única, guardada como fecha sin hora). La copia agrega los feriados nacionales iniciales que faltan. El nombre tiene de 3 a 100 caracteres, sin espacios al inicio ni al final (`CHECK`). La aplicación no borra filas ni cambia la fecha: solo el nombre, `activo`, la versión y `actualizadoEn` (privilegio por columna). Desactivado, el día vuelve a contar como hábil.
 - **Vencimientos del ticket:** `respuestaVenceEn` y `solucionVenceEn`, con la cantidad y la unidad del plazo con que se calcularon (`respuestaPlazoCantidad`, `respuestaPlazoUnidad`, `solucionPlazoCantidad`, `solucionPlazoUnidad`). Los seis van juntos o faltan juntos, vencen después del registro y sus cantidades van de 1 a 999 (`CHECK`). Faltan solo en un ticket registrado antes de T10.2, hasta que se reclasifique.
 - **Cumplimiento:** `cumplioRespuesta` dice si `primeraRespuestaEn` llegó a más tardar a `respuestaVenceEn`, y `cumplioSolucion` si `resueltoEn` llegó a más tardar a `solucionVenceEn`. Son nulos mientras falta alguna de las dos fechas, y la base exige que coincidan con ellas (`CHECK`).
+
+### Avisos de mantención y disponibilidad (T10.3)
+
+- **AvisoMantencion:** lo publica soporte con `soporte.publicar_avisos` de alcance nacional. La ventana (`inicio` y `fin`) empieza después de la publicación y dura hasta 72 horas (supuesto), y no cambia (privilegio por columna): para moverla, se cancela el aviso y se publica otro. `fueraDePlazo` dice si se publicó con menos de 48 horas de anticipación (RN-122), y la base lo comprueba con `publicadoEn` e `inicio`. `enHorarioLaboral` dice si la ventana toca el horario de atención de soporte (K.17). Con cualquiera de las dos marcas, la justificación es obligatoria (`CHECK`). `autorizadaPor` guarda quién autorizó la mantención en el Servicio y cómo, y se registra antes del inicio (`CHECK`). El estado sale de las fechas: Cancelada si tiene `canceladoEn`, Finalizada si tiene `finalizadaEn` o ya pasó su fin, En curso desde su inicio y Programada antes. Se cancela antes del inicio, con motivo, y se finaliza mientras está en curso, no las dos cosas (`CHECK`). La aplicación cambia solo la autorización, la cancelación, el fin real, la versión y `actualizadoEn`, y no borra avisos.
+- **ChequeoMonitor:** un minuto por fila, sin segundos (`CHECK`). `/api/salud` lo inserta cuando la consulta trae el token del monitor y la base responde. Solo de inserción.
+- **InformeDisponibilidad:** uno por mes de Chile, que no cambia ni se borra. Guarda los minutos del mes, desde cuándo hubo medición, los minutos medidos, los de mantención avisada y autorizada y los de caída; la disponibilidad en centésimas de punto truncadas y si cumple la meta de 99 %, que la base comprueba con esos minutos (`CHECK`); y el `contenido` del informe tal como se imprime, con su huella SHA-256. El PDF se arma con ese contenido al descargarlo: no ocupa el almacén de documentos. `generadoPorId` es nulo cuando lo generó la plataforma.
 
 ---
 

@@ -314,7 +314,7 @@ Cómo funciona (T0.6):
 | `totales.verificar` | Diaria, 01:00 | Compara los totales guardados con el cálculo desde cero |
 | `auditoria.verificar_cadena` | Diaria, 01:30 | Verifica la cadena de huellas de la bitácora (T1.6). Deja el resultado en `ejecucion_tarea` y, si la cadena está alterada, un error en el registro |
 | `respaldo.diario` | Diaria, 02:00 | Respaldo cifrado de la base hacia el almacén de respaldos. No la corre este proceso: la lanza el temporizador del servidor, porque `pg_dump` corre en el contenedor de la base (T8.3, «Respaldo y recuperación») |
-| `disponibilidad.informe` | Día 1 de cada mes | Genera el informe mensual |
+| `disponibilidad.informe` | Día 1 de cada mes, 00:30 | Genera el informe mensual del mes anterior, si no existe (T10.3) |
 | `demo.reiniciar` | Diaria, 03:00, solo en DEMO | Restaura los datos ficticios |
 
 Las horas son de Chile continental. Toda tarea debe poder ejecutarse dos veces sin duplicar efectos.
@@ -383,7 +383,7 @@ Reglas de despliegue:
 4. Cloudflare en modo de cifrado completo y estricto. El servidor solo acepta tráfico web.
 5. Si el VPS ya usa otro mecanismo de despliegue (el de la demo anterior), se mantiene ese mecanismo y se adapta este documento.
 
-`/api/salud` responde el estado de la aplicación y de la base de datos. Un monitor externo, alojado fuera del servidor, la consulta cada minuto. De ahí sale el informe mensual de disponibilidad (K.14, K.15).
+`/api/salud` responde el estado de la aplicación y de la base de datos. Un monitor externo, alojado fuera del servidor, la consulta cada minuto. De ahí sale el informe mensual de disponibilidad (K.14, K.15): desde T10.3, la consulta con el token del monitor guarda su minuto en `chequeo_monitor`, y esa escritura es la comprobación de la base.
 
 Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 

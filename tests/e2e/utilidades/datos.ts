@@ -225,3 +225,18 @@ export function diaSinFeriado(anio: number): string {
 export function prepararTicketDemo(): void {
   preparar(['ticket-demo']);
 }
+
+/** El primer mes sin informe de disponibilidad desde enero de `anio`, «aaaa-mm» (T10.3). */
+export function mesSinInforme(anio: number): string {
+  return preparar(['mes-sin-informe', String(anio)]).trim();
+}
+
+/** Un aviso de mantención autorizado y en curso, a nombre de la cuenta (T10.3). Devuelve su id. */
+export function prepararAvisoEnCurso(correo: string, titulo: string): string {
+  return preparar(['aviso-en-curso', correo, titulo]).trim();
+}
+
+/** Saca de la franja el aviso con ese título, si sigue vigente: lo cancela o lo finaliza (T10.3). */
+export function retirarAvisoDePrueba(correo: string, titulo: string): void {
+  preparar(['retirar-aviso', correo, titulo]);
+}

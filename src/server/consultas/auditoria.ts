@@ -32,6 +32,7 @@ import {
   obtenerProveedor,
 } from './catalogos-de-adquisicion';
 import { obtenerEstado } from './estados';
+import { obtenerAviso } from './mantenciones';
 import { obtenerFeriado, obtenerNivelDeServicio } from './niveles-de-servicio';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
@@ -650,4 +651,16 @@ export async function historialDeFeriado(
   if (!feriado) return null;
   const eventos = await historialDe([{ tipo: 'Feriado', ids: [feriado.id] }], parametros);
   return { registro: feriado, ...eventos };
+}
+
+/** Historial de un aviso de mantención, o null si no existe o el usuario no administra los avisos. */
+export async function historialDeAviso(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const aviso = await obtenerAviso(usuario, id);
+  if (!aviso) return null;
+  const eventos = await historialDe([{ tipo: 'AvisoMantencion', ids: [aviso.id] }], parametros);
+  return { registro: aviso, ...eventos };
 }

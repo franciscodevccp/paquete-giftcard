@@ -93,7 +93,10 @@ model User {
   eventosDeTickets           TicketEvento[] @relation("EventosDeTickets")
 
   /// Niveles de servicio cuyos plazos cambió (T10.2).
-  nivelesDeServicioActualizados SlaNivel[] @relation("NivelesDeServicioActualizados")
+  nivelesDeServicioActualizados SlaNivel[]              @relation("NivelesDeServicioActualizados")
+  /// Avisos de mantención que publicó e informes de disponibilidad que generó (T10.3).
+  avisosDeMantencionPublicados  AvisoMantencion[]       @relation("AvisosDeMantencionPublicados")
+  informesDeDisponibilidad      InformeDisponibilidad[] @relation("InformesDeDisponibilidadGenerados")
 
   cargo             String?
   /// Unidad principal (T1.5): administrarlo exige `admin.usuarios` sobre ella. La CLI la declara como
@@ -1246,6 +1249,83 @@ model Feriado {
   actualizadoEn DateTime? @map("actualizado_en") @db.Timestamptz(3)
 
   @@map("feriado")
+}
+
+/// Aviso de mantención programada (K.16, K.17; RN-122 y RN-123; T10.3). Lo publica soporte con
+/// `soporte.publicar_avisos` nacional, y se muestra a todos los usuarios en la franja superior
+/// mientras está programado o en curso. El estado no se guarda: sale de las fechas
+/// (src/lib/mantenciones.ts). La ventana avisada no cambia (privilegio por columna), y ningún aviso
+/// se borra: se cancela con motivo.
+model AvisoMantencion {
+  id                       String    @id @default(uuid(7)) @db.Uuid
+  /// De 5 a 150 caracteres (`CHECK`).
+  titulo                   String
+  /// Lo que se dice a los usuarios: de 10 a 500 caracteres (`CHECK`).
+  mensaje                  String
+  /// Ventana avisada, en el futuro al publicarla: el fin llega hasta 72 horas después del inicio.
+  inicio                   DateTime  @db.Timestamptz(3)
+  fin                      DateTime  @db.Timestamptz(3)
+  publicadoEn              DateTime  @default(now()) @map("publicado_en") @db.Timestamptz(3)
+  publicadoPorId           String    @map("publicado_por_id") @db.Uuid
+  publicadoPor             User      @relation("AvisosDeMantencionPublicados", fields: [publicadoPorId], references: [id])
+  /// Publicado con menos de 48 horas de anticipación (RN-122). La base lo comprueba (`CHECK`).
+  fueraDePlazo             Boolean   @map("fuera_de_plazo")
+  /// La ventana toca el horario laboral (K.17): de lunes a viernes, en el horario de soporte.
+  enHorarioLaboral         Boolean   @map("en_horario_laboral")
+  /// Por qué se publica fuera de plazo o en horario laboral: obligatoria en esos casos (`CHECK`).
+  justificacion            String?
+  /// Quién autorizó la mantención en el Servicio, y cómo, con la fecha en que se registró. Sin
+  /// autorización, el tiempo de la mantención cuenta como no disponible.
+  autorizadaPor            String?   @map("autorizada_por")
+  autorizacionRegistradaEn DateTime? @map("autorizacion_registrada_en") @db.Timestamptz(3)
+  /// Fin real, cuando soporte la finaliza antes del fin avisado.
+  finalizadaEn             DateTime? @map("finalizada_en") @db.Timestamptz(3)
+  /// Cancelación antes del inicio, con su motivo.
+  canceladoEn              DateTime? @map("cancelado_en") @db.Timestamptz(3)
+  motivoCancelacion        String?   @map("motivo_cancelacion")
+  version                  Int       @default(0)
+  actualizadoEn            DateTime? @map("actualizado_en") @db.Timestamptz(3)
+
+  @@index([fin])
+  @@index([inicio])
+  @@map("aviso_mantencion")
+}
+
+/// Minuto en que la plataforma respondió al monitor externo (K.14, K.15; T10.3): `/api/salud` lo
+/// registra cuando la consulta trae el token del monitor. Solo de inserción.
+model ChequeoMonitor {
+  minuto DateTime @id @db.Timestamptz(3)
+
+  @@map("chequeo_monitor")
+}
+
+/// Informe mensual de disponibilidad (K.15; T10.3): uno por mes de Chile, que genera el día 1 la tarea
+/// `disponibilidad.informe` o soporte con «Generar informe». Guarda las cifras y los textos del PDF,
+/// que se arma al descargarlo. No se modifica ni se borra.
+model InformeDisponibilidad {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  anio                 Int
+  /// De 1 a 12.
+  mes                  Int
+  minutosDelMes        Int       @map("minutos_del_mes")
+  /// Desde cuándo hay medición en el mes; nulo si el monitor no respondió en él.
+  medidoDesde          DateTime? @map("medido_desde") @db.Timestamptz(3)
+  minutosMedidos       Int       @map("minutos_medidos")
+  minutosMantencion    Int       @map("minutos_mantencion")
+  minutosCaida         Int       @map("minutos_caida")
+  /// Disponibilidad en centésimas de punto, truncada (9.973 es 99,73 %); nula sin medición.
+  porcentajeCentesimas Int?      @map("porcentaje_centesimas")
+  cumpleMeta           Boolean?  @map("cumple_meta")
+  /// Textos del informe tal como se imprimen, y el SHA-256 de su JSON canónico.
+  contenido            Json
+  huellaContenido      String    @map("huella_contenido")
+  generadoEn           DateTime  @default(now()) @map("generado_en") @db.Timestamptz(3)
+  /// Quién lo generó; nulo cuando lo generó la plataforma.
+  generadoPorId        String?   @map("generado_por_id") @db.Uuid
+  generadoPor          User?     @relation("InformesDeDisponibilidadGenerados", fields: [generadoPorId], references: [id])
+
+  @@unique([anio, mes])
+  @@map("informe_disponibilidad")
 }
 
 // 10. Configuración (T1.7)

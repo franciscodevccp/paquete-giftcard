@@ -71,7 +71,8 @@ export function CampoTexto<T extends FieldValues>({
   autoComplete,
   modoDeEntrada,
 }: CampoBase<T> & {
-  tipo?: 'text' | 'email' | 'tel' | 'number' | 'date' | 'time' | 'password';
+  tipo?:
+    'text' | 'email' | 'tel' | 'number' | 'date' | 'time' | 'password' | 'datetime-local' | 'month';
   autoComplete?: string;
   /** Teclado que muestra el teléfono, por ejemplo `numeric` para un número escrito como texto. */
   modoDeEntrada?: 'numeric' | 'decimal';

@@ -65,6 +65,12 @@ export const ACCIONES_DE_LA_BITACORA = {
   RESOLVER: 'Resolver',
   CERRAR: 'Cerrar',
   REABRIR: 'Reabrir',
+  PUBLICAR_AVISO: 'Publicar aviso',
+  REGISTRAR_AUTORIZACION: 'Registrar autorización',
+  CANCELAR_AVISO: 'Cancelar aviso',
+  FINALIZAR_MANTENCION: 'Finalizar mantención',
+  GENERAR_INFORME: 'Generar informe',
+  DESCARGAR_INFORME: 'Descargar informe',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -112,6 +118,8 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Ticket: { nombre: 'Ticket', ficha: '/soporte' },
   NivelDeServicio: { nombre: 'Nivel de servicio', ficha: '/administracion/niveles-de-servicio' },
   Feriado: { nombre: 'Feriado', ficha: '/administracion/feriados' },
+  AvisoMantencion: { nombre: 'Aviso de mantención', ficha: '/administracion/avisos' },
+  InformeDisponibilidad: { nombre: 'Informe de disponibilidad' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -293,6 +301,17 @@ const CAMPOS: Record<string, string> = {
   venceSolucion: 'Vencimiento de la solución',
   respuesta: 'Plazo de respuesta',
   solucion: 'Plazo de solución',
+  inicio: 'Inicio',
+  fin: 'Fin',
+  fueraDePlazo: 'Fuera de plazo',
+  enHorarioLaboral: 'En horario laboral',
+  justificacion: 'Justificación',
+  autorizadaPor: 'Autorizada por',
+  finalizadaEn: 'Finalizada',
+  mes: 'Mes',
+  disponibilidad: 'Disponibilidad',
+  minutosSinRespuesta: 'Minutos sin respuesta',
+  minutosEnMantencion: 'Minutos en mantención',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

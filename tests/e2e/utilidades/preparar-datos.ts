@@ -18,6 +18,9 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts soporte <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts ticket <correo> <título>
  *   tsx tests/e2e/utilidades/preparar-datos.ts ticket-demo
+ *   tsx tests/e2e/utilidades/preparar-datos.ts mes-sin-informe <año>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts aviso-en-curso <correo> <título>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts retirar-aviso <correo> <título>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
@@ -52,6 +55,11 @@
  * esa contraseña (T10.1). `ticket` registra con el servicio real, a nombre de la cuenta, un ticket
  * de nivel Medio y escribe su folio. `ticket-demo` deja el caso C-15, el ticket `TKT-DEMO-0001` «En
  * atención» y de nivel Alto (docs/09-datos-demo.md), si no existe: lo comparten todas las corridas.
+ * `mes-sin-informe` escribe el primer mes sin informe de disponibilidad desde enero de ese año
+ * («aaaa-mm»), para que la prueba lo genere (T10.3): los informes no se borran. `aviso-en-curso` deja,
+ * a nombre de la cuenta, un aviso de mantención autorizado que empezó hace una hora y termina en dos,
+ * y escribe su id. `retirar-aviso` saca de la franja el aviso con ese título, con el servicio real a
+ * nombre de la cuenta: lo cancela si está programado o lo finaliza si está en curso.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -66,6 +74,7 @@ import { db } from '../../../src/server/db';
 import { cargarContexto } from '../../../src/server/permisos/contexto';
 import { crearAsignacion } from '../../../src/server/servicios/asignaciones';
 import { registrarEntrega } from '../../../src/server/servicios/entregas';
+import { cancelarAviso, finalizarMantencion } from '../../../src/server/servicios/mantenciones';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
 import {
   asignarTicket,
@@ -898,6 +907,65 @@ async function prepararTicketDemo(): Promise<void> {
   );
 }
 
+const UNA_HORA = 60 * 60 * 1000;
+
+/**
+ * Un aviso de mantención ya en curso, autorizado, a nombre de la cuenta (T10.3). La plataforma no
+ * publica avisos de una ventana que ya empezó: se inserta como habría quedado al publicarlo dos horas
+ * antes, con menos de 48 horas de anticipación y su justificación.
+ */
+async function prepararAvisoEnCurso(correo: string, titulo: string): Promise<string> {
+  const cuenta = await db.user.findUniqueOrThrow({
+    where: { email: correo },
+    select: { id: true },
+  });
+  const ahora = Date.now();
+  const publicadoEn = new Date(ahora - 2 * UNA_HORA);
+  const { id } = await db.avisoMantencion.create({
+    data: {
+      titulo,
+      mensaje: 'La plataforma puede responder con lentitud mientras dura la mantención.',
+      publicadoEn,
+      publicadoPorId: cuenta.id,
+      inicio: new Date(ahora - UNA_HORA),
+      fin: new Date(ahora + 2 * UNA_HORA),
+      fueraDePlazo: true,
+      enHorarioLaboral: false,
+      justificacion: 'Mantención de una prueba de extremo a extremo.',
+      autorizadaPor: 'Jefatura de TI del Servicio, prueba de extremo a extremo',
+      autorizacionRegistradaEn: publicadoEn,
+    },
+    select: { id: true },
+  });
+  return id;
+}
+
+/** Saca de la franja el aviso vigente con ese título: lo cancela o lo finaliza (T10.3). */
+async function retirarAviso(correo: string, titulo: string): Promise<void> {
+  const ahora = new Date();
+  const aviso = await db.avisoMantencion.findFirst({
+    where: { titulo, canceladoEn: null, finalizadaEn: null, fin: { gt: ahora } },
+    select: { id: true, version: true, inicio: true },
+  });
+  if (!aviso) return;
+  if (aviso.inicio > ahora) {
+    await comoLaCuenta(correo, { modulo: 'soporte', accion: 'CANCELAR_AVISO' }, (ctx) =>
+      cancelarAviso(
+        {
+          id: aviso.id,
+          version: aviso.version,
+          motivo: 'Lo retira la prueba de extremo a extremo al terminar.',
+        },
+        ctx,
+      ),
+    );
+    return;
+  }
+  await comoLaCuenta(correo, { modulo: 'soporte', accion: 'FINALIZAR_MANTENCION' }, (ctx) =>
+    finalizarMantencion({ id: aviso.id, version: aviso.version }, ctx),
+  );
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -964,6 +1032,38 @@ async function principal([comando, correo, ...resto]: string[]) {
       nivel: nivel as NivelDeTicket,
     });
     process.stdout.write(folio);
+    return;
+  }
+
+  if (comando === 'mes-sin-informe') {
+    // Un mes sin informe desde enero de ese año, para que la prueba lo genere (T10.3). Los informes
+    // no se borran: cada corrida toma el mes siguiente.
+    const anio = Number(correo);
+    if (!Number.isInteger(anio) || anio < 2000 || anio > 2020) throw new Error('Año inválido');
+    const tomados = new Set(
+      (
+        await db.informeDisponibilidad.findMany({
+          where: { anio: { gte: anio } },
+          select: { anio: true, mes: true },
+        })
+      ).map((informe) => informe.anio * 100 + informe.mes),
+    );
+    for (let numero = anio * 12; numero < 2025 * 12; numero += 1) {
+      const [anioDelMes, mes] = [Math.floor(numero / 12), (numero % 12) + 1];
+      if (!tomados.has(anioDelMes * 100 + mes)) {
+        process.stdout.write(`${anioDelMes}-${String(mes).padStart(2, '0')}`);
+        return;
+      }
+    }
+    throw new Error('No quedan meses sin informe');
+  }
+
+  if (comando === 'aviso-en-curso' || comando === 'retirar-aviso') {
+    const [titulo] = resto;
+    if (!titulo) throw new Error('Falta el título');
+    if (comando === 'aviso-en-curso')
+      process.stdout.write(await prepararAvisoEnCurso(correo, titulo));
+    else await retirarAviso(correo, titulo);
     return;
   }
 

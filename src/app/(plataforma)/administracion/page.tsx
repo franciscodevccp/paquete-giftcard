@@ -90,6 +90,14 @@ const SECCIONES: readonly {
     permiso: 'admin.parametros',
     nacional: true,
   },
+  {
+    titulo: 'Avisos de mantención',
+    descripcion:
+      'Publicar las mantenciones con 48 horas de anticipación, registrar su autorización y finalizarlas.',
+    ruta: '/administracion/avisos',
+    permiso: 'soporte.publicar_avisos',
+    nacional: true,
+  },
 ];
 
 /** Administración: entrada a las secciones que permite el perfil del usuario. */

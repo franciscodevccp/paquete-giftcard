@@ -6,6 +6,7 @@ import { FranjaAviso } from '@/components/estructura/franja-aviso';
 import { MenuLateral } from '@/components/estructura/menu-lateral';
 import { rutasVisibles } from '@/components/estructura/menu-principal';
 import { PieDePagina } from '@/components/estructura/pie-de-pagina';
+import { FranjaDeMantenciones } from '@/components/soporte/franja-de-mantenciones';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { resumenDeNotificaciones } from '@/server/consultas/alertas';
@@ -24,7 +25,8 @@ const COOKIE_DEL_MENU = 'sidebar_state';
  * Exige una sesión válida (T1.1). src/proxy.ts ya la exige en cada petición; esta comprobación
  * cubre además las precargas de enlaces, que no pasan por el proxy. El menú muestra solo las
  * entradas que permiten los roles del usuario (T1.4), y la barra superior, la campana de
- * notificaciones a quien ve las alertas (T7.2).
+ * notificaciones a quien ve las alertas (T7.2). La franja de mantención muestra los avisos
+ * vigentes a todos (T10.3, RN-123).
  */
 export default async function EstructuraDeLaPlataforma({
   children,
@@ -47,6 +49,7 @@ export default async function EstructuraDeLaPlataforma({
           {ENTORNO === 'demo' && (
             <FranjaAviso tipo="demo">Ambiente de demostración con datos ficticios</FranjaAviso>
           )}
+          <FranjaDeMantenciones conEnlace />
           <BarraSuperior
             nombrePlataforma={NEXT_PUBLIC_NOMBRE_PLATAFORMA}
             nombreUsuario={sesion.usuario.nombre}
