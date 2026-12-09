@@ -971,8 +971,6 @@ async function principal([comando, correo, ...resto]: string[]) {
     await prepararCargaDemo();
     return;
   }
-  if (!correo) throw new Error('Falta el correo o el sufijo');
-
   if (comando === 'ticket-demo') {
     await prepararTicketDemo();
     return;

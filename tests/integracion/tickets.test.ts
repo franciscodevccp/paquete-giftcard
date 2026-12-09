@@ -1484,4 +1484,33 @@ describe('K.7 restricciones de la base', () => {
     expect(await db.ticket.count()).toBe(1);
     expect(await db.ticketEvento.count()).toBe(1);
   });
+
+  test('K.7 la base rechaza una solución, un cierre o una reapertura sin el estado que cambian, y una reclasificación sin sus niveles', async () => {
+    const ticket = await registrar(ana);
+    // Un CHECK cuyo resultado es nulo se acepta: sin IS NOT NULL en cada rama, estos eventos pasaban.
+    const evento = { ticketId: ticket.id, autorId: mesa.id, contenido: MOTIVO, fecha: T0 };
+    for (const tipo of ['RESOLUCION', 'CIERRE', 'REAPERTURA'] as const) {
+      await expect(db.ticketEvento.create({ data: { ...evento, tipo } })).rejects.toThrow(
+        /ticket_evento_cambio_de_estado/,
+      );
+    }
+    for (const niveles of [{}, { valorAnterior: 'ALTO' }, { valorNuevo: 'MEDIO' }]) {
+      await expect(
+        db.ticketEvento.create({ data: { ...evento, tipo: 'CAMBIO_NIVEL', ...niveles } }),
+      ).rejects.toThrow(/ticket_evento_valores/);
+    }
+    // Con sus columnas, los mismos eventos se guardan.
+    await db.ticketEvento.create({
+      data: { ...evento, tipo: 'CAMBIO_NIVEL', valorAnterior: 'ALTO', valorNuevo: 'MEDIO' },
+    });
+    await db.ticketEvento.create({
+      data: {
+        ...evento,
+        tipo: 'RESOLUCION',
+        estadoAnterior: 'EN_ATENCION',
+        estadoNuevo: 'RESUELTO',
+      },
+    });
+    expect(await db.ticketEvento.count({ where: { ticketId: ticket.id } })).toBe(3);
+  });
 });
