@@ -4,6 +4,8 @@
 # - VERSION: commit desplegado; lo actualiza el despliegue.
 # - POSTGRES_PASSWORD, GIFTCARD_MIGRACIONES_CLAVE, GIFTCARD_APP_CLAVE, GIFTCARD_TRABAJOS_CLAVE: claves
 #   de la base.
+# - RESPALDO_CLAVE: clave con que se cifran los respaldos de la base (docs/operacion/respaldo.md). La
+#   genera el despliegue y la recibe solo el servicio `respaldo`.
 # La configuración de la aplicación está en /srv/giftcard/aplicacion.env. El proceso de trabajos usa
 # la misma, más su propia conexión a las colas. La semilla usa además /srv/giftcard/semilla.env.
 #
@@ -128,6 +130,32 @@ services:
       retries: 3
       start_period: 30s
 
+  # Respaldo de la base (docs/operacion/respaldo.md): la misma imagen con otro comando. No queda
+  # corriendo: lo ejecutan respaldar.sh, que le entrega el volcado por la entrada estándar, y
+  # restaurar.sh. Cifra, guarda, verifica y retiene los respaldos; no se conecta a la base.
+  # Mientras no exista el bucket (T4.1), el almacén de respaldos es el volumen `respaldos`, y el
+  # servicio no tiene red ni recibe los secretos de la aplicación: solo la clave de los respaldos.
+  respaldo:
+    image: giftcard-demo:${VERSION:?falta VERSION en .env}
+    profiles: ['respaldo']
+    entrypoint: ['node', 'respaldo.mjs']
+    environment:
+      ENTORNO: demo
+      ALMACEN_PROVEEDOR: local
+      RESPALDO_CLAVE: ${RESPALDO_CLAVE:-}
+      RESPALDO_RUTA_LOCAL: /datos/respaldos
+    volumes:
+      - respaldos:/datos/respaldos
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 256m
+
 volumes:
   datos:
   almacen:
+  respaldos:

@@ -134,9 +134,10 @@ describe('B.3 B.4 textos de la auditoría', () => {
       ...['centroDeResponsabilidad', 'responsable', 'finalidad', 'beneficiarios', 'aCargoDe'],
       ...['fechaDeEntrega', 'entregadoPor', 'recibidoPor', 'plazoDeRendicion'],
       ...['recepcionConfirmada', 'documento', 'codigoDeVerificacion', 'huellaDelContenido'],
-      'verificacion',
+      ...['verificacion', 'tipoDocumental', 'tipoDeArchivo', 'tamanoEnBytes', 'origenDelArchivo'],
       ...['canalPlataforma', 'canalCorreo', 'alResponsable', 'rolesDestinatarios'],
       'notificaciones',
+      ...['titulo', 'nivel', 'categoria'],
       ...['preferencias', 'destinatario'],
     ];
     const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});

@@ -87,6 +87,10 @@ model User {
   reglasDeAlertaActualizadas ReglaAlerta[]  @relation("ReglasDeAlertaActualizadas")
   alertasComoResponsable     Alerta[]       @relation("AlertasDelResponsable")
   notificaciones             Notificacion[] @relation("NotificacionesRecibidas")
+  /// Tickets de soporte que registró o que atiende, y eventos de su historial que hizo (T10.1).
+  ticketsRegistrados         Ticket[]       @relation("TicketsRegistrados")
+  ticketsAtendidos           Ticket[]       @relation("ResponsableDelTicket")
+  eventosDeTickets           TicketEvento[] @relation("EventosDeTickets")
 
   /// Sus preferencias de notificación y los correos que se le enviaron (T7.3).
   preferenciasDeNotificacion PreferenciaNotificacion[] @relation("PreferenciasDeNotificacion")
@@ -208,6 +212,8 @@ model UnidadOrganizacional {
   beneficiarios         Beneficiario[]
   /// Alertas de los registros de esta unidad (T7.1).
   alertas               Alerta[]
+  /// Tickets de soporte registrados por usuarios de esta unidad (T10.1).
+  tickets               Ticket[]
 
   @@index([padreId])
   @@index([ruta])
@@ -466,6 +472,8 @@ model Tarjeta {
   traspasos             TraspasoTarjeta[]
   /// Asignaciones que la incluyen; a lo más una vigente (T3.2).
   asignaciones          AsignacionTarjeta[]
+  /// Documentos cargados en la tarjeta (T4.1, RN-102).
+  documentos            Documento[]
   /// Alertas de la tarjeta (T7.1).
   alertas               Alerta[]
 
@@ -779,10 +787,18 @@ enum PlantillaDocumento {
   COMPROBANTE_TRASPASO
 }
 
+/// Estado de un documento (docs/04, «Documento»): el vigente, el que reemplazó una versión nueva y el
+/// anulado con motivo (RN-101).
+enum EstadoDocumento {
+  VIGENTE
+  REEMPLAZADO
+  ANULADO
+}
+
 /// Documento del repositorio (I.5, I.7). T2.3 crea la tabla con lo que necesita el archivo original
-/// de un lote de carga; T3.4 suma los documentos que genera la plataforma (O.4); T4.1 agrega los
-/// respaldos de los gastos, las versiones, los metadatos y el OCR. La aplicación no puede borrar
-/// filas ni, desde T3.4, modificarlas: un documento emitido no se sobrescribe.
+/// de un lote de carga; T3.4 suma los documentos que genera la plataforma (O.4); T4.1, los cargados
+/// en una tarjeta, las versiones y el estado. Cada módulo suma su vínculo. La aplicación no puede
+/// borrar filas ni, desde T3.4, modificarlas: un documento emitido no se sobrescribe.
 model Documento {
   id                 String               @id @default(uuid(7)) @db.Uuid
   tipoDocumentalId   String               @map("tipo_documental_id") @db.Uuid
@@ -797,13 +813,24 @@ model Documento {
   sha256             String
   /// Ruta dentro del almacén: aleatoria y sin datos personales.
   claveAlmacen       String               @unique @map("clave_almacen")
-  /// Registro al que está vinculado: al menos uno (`CHECK`, RN-102). T4.1 agrega los demás.
+  /// Registro al que está vinculado: al menos uno (`CHECK`, RN-102). Cada módulo suma el suyo.
   loteCargaId        String?              @map("lote_carga_id") @db.Uuid
   loteCarga          LoteCarga?           @relation(fields: [loteCargaId], references: [id])
   asignacionId       String?              @map("asignacion_id") @db.Uuid
   asignacion         Asignacion?          @relation(fields: [asignacionId], references: [id])
   traspasoId         String?              @map("traspaso_id") @db.Uuid
   traspaso           Traspaso?            @relation(fields: [traspasoId], references: [id])
+  tarjetaId          String?              @map("tarjeta_id") @db.Uuid
+  tarjeta            Tarjeta?             @relation(fields: [tarjetaId], references: [id])
+  /// Versiones (I.8): todas comparten su raíz, la versión 1, que es su propia raíz. La base la pone
+  /// en la versión 1: el valor por omisión se reemplaza al insertar.
+  raizId             String               @default(dbgenerated("gen_random_uuid()")) @map("raiz_id") @db.Uuid
+  raiz               Documento            @relation("VersionesDelDocumento", fields: [raizId], references: [id])
+  versiones          Documento[]          @relation("VersionesDelDocumento")
+  numeroVersion      Int                  @default(1) @map("numero_version")
+  /// La versión que se muestra de su raíz: una sola por raíz (índice único parcial).
+  esVersionVigente   Boolean              @default(true) @map("es_version_vigente")
+  estado             EstadoDocumento      @default(VIGENTE)
   /// Documento generado (O.4): su plantilla, que corresponde a su vínculo (`CHECK`). Vacía en uno
   /// cargado.
   plantilla          PlantillaDocumento?
@@ -822,7 +849,9 @@ model Documento {
 
   @@unique([asignacionId, plantilla])
   @@unique([traspasoId, plantilla])
+  @@unique([raizId, numeroVersion])
   @@index([loteCargaId])
+  @@index([tarjetaId])
   @@index([unidadId])
   @@map("documento")
 }
@@ -1143,6 +1172,116 @@ model CadenaAuditoria {
   @@map("cadena_auditoria")
 }
 
+// 9. Soporte (T10.1)
+
+/// Nivel de un ticket (K.9; RN-115): lo propone quien lo registra, y soporte lo reclasifica con
+/// motivo.
+enum NivelTicket {
+  CRITICO
+  ALTO
+  MEDIO
+  BAJO
+}
+
+/// Estado de un ticket (K.5; RN-120). Sus etiquetas y colores se configuran en
+/// /administracion/estados (L.4).
+enum EstadoTicket {
+  ABIERTO
+  EN_ATENCION
+  EN_ESPERA_USUARIO
+  RESUELTO
+  CERRADO
+}
+
+/// Tipo de un evento del historial de atención de un ticket (K.7): el comentario es de quien lo
+/// registró, y la respuesta, de soporte.
+enum TipoEventoTicket {
+  CREACION
+  COMENTARIO
+  RESPUESTA
+  ASIGNACION
+  CAMBIO_NIVEL
+  RESOLUCION
+  CIERRE
+  REAPERTURA
+}
+
+/// Ticket de soporte (K.3 a K.7 y K.9; RN-115 a RN-121). Su alcance es la unidad de quien lo
+/// registró (docs/03).
+model Ticket {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  /// `TKT-AAAA-NNNNNN`. Lo pone la base con `folio_ticket()` y su secuencia; el caso C-15 de la
+  /// DEMO es `TKT-DEMO-0001` (migración de T10.1).
+  folio              String               @unique @default(dbgenerated("folio_ticket()"))
+  /// De 5 a 150 caracteres (`CHECK`).
+  titulo             String
+  /// De 10 a 4.000 caracteres (`CHECK`).
+  descripcion        String
+  nivel              NivelTicket
+  /// Valor del catálogo «Categorías de ticket».
+  categoriaId        String               @map("categoria_id") @db.Uuid
+  categoria          ItemCatalogo         @relation("CategoriaDelTicket", fields: [categoriaId], references: [id])
+  estado             EstadoTicket         @default(ABIERTO)
+  /// Quién lo registró, y su unidad principal de ese momento, que es el alcance del ticket.
+  creadoPorId        String               @map("creado_por_id") @db.Uuid
+  creadoPor          User                 @relation("TicketsRegistrados", fields: [creadoPorId], references: [id])
+  unidadId           String               @map("unidad_id") @db.Uuid
+  unidad             UnidadOrganizacional @relation(fields: [unidadId], references: [id])
+  /// Quién lo atiende (K.6). Nulo solo mientras está Abierto (`CHECK`).
+  responsableId      String?              @map("responsable_id") @db.Uuid
+  responsable        User?                @relation("ResponsableDelTicket", fields: [responsableId], references: [id])
+  creadoEn           DateTime             @default(now()) @map("creado_en") @db.Timestamptz(3)
+  /// Vencimientos de respuesta y de solución (RN-116), que calcula la tabla de niveles (T10.2).
+  respuestaVenceEn   DateTime?            @map("respuesta_vence_en") @db.Timestamptz(3)
+  solucionVenceEn    DateTime?            @map("solucion_vence_en") @db.Timestamptz(3)
+  /// Primera respuesta de soporte, paso a Resuelto y cierre (RN-119).
+  primeraRespuestaEn DateTime?            @map("primera_respuesta_en") @db.Timestamptz(3)
+  resueltoEn         DateTime?            @map("resuelto_en") @db.Timestamptz(3)
+  cerradoEn          DateTime?            @map("cerrado_en") @db.Timestamptz(3)
+  /// Si se cumplió cada plazo. Nulo mientras no se sabe (T10.2).
+  cumplioRespuesta   Boolean?             @map("cumplio_respuesta")
+  cumplioSolucion    Boolean?             @map("cumplio_solucion")
+  version            Int                  @default(0)
+  actualizadoEn      DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  /// Historial de atención y cierre (K.7).
+  eventos            TicketEvento[]
+
+  @@index([creadoPorId, creadoEn])
+  @@index([unidadId, creadoEn])
+  @@index([responsableId])
+  @@index([estado])
+  @@index([categoriaId])
+  @@index([creadoEn])
+  @@map("ticket")
+}
+
+/// Evento del historial de atención y cierre de un ticket (K.7; RN-121): su registro, los
+/// comentarios, las respuestas y cada cambio, uno por acción. Solo inserción: la aplicación no
+/// puede modificarlo.
+model TicketEvento {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  ticketId       String           @map("ticket_id") @db.Uuid
+  ticket         Ticket           @relation(fields: [ticketId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tipo           TipoEventoTicket
+  /// Quién lo hizo.
+  autorId        String           @map("autor_id") @db.Uuid
+  autor          User             @relation("EventosDeTickets", fields: [autorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Comentario, respuesta, solución o motivo, hasta 4.000 caracteres (`CHECK`).
+  contenido      String?
+  /// El cambio de estado que trajo el evento, si lo hubo (K.5).
+  estadoAnterior EstadoTicket?    @map("estado_anterior")
+  estadoNuevo    EstadoTicket?    @map("estado_nuevo")
+  /// En una asignación, el nombre del responsable anterior y el del nuevo; en una reclasificación,
+  /// el código del nivel anterior y el del nuevo.
+  valorAnterior  String?          @map("valor_anterior")
+  valorNuevo     String?          @map("valor_nuevo")
+  fecha          DateTime         @db.Timestamptz(3)
+
+  @@index([ticketId, fecha])
+  @@index([autorId])
+  @@map("ticket_evento")
+}
+
 // 10. Configuración (T1.7)
 
 /// Catálogo de valores editables (L.4; docs/04, «Catálogos, estados, transiciones y parámetros»).
@@ -1191,6 +1330,8 @@ model ItemCatalogo {
   /// Asignaciones con esta finalidad y asignaciones anuladas con este motivo (T3.2).
   asignacionesConEstaFinalidad      Asignacion[]        @relation("FinalidadDeLaAsignacion")
   asignacionesAnuladasConEsteMotivo Asignacion[]        @relation("MotivoDeAnulacionDeLaAsignacion")
+  /// Tickets de soporte de esta categoría (T10.1).
+  ticketsDeEstaCategoria            Ticket[]            @relation("CategoriaDelTicket")
 
   @@unique([catalogoId, codigo])
   @@map("item_catalogo")

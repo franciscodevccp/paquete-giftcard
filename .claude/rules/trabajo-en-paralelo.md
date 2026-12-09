@@ -6,16 +6,21 @@ Por decisión de la persona (08/12), hasta cinco sesiones avanzan a la vez, cada
 
 | Carril | Sesión | Copia | Tareas, en este orden |
 |---|---|---|---|
-| 1 | Ruta crítica y coordinación | La principal, en `main` | T3.5, fases 4, 5 y 6, e integración de los demás carriles |
+| 1 | Ruta crítica y coordinación | La principal, en `main` | T3.5, fase 4, T5.2, T5.3, T5.4, fase 6, e integración de los demás carriles |
 | 2 | Soporte | Su copia de trabajo y su rama | T10.1, T10.2, T10.3, T10.4 y T14.2 |
-| 3 | Reportes | Su copia de trabajo y su rama | T9.1, T9.2 (por ahora H.1, H.2 y H.3) y T9.3 |
-| 4 | Alertas | Su copia de trabajo y su rama | T7.1, T7.2 y T7.3 |
-| 5 | Respaldo y propuesta | Su copia de trabajo y su rama | T8.3 y T16.2 (borrador) |
+| 3 | Reportes y flujos | Su copia de trabajo y su rama | T9.1, T9.2 (por ahora H.1, H.2 y H.3), T9.3 y, desde el 09/12, T5.1 (por ahora la configuración de flujos) |
+| 4 | Alertas | Su copia de trabajo y su rama | T7.1, T7.2, T7.3 y, desde el 09/12, el reintento periódico de los documentos pendientes |
+| 5 | Respaldo, documentos y propuesta | Su copia de trabajo y su rama | T8.3, T16.2 (borrador) y, desde el 09/12, T8.1 (por ahora sin la rendición) |
 
 - Una tarea de otro carril o de la persona no se toma. Al terminar su lista, el carril se detiene e informa: el carril 1 le asigna más en esta tabla.
 - T9.2 queda `[~]` hasta que existan las rendiciones y los saldos: H.4 a H.7 y H.11 se agregan después de las fases 4 a 6.
 - T7.1 queda `[~]` con el motor, las reglas parametrizables y las alertas de plazos de rendición (I.2), que ya tienen sus datos (`fechaLimiteRendicion`). Las de rendiciones, gastos, observaciones y saldos (F.6, F.7, I.1, I.3 e I.4) se agregan cuando sus modelos estén en `main` (fases 4 a 6). En T7.3, el canal de correo es del carril 4 y las notificaciones de tickets (K.2) son de T10.1 (carril 2); el correo real espera la clave de Resend (T0.7, persona).
 - T8.3 queda `[~]` hasta que exista el bucket (persona): el respaldo se construye detrás de la interfaz del almacén, y el ensayo de restauración se hace en las bases del carril. T16.2 es un borrador: los resultados de la prueba de volumen (T14.3) y del ensayo en el servidor se agregan al final, y la persona lo revisa.
+- Desde el 09/12, con T4.1 en `main` (`d39fb51`), T8.3 puede completar I.9 y K.20 con el adaptador de Google Cloud Storage del almacén (`src/server/almacenamiento/gcs.ts`), probado con un bucket de mentira hasta que exista el real.
+- T5.1 (carril 3) queda `[~]` con la configuración de flujos y niveles en `/administracion/flujos`, la regla que elige el flujo de una rendición y los flujos de la semilla. El carril 3 crea solo las tablas de los flujos y no toca `rendicion` ni `gasto`; el carril 1 no toca las de los flujos. La copia de los niveles a la rendición al enviarla y las pruebas de los dos criterios de T5.1 se agregan con T4.4, cuando las rendiciones estén en `main`.
+- T8.1 (carril 5) queda `[~]` con `/documentos` (filtros por período, tipo, unidad y tarjeta) y la pestaña «Documentos» de la tarjeta y de la asignación, sobre los documentos de T3.4 y T4.1. No crea migraciones sobre `documento`, porque T4.2 y T4.3 le agregan los vínculos a la rendición y al gasto: si necesita un índice, lo anota para el carril 1. El filtro por rendición y la pestaña de la rendición se agregan cuando T4.3 esté en `main`. T8.2 espera a T4.3.
+- El reintento periódico de los documentos pendientes (carril 4, después de T7.3; sostiene D.5 y O.4) es una tarea programada cada 10 minutos en `src/server/trabajos/` que llama a `emitirDocumentosPendientes` (`src/server/servicios/documentos-generados.ts`) con un límite por ejecución, registrada en `TAREAS` y en la tabla de `docs/07`. El proceso de trabajos necesita el volumen del almacén en `docker/demo/compose.yml` y `pdfmake` fuera de su empaquetado (`scripts/construir-trabajos.mjs`), como `@node-rs/argon2`, y `@google-cloud/storage` si lo alcanza. El evento de error de la bitácora (`documentos-generados.ts`) y el aviso del documento pendiente (`src/components/documentos/documentos-del-registro.tsx` y `src/components/tarjetas/cadena-de-custodia.tsx`) dicen que se genera al reiniciar la plataforma: pasan a decir que se reintenta solo. Su prueba: la tarea genera los documentos que faltan, y una segunda ejecución no los duplica.
+- Los adjuntos de un ticket (K.4, carril 2): `documento` es del carril 1. La migración de T4.3 le agrega `ticket_id` junto con los vínculos a la rendición y al gasto, con su `CHECK` de vínculo. Cuando T4.3 esté en `main`, el carril 2 construye la carga y la vista de los adjuntos sobre la preparación de archivos de T4.1 (`src/server/servicios/archivos-de-documentos.ts`) y las rutas `/api/documentos`, sin migraciones sobre `documento`.
 
 ## Aislamiento
 

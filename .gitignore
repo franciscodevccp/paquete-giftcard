@@ -24,6 +24,11 @@ next-env.d.ts
 # Almacén local de documentos (ALMACEN_RUTA_LOCAL de .env.example)
 /almacen-local/
 
+# Respaldos locales de la base (RESPALDO_RUTA_LOCAL de .env.example) y volcados sin cifrar de un
+# ensayo de restauración (docs/operacion/recuperacion.md): nunca se suben
+/respaldos-local/
+*.dump
+
 # Trabajo en paralelo (.claude/rules/trabajo-en-paralelo.md): las copias de trabajo de las sesiones
 # y el número de carril de cada una
 /.claude/worktrees/

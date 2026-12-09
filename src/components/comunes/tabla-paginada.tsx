@@ -15,6 +15,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -119,6 +120,11 @@ type Propiedades<T, O extends string> = {
   /** Parámetros de búsqueda de la página, para conservar los filtros en los enlaces. */
   busqueda: ParametrosDeBusqueda;
   vacio: { titulo: string; descripcion: string };
+  /**
+   * Fila de totales al pie, de todas las páginas, como la de los reportes (RN-126): su título va en
+   * la primera columna, y cada total en la columna de su clave.
+   */
+  pie?: { titulo: string; celdas: Readonly<Partial<Record<string, ReactNode>>> };
 };
 
 /**
@@ -136,6 +142,7 @@ export function TablaPaginada<T, O extends string>({
   parametros,
   busqueda,
   vacio,
+  pie,
 }: Propiedades<T, O>) {
   if (total === 0) return <EstadoVacio titulo={vacio.titulo} descripcion={vacio.descripcion} />;
 
@@ -213,6 +220,23 @@ export function TablaPaginada<T, O extends string>({
               </TableRow>
             ))}
           </TableBody>
+          {pie && (
+            <TableFooter>
+              <TableRow>
+                {columnas.map((columna, indice) => (
+                  <TableCell
+                    key={columna.clave}
+                    className={cn(
+                      indice === 0 && 'sticky left-0 bg-muted',
+                      columna.alineacion === 'derecha' && 'text-right tabular-nums',
+                    )}
+                  >
+                    {indice === 0 ? pie.titulo : (pie.celdas[columna.clave] ?? null)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            </TableFooter>
+          )}
         </Table>
       </div>
 

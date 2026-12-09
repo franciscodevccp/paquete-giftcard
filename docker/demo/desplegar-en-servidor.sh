@@ -5,9 +5,9 @@
 #   bash /srv/giftcard/versiones/<version>/docker/demo/desplegar-en-servidor.sh <version> [--ensayar-falla]
 #
 # Construye las imágenes, respalda la base, aplica las migraciones, ejecuta la semilla, cambia de
-# versión la aplicación y el proceso de trabajos, y comprueba /api/salud. Si la versión nueva no queda
-# sana, vuelve sola a la anterior. Con --ensayar-falla la versión nueva arranca con una configuración
-# inválida, para ensayar esa vuelta atrás.
+# versión la aplicación y el proceso de trabajos, comprueba /api/salud e instala el temporizador del
+# respaldo diario. Si la versión nueva no queda sana, vuelve sola a la anterior. Con --ensayar-falla
+# la versión nueva arranca con una configuración inválida, para ensayar esa vuelta atrás.
 set -euo pipefail
 
 VERSION=${1:?Uso: desplegar-en-servidor.sh <version> [--ensayar-falla]}
@@ -63,10 +63,15 @@ docker build --file "$FUENTE/docker/Dockerfile" --target semilla \
 
 paso "Configuración de Compose"
 install -m 644 "$FUENTE/docker/demo/compose.yml" compose.yml
+# Scripts de respaldo y de restauración de la base (T8.3; docs/operacion/respaldo.md).
+install -m 700 "$FUENTE/docker/demo/respaldar.sh" "$FUENTE/docker/demo/restaurar.sh" .
 rm -rf postgres
 cp -r "$FUENTE/docker/postgres" postgres
 # Clave del usuario de las colas de trabajo (T0.6).
 asegurar_clave GIFTCARD_TRABAJOS_CLAVE
+# Clave con que se cifran los respaldos de la base (T8.3). La persona guarda una copia en su gestor
+# de secretos: sin ella, los respaldos no se pueden leer en otro servidor.
+asegurar_clave RESPALDO_CLAVE
 asegurar_semilla
 
 export VERSION
@@ -81,8 +86,11 @@ paso "Respaldo previo"
 respaldo="respaldos/$(date -u +%Y%m%dT%H%M%SZ)-antes-de-$VERSION.dump"
 compose exec -T db pg_dump --username=postgres --format=custom giftcard > "$respaldo"
 echo "Respaldo en $BASE/$respaldo"
-# Se conservan los 10 respaldos previos más recientes. El respaldo diario completo es de T8.3.
+# Se conservan los 10 respaldos previos más recientes, sin cifrar, para volver atrás rápido.
 ls -1t respaldos/*.dump | tail -n +11 | xargs --no-run-if-empty rm --
+# Además, un respaldo cifrado y verificado en el almacén de respaldos (T8.3), con la imagen nueva.
+# Si no se puede respaldar, no se despliega.
+bash "$BASE/respaldar.sh" manual
 
 paso "Migraciones"
 compose --profile migraciones run --rm migraciones
@@ -124,6 +132,17 @@ else
   fi
   exit 1
 fi
+
+paso "Respaldo diario"
+# Temporizador que respalda la base cada día a las 02:00 de Chile (T8.3; docs/operacion/respaldo.md).
+# Se instala o se actualiza solo después de un despliegue sano: usa la imagen de la versión
+# desplegada, que trae el servicio de respaldo.
+install -m 644 "$FUENTE/docker/demo/giftcard-respaldo.service" \
+  "$FUENTE/docker/demo/giftcard-respaldo.timer" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable giftcard-respaldo.timer
+systemctl restart giftcard-respaldo.timer
+systemctl list-timers giftcard-respaldo.timer --no-pager
 
 paso "Limpieza"
 # Se conservan las tres últimas versiones subidas, con sus imágenes, para poder volver atrás.

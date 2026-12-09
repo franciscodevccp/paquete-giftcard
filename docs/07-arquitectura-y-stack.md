@@ -137,7 +137,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Next.js 16 | `next dev` escribe un bloque en `AGENTS.md` cuando detecta un agente de programación, y lo repone si se quita. El archivo se sube al repositorio: si `next dev` lo cambia, revisar el cambio y subirlo |
 | Next.js 16 | Si `register()` de `instrumentation.ts` lanza un error, el servidor lo registra y sigue corriendo. Para que no inicie hay que terminar el proceso (`src/server/arranque.ts`) |
 | Next.js 16 | `forbidden()` responde 403 y muestra el `forbidden.tsx` más cercano, pero sigue siendo experimental: exige `experimental.authInterrupts` en `next.config.mts`. Lo usan las pantallas sin permiso (B.2). Funciona lanzando una excepción: un `try` que la rodee debe dejarla pasar con `unstable_rethrow` |
-| Next.js 16 | Las acciones de servidor tienen un límite de tamaño de cuerpo. Para subir archivos de 10 MB hay que configurarlo o usar una ruta API. Revisar la documentación vigente |
+| Next.js 16 | Las acciones de servidor tienen un límite de tamaño de cuerpo (1 MB por defecto). Por eso los documentos se suben con una ruta API, `POST /api/documentos` (T4.1), que llama a la acción `cargarDocumento` del cliente. Esa ruta queda fuera del `matcher` de `src/proxy.ts`: cuando el proxy cubre una petición, Next.js guarda su cuerpo en memoria y lo corta en 10 MB (`proxyClientMaxBodySize`), así que un archivo de 10 MB llegaría incompleto. La prueba de extremo a extremo de documentos sube uno de 10 MB |
 | Prisma 7 | Necesita `prisma.config.ts`. El generador es `prisma-client` y exige `output` |
 | Prisma 7 | El cliente se crea con un adaptador (`@prisma/adapter-pg`) |
 | Prisma 7 | La CLI `prisma` 7.10.0 y 7.10.1 la publicó la cuenta `prismabot` con un token, sin procedencia SLSA, y `trustPolicy: no-downgrade` la rechaza como posible toma del paquete. Prisma lo cambió a propósito (PR prisma/orm#30035), pero el problema sigue abierto (issue prisma/orm#30850). Se usa la 7.9.1 en los tres paquetes hasta que una versión nueva vuelva a la publicación confiable |
@@ -145,6 +145,7 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 | Prisma 7 | `migrate dev` ya no ejecuta `prisma generate` ni la semilla, y la instalación tampoco genera el cliente. `pnpm db:migrar` encadena la generación y `postinstall` genera el cliente al instalar |
 | Prisma 7 | `env()` de `prisma/config` falla si la variable no existe, incluso en `prisma generate`. `prisma.config.ts` lee `process.env` para que la generación funcione sin base de datos |
 | Prisma 7 | `migrate dev` crea una base sombra, así que el usuario de migraciones necesita `CREATEDB`. Solo en desarrollo: `migrate deploy` no la usa |
+| Prisma 7 | `migrate dev` pide confirmación cuando la migración trae un aviso, como un índice único nuevo en una tabla con filas, y sin terminal interactiva falla. Con varios carriles, además, la base sombra puede tardar minutos en crearse y borrarse. En esos casos la migración se escribe a mano en su carpeta, se aplica con `pnpm entorno pnpm exec prisma migrate deploy`, se comprueba con `pnpm entorno pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`, que debe responder que la migración está vacía, y se genera el cliente con `pnpm db:generar` (T4.1) |
 | Prisma 7 | La CLI 7.9.1 arrastra dependencias con avisos de seguridad: `effect` y `deepmerge-ts` (por `@prisma/config`), `mysql2` (dos avisos; solo afectan conexiones a MySQL) y `cross-spawn` (por `@prisma/dev`). Se mantiene solo en desarrollo: la imagen de producción no la incluye. Alternativa: forzar versiones corregidas con `overrides` |
 | Prisma 7 | Con `@prisma/adapter-pg`, una consulta que lee varias relaciones a la vez (`select` o `include` con dos o más) las pide en paralelo. Dentro de una transacción interactiva van por la misma conexión, y `pg` 8 avisa que lo desaprueba (`pg` 9 lo quitará). En las transacciones, leer las relaciones una por una, como `quitarRol` en `src/server/servicios/roles.ts`. Por lo mismo, varias consultas sobre `tx` no van en un `Promise.all`: van una tras otra, como en `valoresVigentes` de `src/server/servicios/tarjetas.ts`. Lo mismo pasa con un `createMany` que pasa el límite de parámetros de PostgreSQL: Prisma lo divide en partes y las manda en paralelo. Insertar en lotes de 1.000 filas o menos, uno tras otro, como `registrarEnBitacora` en `src/server/auditoria/bitacora.ts` |
 | Prisma 7 | La CLI descarga el motor de migraciones la primera vez que lo necesita, así que el script de instalación de `@prisma/engines` queda bloqueado. La imagen que aplique migraciones necesita ese motor: descargarlo al construirla |
@@ -214,11 +215,13 @@ Verificadas el 30/11/2026 contra el registro de npm y con auditoría de vulnerab
 │   │   ├── reportes/          Definición de cada reporte
 │   │   ├── alertas/           Reglas y motor
 │   │   ├── trabajos/          Colas y tareas programadas
+│   │   ├── respaldo/          Cifrado, verificación y retención de los respaldos de la base
 │   │   └── dias-habiles.ts    Cálculo de plazos hábiles
 │   ├── lib/                   Formato, validaciones compartidas, RUT, constantes
 │   ├── generated/prisma/      Cliente generado. No se edita
 │   ├── proxy.ts
-│   └── worker.ts              Punto de entrada del proceso de trabajos
+│   ├── worker.ts              Punto de entrada del proceso de trabajos
+│   └── respaldo.ts            Punto de entrada del respaldo de la base (T8.3)
 ├── tests/
 │   ├── unitarias/
 │   ├── integracion/
@@ -264,7 +267,8 @@ Cómo funciona (T0.4):
 - Los errores tipificados están en `src/server/errores.ts`. Un servicio lanza `ErrorNoEncontrado`, `ErrorDeNegocio` o `ErrorDeConflicto`; cualquier otro error se responde como «error inesperado», sin detalles.
 - El servicio recibe `ctx.tx`, la transacción donde hace todas sus escrituras, y anota con `ctx.anotarEvento()` lo que la bitácora debe guardar (entidad, valores anterior y nuevo). El cliente escribe ese evento en la misma transacción.
 - La sesión y la bitácora entran como dependencias del cliente. Desde T1.6 la bitácora escribe en `evento_auditoria` con `registrarEnBitacora` (`src/server/auditoria/bitacora.ts`), la única función que escribe eventos: el cliente le pasa juntos todos los eventos que anotó el servicio (una carga masiva anota uno por fila, y se insertan en lotes de 1.000, uno tras otro, para que conserven el orden de la cadena), y las tareas programadas la llaman con su `tx`. Los rechazos se escriben en una transacción propia.
-- Las exportaciones (T1.6) son acciones del cliente, con su permiso, su límite de uso (`exportacion`) y su evento `EXPORTAR`: el servicio lee las filas en la transacción y anota el evento, y la ruta de `src/app/api/exportaciones/` arma el archivo después. Un archivo exportado lleva el título, los filtros, la fecha y hora de emisión y el usuario (RN-127), y hasta 30.000 filas: con más, se pide acotar los filtros. La plantilla de la carga masiva de tarjetas (T2.3) sigue el mismo camino: la acción `descargarPlantillaDeTarjetas` y la ruta `src/app/api/plantillas/carga-de-tarjetas/`. También la descarga de un documento (T3.4): la acción `descargarDocumento` y la ruta `src/app/api/documentos/[id]/`.
+- Las exportaciones (T1.6) son acciones del cliente, con su permiso, su límite de uso (`exportacion`) y su evento `EXPORTAR`: el servicio lee las filas en la transacción y anota el evento, y la ruta de `src/app/api/exportaciones/` arma el archivo después. Un archivo exportado lleva el título, los filtros, la fecha y hora de emisión y el usuario (RN-127), y hasta 30.000 filas: con más, se pide acotar los filtros. La plantilla de la carga masiva de tarjetas (T2.3) sigue el mismo camino: la acción `descargarPlantillaDeTarjetas` y la ruta `src/app/api/plantillas/carga-de-tarjetas/`. También la descarga de un documento (T3.4): la acción `descargarDocumento` y la ruta `src/app/api/documentos/[id]/`, que desde T4.1 entrega además la vista previa (`?vista`, acción `verDocumento`). La carga de un documento (T4.1) es la acción `cargarDocumento`, que recibe el formulario de la ruta `src/app/api/documentos/` y responde su resultado en JSON.
+- Un servicio que hace algo fuera de la base, como guardar un archivo en el almacén, registra antes con `ctx.alDeshacer()` cómo deshacerlo (T4.1). Si la transacción no se confirma, por un rechazo, un error o la bitácora, el cliente ejecuta esos trabajos en orden inverso antes de responder. Si uno falla, queda en el registro del servidor y la respuesta no cambia. Si la transacción se confirma, se descartan. El archivo de un documento se borra solo si ninguna fila de `documento` lo usa (`eliminarArchivoSuelto`, `src/server/servicios/archivos-sueltos.ts`).
 - Una acción puede declarar `despues`: un trabajo que corre cuando su transacción ya se confirmó, como generar los documentos de una asignación, de su entrega o de un traspaso (T3.4, O.4). Si falla, se registra y la acción igual responde con éxito, porque la operación ya quedó hecha; el propio trabajo deja su evento y se reintenta al iniciar el servidor (`docs/05-reglas-de-negocio.md`, sección 7).
 
 ### Transacciones
@@ -279,7 +283,7 @@ Cada servicio externo tiene una interfaz y dos implementaciones: la real y una l
 
 | Interfaz | Real | Local |
 |---|---|---|
-| Almacenamiento | Google Cloud Storage. Llega con T4.1 | Carpeta en disco. Desde T2.3 existe la interfaz con este adaptador (`src/server/almacenamiento/`), que usa también la DEMO, con el volumen del contenedor `app` |
+| Almacenamiento | Google Cloud Storage, desde T4.1 (`@google-cloud/storage`). Nunca reemplaza un objeto: guarda con la precondición `ifGenerationMatch: 0`. La interfaz guarda, lee y borra; borrar se usa solo con un archivo cuyo documento no llegó a guardarse | Carpeta en disco. Desde T2.3 existe la interfaz con este adaptador (`src/server/almacenamiento/`), que usa también la DEMO, con el volumen del contenedor `app` |
 | OCR | Google Cloud Vision | Tesseract, o ninguno |
 | Correo | Resend | Consola y tabla `CorreoEnviado`. Desde T1.2 existe la interfaz con el adaptador de consola: en desarrollo escribe el correo completo; en otro ambiente solo deja constancia, sin el contenido, porque los enlaces de recuperación valen como una contraseña. Desde T7.3, el adaptador de Resend (`CORREO_PROVEEDOR=resend`) y la bandeja de salida; las pruebas usan el adaptador en memoria |
 | Firma | FirmaGob | Simulada (solo en pruebas; **nunca** en la DEMO) |
@@ -309,7 +313,7 @@ Cómo funciona (T0.6):
 | `ocr.procesar` | Cola | Lee un documento y guarda el texto y los datos |
 | `totales.verificar` | Diaria, 01:00 | Compara los totales guardados con el cálculo desde cero |
 | `auditoria.verificar_cadena` | Diaria, 01:30 | Verifica la cadena de huellas de la bitácora (T1.6). Deja el resultado en `ejecucion_tarea` y, si la cadena está alterada, un error en el registro |
-| `respaldo.diario` | Diaria, 02:00 | Respaldo de la base hacia el bucket |
+| `respaldo.diario` | Diaria, 02:00 | Respaldo cifrado de la base hacia el almacén de respaldos. No la corre este proceso: la lanza el temporizador del servidor, porque `pg_dump` corre en el contenedor de la base (T8.3, «Respaldo y recuperación») |
 | `disponibilidad.informe` | Día 1 de cada mes | Genera el informe mensual |
 | `demo.reiniciar` | Diaria, 03:00, solo en DEMO | Restaura los datos ficticios |
 
@@ -338,6 +342,7 @@ Se validan con Zod al arrancar: si falta una obligatoria, la aplicación no inic
 | `MONITOR_TOKEN` | Autoriza la consulta de salud detallada |
 | `SEMILLA_ADMINISTRADOR_CORREO`, `SEMILLA_ADMINISTRADOR_CLAVE` | Cuenta del administrador que crea la semilla (`pnpm db:sembrar`). Las lee solo la semilla. Fuera de desarrollo no acepta la contraseña de ejemplo |
 | `VERSION_DE_LA_APLICACION` | Commit desplegado. Lo fija el despliegue y lo informa `/api/salud` con `MONITOR_TOKEN`. Opcional |
+| `RESPALDO_CLAVE`, `RESPALDO_RUTA_LOCAL` | Respaldo de la base (T8.3): la clave con que se cifran los respaldos, de al menos 32 caracteres, y la carpeta del almacén de respaldos con `ALMACEN_PROVEEDOR=local`. Las recibe solo el servicio `respaldo`, que las valida al arrancar (`src/server/respaldo/entorno.ts`): la aplicación y el proceso de trabajos no las conocen. Fuera de desarrollo, la clave de `.env.example` se rechaza |
 
 ## Base de datos
 
@@ -362,6 +367,7 @@ Un solo archivo de Docker Compose describe todo. Sirve igual para la DEMO y para
 | `worker` | La misma imagen, con otro comando | Proceso de trabajos |
 | `db` | `postgres:18.7` | Volumen persistente. No expone puerto al exterior |
 | `proxy` | Proxy inverso con TLS | Único servicio con puertos públicos |
+| `respaldo` | La misma imagen de `app`, con otro comando | No queda corriendo: lo ejecutan los scripts de respaldo y de restauración (T8.3). Sin red y sin los secretos de la aplicación mientras el almacén de respaldos sea local |
 
 | Ambiente | Servidor | Datos | Estado |
 |---|---|---|---|
@@ -393,12 +399,22 @@ Cómo quedó la DEMO (T0.5, aplicando la regla 5):
 
 | Qué | Cómo | Retención |
 |---|---|---|
-| Base de datos | Respaldo completo diario, cifrado, hacia el bucket | 35 diarios y 24 mensuales |
+| Base de datos | Respaldo completo diario, cifrado, hacia el bucket | 35 diarios y 24 mensuales: los respaldos de los últimos 35 días y el primero de cada mes durante 24 meses |
 | Documentos | Bucket con versionado de objetos | Todo el contrato |
 | Configuración | Repositorio de código y gestor de secretos | |
 
 - El procedimiento de restauración está escrito en `docs/operacion/recuperacion.md` y se ensaya al menos una vez antes del 21/12 (K.21).
-- Antes de cada despliegue se toma un respaldo (K.18).
+- Antes de cada despliegue se toma un respaldo cifrado y verificado, y un volcado sin cifrar para volver atrás rápido. Si no se puede respaldar, no se despliega (K.18).
+
+Cómo funciona (T8.3; el procedimiento está en `docs/operacion/respaldo.md`):
+
+- **Volcado.** Lo hace `pg_dump --format=custom` dentro del contenedor de la base, como superusuario y con la misma versión del servidor: trae los dueños y los permisos de cada objeto, y el esquema de las colas. La imagen de la aplicación no trae el cliente de PostgreSQL 18 (Debian 13 trae el 17, que no vuelca un servidor 18), y agregarlo sería una dependencia nueva. Por eso el respaldo no es una tarea de pg-boss: lo lanza un temporizador de systemd del servidor (`docker/demo/giftcard-respaldo.timer`, cada día a las 02:00 de Chile, y al encender el servidor si esa hora pasó con el servidor apagado), que ejecuta `docker/demo/respaldar.sh`. El despliegue instala el temporizador y lo actualiza.
+- **Comprobación del volcado.** `respaldar.sh` lee el volcado completo con `pg_restore` antes de entregarlo. Un volcado truncado no llega al almacén.
+- **Cifrado.** El servicio `respaldo` (`src/respaldo.ts`, empaquetado como `respaldo.mjs` en la imagen de la aplicación) cifra con AES-256-GCM y una llave que deriva de `RESPALDO_CLAVE` con scrypt, con sal y vector inicial aleatorios en cada archivo. Usa la biblioteca criptográfica de Node.js, sin dependencias nuevas. GCM autentica el archivo completo: uno alterado, truncado o leído con otra clave no se descifra.
+- **Almacén.** El de respaldos (`src/server/almacenamiento/respaldos.ts`) está separado del de documentos, porque los respaldos se listan y se borran al vencer su retención, y los documentos nunca se borran. Con `ALMACEN_PROVEEDOR=local` es una carpeta (`RESPALDO_RUTA_LOCAL`); con `gcs`, el bucket, cuyo adaptador de respaldos se agrega cuando T4.1 traiga el de documentos. Un archivo se escribe completo antes de publicarse con su nombre, y un nombre nunca se reemplaza.
+- **Verificación (K.22).** Cada respaldo se vuelve a leer del almacén y se descifra, y la huella SHA-256 del volcado descifrado se compara con la del volcado original. Solo entonces se guarda su ficha (`<nombre>.json`: fecha, tipo, tamaños y huellas) y se aplica la retención.
+- **Retención.** Se conservan los respaldos de los últimos 35 días y el primero de cada mes de Chile durante 24 meses, contando el mes en curso. El resto se borra después de cada respaldo verificado.
+- **Clave.** `RESPALDO_CLAVE` vive en el servidor y, además, en el gestor de secretos de la persona: sin ella ningún respaldo se puede leer, tampoco en otro servidor.
 - `scripts/exportar-todo.ts` genera la entrega de término de contrato: base en SQL y CSV, documentos con índice, reportes históricos y bitácoras (K.23 a K.27).
 
 ## Pruebas

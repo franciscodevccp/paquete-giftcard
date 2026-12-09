@@ -9,7 +9,7 @@ Respalda L.7 (puesta en producción reproducible con un solo comando) y K.18 (re
 | Dirección pública | https://demo-giftcard.aeroconce.cl |
 | Servidor | VPS de Hostinger `srv1946997` (Ubuntu 24.04), alias SSH `vps2`. Es compartido con otros proyectos: no se tocan sus contenedores ni sus sitios |
 | Carpeta | `/srv/giftcard`, legible solo por root |
-| Contenedores | Proyecto de Compose `giftcard-demo`: `app` (escucha en `127.0.0.1:3070`), `worker` (proceso de trabajos, desde T0.6) y `db` (PostgreSQL 18.7, sin puertos publicados). `migraciones` y `semilla` corren solo durante el despliegue, y se borran al terminar |
+| Contenedores | Proyecto de Compose `giftcard-demo`: `app` (escucha en `127.0.0.1:3070`), `worker` (proceso de trabajos, desde T0.6) y `db` (PostgreSQL 18.7, sin puertos publicados). `migraciones` y `semilla` corren solo durante el despliegue, y `respaldo` solo cuando se respalda o se restaura la base (desde T8.3); se borran al terminar |
 | HTTPS | El nginx del servidor publica el sitio, con certificado de Let's Encrypt que renueva certbot y redirección de HTTP a HTTPS |
 | DNS | Cloudflare, zona `aeroconce.cl`: registro A `demo-giftcard` hacia la IP del servidor, en modo «Solo DNS» |
 
@@ -17,12 +17,13 @@ Contenido de `/srv/giftcard`:
 
 | Archivo o carpeta | Para qué |
 |---|---|
-| `.env` | Versión desplegada (`VERSION`) y claves de la base. Lo genera `preparar-servidor.sh`. Si una versión nueva necesita una clave más, el despliegue la genera y la agrega (así llegó `GIFTCARD_TRABAJOS_CLAVE` en T0.6) |
+| `.env` | Versión desplegada (`VERSION`), claves de la base y clave de los respaldos (`RESPALDO_CLAVE`). Lo genera `preparar-servidor.sh`. Si una versión nueva necesita una clave más, el despliegue la genera y la agrega (así llegaron `GIFTCARD_TRABAJOS_CLAVE` en T0.6 y `RESPALDO_CLAVE` en T8.3) |
 | `aplicacion.env` | Configuración de la aplicación y del proceso de trabajos, con sus secretos. Lo genera `preparar-servidor.sh` |
 | `semilla.env` | Correo y contraseña de la cuenta del administrador que crea la semilla. El despliegue lo genera la primera vez, con una contraseña aleatoria, y después no lo toca (ver «Semilla») |
 | `compose.yml`, `postgres/` | Copias de `docker/demo/compose.yml` y `docker/postgres/` de la versión desplegada |
 | `versiones/<commit>/` | Código de las tres últimas versiones subidas |
-| `respaldos/` | Los diez últimos respaldos de la base tomados antes de un despliegue |
+| `respaldar.sh`, `restaurar.sh` | Respaldo y restauración de la base (`docs/operacion/respaldo.md` y `recuperacion.md`). Copias de `docker/demo/` de la versión desplegada |
+| `respaldos/` | Los diez últimos volcados de la base tomados antes de un despliegue, sin cifrar. Los respaldos cifrados están en el almacén de respaldos (`respaldo.md`) |
 
 Los secretos se generaron en el servidor y no están en ningún otro lugar: ni en el repositorio, ni en este documento.
 
@@ -48,12 +49,13 @@ El comando:
 2. Construye en el servidor la imagen de la aplicación, la de migraciones y la de la semilla (`docker/Dockerfile`).
 3. Genera las claves nuevas que falten en `.env`, y `semilla.env` si no existe.
 4. Levanta la base, si no estaba arriba, y crea los usuarios de la base que falten (`docker/postgres/inicializar.sh`).
-5. Respalda la base en `respaldos/`.
+5. Respalda la base: un volcado sin cifrar en `respaldos/` y un respaldo cifrado y verificado en el almacén de respaldos (`respaldo.md`). Si no puede respaldar, se detiene.
 6. Aplica las migraciones pendientes.
 7. Ejecuta la semilla, que agrega lo que falta y no toca lo que ya existe. Si falla, el despliegue se detiene sin cambiar de versión.
 8. Levanta la versión nueva de la aplicación y del proceso de trabajos, y espera a que ambos estén sanos y `/api/salud` responda.
 9. Si la versión nueva no queda sana en dos minutos, vuelve sola a la anterior y termina con error.
-10. Borra las versiones y las imágenes más antiguas, y conserva las tres últimas.
+10. Instala o actualiza el temporizador del respaldo diario (`giftcard-respaldo.timer`).
+11. Borra las versiones y las imágenes más antiguas, y conserva las tres últimas.
 
 La primera construcción en el servidor tarda unos cinco minutos. Las siguientes tardan alrededor de un minuto, porque reutilizan las capas de la imagen mientras no cambie el archivo de bloqueo. Un cambio solo de documentación o de pruebas no obliga a compilar de nuevo: `.dockerignore` deja `docs/` y `tests/` fuera de la imagen.
 
@@ -105,7 +107,7 @@ $env:E2E_CORREO = ssh vps2 "sed -n 's/^SEMILLA_ADMINISTRADOR_CORREO=//p' /srv/gi
 
 El comando vuelve solo a la versión anterior, también el proceso de trabajos, y muestra las últimas líneas del registro de la aplicación y del proceso de trabajos. Si la versión anterior no trae el proceso de trabajos (es anterior a T0.6), lo detiene. Revise ese mensaje, corrija en el repositorio, haga commit y despliegue de nuevo.
 
-La vuelta atrás no deshace las migraciones. Si una migración dejó la base en mal estado, el respaldo previo está en `/srv/giftcard/respaldos/`. Restaurarlo se describe en `docs/operacion/recuperacion.md` (tarea T8.3).
+La vuelta atrás no deshace las migraciones. Si una migración dejó la base en mal estado, se restaura el respaldo previo al despliegue: `docs/operacion/recuperacion.md`, «Volver al respaldo previo a un despliegue».
 
 Para ensayar un despliegue fallido sin romper nada, el comando acepta `--ensayar-falla`: la versión nueva arranca con una configuración inválida, el despliegue la rechaza y vuelve sola a la anterior.
 

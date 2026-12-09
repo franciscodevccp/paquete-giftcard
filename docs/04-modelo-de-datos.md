@@ -425,9 +425,11 @@ La reemisión (F.5) no es un movimiento de saldo: se registra con la tarjeta nue
 
 Las consultas y descargas de cada documento se registran en `EventoAuditoria`.
 
-T2.3 crea la tabla con los campos del archivo original de un lote de carga: `tipoDocumentalId`, `origen`, `nombreOriginal`, `mime`, `tamanoBytes`, `sha256`, `claveAlmacen`, `loteCargaId`, `unidadId`, `subidoPorId` y `subidoEn`, con el `CHECK` de vínculo solo sobre `loteCargaId`. T4.1 agrega los demás campos y vínculos, y amplía el `CHECK`.
+T2.3 crea la tabla con los campos del archivo original de un lote de carga: `tipoDocumentalId`, `origen`, `nombreOriginal`, `mime`, `tamanoBytes`, `sha256`, `claveAlmacen`, `loteCargaId`, `unidadId`, `subidoPorId` y `subidoEn`, con el `CHECK` de vínculo solo sobre `loteCargaId`.
 
-T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `contenido` y `huellaContenido`, y amplía el `CHECK` de vínculo a los tres registros. Un documento generado tiene los cuatro datos de la plantilla, su origen es `GENERADO` y su plantilla corresponde a su vínculo (`CHECK`). Hay uno por registro y plantilla (índices únicos de `asignacionId` con `plantilla` y de `traspasoId` con `plantilla`). `unidadId` es la unidad de destino del registro, y `subidoPorId` quien registró el hecho. Desde T3.4 la aplicación no modifica las filas de `documento` (sin privilegio `UPDATE`): un documento emitido no se sobrescribe (O.4, criterio 4). T4.1 concederá `UPDATE` solo en las columnas que cambian, como el estado y la versión vigente.
+T4.1 agrega `estado`, `raizId`, `numeroVersion`, `esVersionVigente` y `tarjetaId`, y amplía el `CHECK` de vínculo a la tarjeta. En la primera versión, la base pone `raizId` igual al `id` del documento. La base sostiene con `CHECK` que una versión reemplazada no es la vigente y que solo la versión 1 es su propia raíz, y un índice único deja una sola versión vigente por raíz. Los demás vínculos (`rendicionId`, `gastoId`, `movimientoSaldoId` y `ticketId`) llegan con la tabla de su registro. Los metadatos (`numeroDocumento`, `fechaDocumento`, `rutEmisor`, `nombreEmisor`, `monto` y `etiquetas`) llegan con O.15 (T11.2), los campos del OCR con O.8 (T11.1) y `busqueda` con O.16 (T11.3).
+
+T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `contenido` y `huellaContenido`, y amplía el `CHECK` de vínculo a los tres registros. Un documento generado tiene los cuatro datos de la plantilla, su origen es `GENERADO` y su plantilla corresponde a su vínculo (`CHECK`). Hay uno por registro y plantilla (índices únicos de `asignacionId` con `plantilla` y de `traspasoId` con `plantilla`). `unidadId` es la unidad de destino del registro, y `subidoPorId` quien registró el hecho. Desde T3.4 la aplicación no modifica las filas de `documento` (sin privilegio `UPDATE`): un documento emitido no se sobrescribe (O.4, criterio 4). T8.2, con la nueva versión y la anulación, concederá `UPDATE` solo en las columnas que cambian, como el estado y la versión vigente.
 
 ---
 
@@ -516,14 +518,25 @@ Los enlaces de recuperación de acceso son filas de `verification` (de Better Au
 
 | Entidad | Campos principales |
 |---|---|
-| `Ticket` | `folio` (`TKT-AAAA-NNNNNN`), `titulo`, `descripcion`, `nivel` (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`), `categoriaId`, `estado` (`ABIERTO`, `EN_ATENCION`, `EN_ESPERA_USUARIO`, `RESUELTO`, `CERRADO`), `creadoPorId`, `unidadId`, `responsableId`, `creadoEn`, `respuestaVenceEn`, `solucionVenceEn`, `primeraRespuestaEn`, `resueltoEn`, `cerradoEn`, `cumplioRespuesta`, `cumplioSolucion` |
-| `TicketEvento` | `ticketId`, `tipo` (`CREACION`, `COMENTARIO`, `CAMBIO_ESTADO`, `ASIGNACION`, `CAMBIO_NIVEL`, `RESOLUCION`, `CIERRE`, `REAPERTURA`), `autorId`, `contenido`, `valorAnterior`, `valorNuevo`, `fecha` |
+| `Ticket` | `folio` (`TKT-AAAA-NNNNNN`), `titulo`, `descripcion`, `nivel` (`CRITICO`, `ALTO`, `MEDIO`, `BAJO`), `categoriaId`, `estado` (`ABIERTO`, `EN_ATENCION`, `EN_ESPERA_USUARIO`, `RESUELTO`, `CERRADO`), `creadoPorId`, `unidadId`, `responsableId`, `creadoEn`, `respuestaVenceEn`, `solucionVenceEn`, `primeraRespuestaEn`, `resueltoEn`, `cerradoEn`, `cumplioRespuesta`, `cumplioSolucion`, `version` |
+| `TicketEvento` | `ticketId`, `tipo` (`CREACION`, `COMENTARIO`, `RESPUESTA`, `ASIGNACION`, `CAMBIO_NIVEL`, `RESOLUCION`, `CIERRE`, `REAPERTURA`), `autorId`, `contenido`, `estadoAnterior`, `estadoNuevo`, `valorAnterior`, `valorNuevo`, `fecha` |
 | `SlaNivel` | `nivel`, `respuestaCantidad`, `respuestaUnidad` (`HORAS_HABILES`, `DIAS_HABILES`), `solucionCantidad`, `solucionUnidad` |
 | `Feriado` | `fecha` única, `nombre` |
 | `AvisoMantencion` | `titulo`, `mensaje`, `inicio`, `fin`, `publicadoEn`, `publicadoPorId`, `estado` (`PROGRAMADO`, `EN_CURSO`, `FINALIZADO`, `CANCELADO`), `autorizadoPor` |
 | `InformeDisponibilidad` | `anio`, `mes`, `porcentaje`, `minutosCaida`, `minutosMantencion`, `documentoId`, `publicadoEn` |
 
 Requisitos K.3 a K.16.
+
+### Ticket y TicketEvento (T10.1)
+
+- **Folio:** `TKT-AAAA-NNNNNN`, con secuencia y el año de su fecha, como los de asignación. El caso C-15 de la DEMO tiene el folio fijo `TKT-DEMO-0001` (`docs/09`), que el disparador del año no toca; la base acepta solo esas dos formas (`CHECK`).
+- **Unidad:** la unidad principal de quien lo registra, en ese momento. Es el alcance del ticket (`docs/03`).
+- **Responsable:** nulo solo mientras el ticket está Abierto (`CHECK`): soporte lo toma al asignarlo, al responder o al resolver.
+- **Fechas:** `resueltoEn` existe solo en un ticket Resuelto o Cerrado, y `cerradoEn` solo en uno Cerrado (`CHECK`); reabrir borra `resueltoEn` y `cumplioSolucion`. La primera respuesta, la solución y el cierre no son anteriores al registro (`CHECK`). Los vencimientos y los indicadores de cumplimiento quedan nulos hasta la tabla de niveles (T10.2).
+- **Largos (supuestos):** título de 5 a 150 caracteres, descripción de 10 a 4.000, y comentarios, respuestas, soluciones y motivos hasta 4.000 (`CHECK`).
+- **Cambios:** la aplicación cambia solo la atención del ticket: estado, nivel, responsable, vencimientos, primera respuesta, solución, cierre, indicadores de cumplimiento y versión (privilegio por columna). Lo registrado (folio, quién, cuándo, unidad, título, descripción y categoría) no cambia. Cada cambio compara y aumenta `version`, salvo el comentario y la respuesta, que no deben perder lo escrito (`docs/05`, sección 9).
+- **Historial:** un `TicketEvento` por acción, solo de inserción (la aplicación no tiene `UPDATE` sobre la tabla). El comentario es de quien registró el ticket y la respuesta es de soporte. Si la acción cambió el estado, el evento guarda el anterior y el nuevo; la asignación guarda el nombre del responsable anterior y el del nuevo, la respuesta y la solución que toman un ticket sin responsable guardan el nombre de quien queda a cargo, y la reclasificación el código del nivel anterior y el del nuevo (`CHECK`). El comentario, la respuesta, la reclasificación, la solución y la reapertura llevan su texto (`CHECK`).
+- **Adjuntos (K.4):** los documentos del ticket llegan con el almacén de documentos (T4.1), que agrega `ticketId` a `Documento`.
 
 ---
 
@@ -624,6 +637,8 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `estado_config` | Único en (`entidad`, `codigo`) y en (`entidad`, `lower(etiqueta)`); `CHECK` de `color` | L.4, C.8 |
 | `transicion_config` | Único en (`entidad`, `desde`, `hacia`); `CHECK`: una automática está habilitada y una de motivo obligatorio lo exige | L.4, C.8 |
 | `parametro` | Único en `clave`; `CHECK` de `tipo` | L.1 |
+| `ticket` | Único en `folio`; (`creado_por_id`, `creado_en`), (`unidad_id`, `creado_en`), (`responsable_id`), (`estado`), (`categoria_id`), (`creado_en`); `CHECK` del folio, de los largos, del responsable y de las fechas según el estado | K.3 a K.7 |
+| `ticket_evento` | (`ticket_id`, `fecha`), (`autor_id`); `CHECK` del contenido, del cambio de estado y de los valores según el tipo; sin `UPDATE` para la aplicación | K.7 |
 | Montos | `CHECK (monto >= 0)` o `> 0` según el caso | Integridad |
 
 ## Extensiones de PostgreSQL

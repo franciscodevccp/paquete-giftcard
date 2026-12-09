@@ -347,6 +347,7 @@ function almacenCon(cambios: Partial<Almacen>): Almacen {
   return {
     guardar: (clave, contenido) => almacenReal.guardar(clave, contenido),
     leer: (clave) => almacenReal.leer(clave),
+    eliminar: (clave) => almacenReal.eliminar(clave),
     ...cambios,
   };
 }
@@ -702,6 +703,7 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
     ]);
   });
 
+  // Genera cuatro documentos en PDF: con varios carriles corriendo pruebas superó los 5 s de Vitest.
   test('O.4 los registros anteriores a los documentos reciben los suyos al iniciar el servidor', async () => {
     // Asignaciones, entregas y traspasos registrados sin documentos, como los de antes de T3.4.
     reemplazarAlmacen(
@@ -729,7 +731,7 @@ describe('D.5 O.4 documentos que la plataforma genera sola', () => {
     expect(
       (await documentosDe({ traspasoId: traspaso.id })).map((documento) => documento.plantilla),
     ).toEqual(['COMPROBANTE_TRASPASO']);
-  });
+  }, 30_000);
 });
 
 describe('O.4 RN-103 descarga de los documentos', () => {
@@ -1019,7 +1021,7 @@ describe('O.4 verificación de los documentos', () => {
     expect(rechazo(await acciones.descargar({ id: documento?.id ?? '' }))).toMatchObject({
       tipo: 'REGLA_DE_NEGOCIO',
       mensaje:
-        'El archivo del documento no coincide con el que emitió la plataforma. Escriba a soporte e indique el código de referencia.',
+        'El archivo del documento no coincide con el que se guardó. Escriba a soporte e indique el código de referencia.',
     });
     expect((await eventosDeDocumentos('VERIFICAR')).at(-1)).toMatchObject({
       descripcion:

@@ -27,12 +27,12 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | E. Rendición electrónica de gastos | 9 | 9 | 0 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
-| H. Reportabilidad y gestión ejecutiva | 13 | 13 | 0 | 0 |
-| I. Notificaciones, alertas y gestión documental | 9 | 9 | 0 | 0 |
+| H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
+| I. Notificaciones, alertas y gestión documental | 9 | 8 | 1 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
-| K. Soporte técnico y niveles de servicio (SLA) | 27 | 27 | 0 | 0 |
+| K. Soporte técnico y niveles de servicio (SLA) | 27 | 18 | 9 | 0 |
 | L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **99** | **31** | **0** |
+| **Obligatorios** | **130** | **84** | **46** | **0** |
 | Opcionales ofrecidas | 15 | 15 | 0 | 0 |
 
 ## A. Requisitos generales
@@ -124,9 +124,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Pendiente | | |
-| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Pendiente | | |
-| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Pendiente | | |
+| H.1 | Reporte de tarjetas adquiridas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-adquiridas`, desde el índice `/reportes`: cantidad y monto por proveedor y orden de compra, con período, región, unidad, proveedor y tipo de origen, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.2 | Reporte de tarjetas disponibles | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-disponibles`: cantidad, monto y próximo vencimiento de las tarjetas Disponibles por unidad que las custodia, con enlace al listado de tarjetas y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
+| H.3 | Reporte de tarjetas asignadas | Funcional | T9.2 | 14 | Construido | `/reportes/tarjetas-asignadas`: cada tarjeta asignada con su folio, responsable, centro de responsabilidad, estado de la asignación, fecha de entrega y monto, y la fila «Total» (llega a la DEMO al integrar el carril 3) | |
 | H.4 | Reporte de tarjetas rendidas | Funcional | T9.2 | 14 | Pendiente | | |
 | H.5 | Reporte de tarjetas pendientes de rendición | Funcional | T9.2 | 14 | Pendiente | | |
 | H.6 | Reporte de saldos no utilizados | Funcional | T9.2 | 14 | Pendiente | | |
@@ -135,8 +135,8 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | H.9 | Reportes por región | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.10 | Reportes por Residencia Familiar o Programa de Familias de Acogida | Funcional | T9.1, T9.2 | 14 | Pendiente | | |
 | H.11 | Reporte presupuestario-contable | Funcional | T9.2 | 14 | Pendiente | | |
-| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Pendiente | | |
-| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Pendiente | | |
+| H.12 | Exportación de información a Excel | Funcional | T9.3 | 14 | Construido | «Exportar a Excel» en cada reporte de `/reportes`: todas las filas, en el orden de la pantalla, con la fila «Total», y un encabezado con los parámetros, la fecha y hora de emisión y el usuario. También exportan a Excel la bitácora, el registro de accesos y el listado de tarjetas (llega a la DEMO al integrar el carril 3) | |
+| H.13 | Exportación de información a PDF | Funcional | T9.3 | 14 | Construido | «Exportar a PDF» en cada reporte de `/reportes`: carta apaisada, con el encabezado de la tabla en cada página, la fila «Total», los parámetros, la fecha y hora de emisión, el usuario y el número de página (llega a la DEMO al integrar el carril 3) | |
 
 ## I. Notificaciones, alertas y gestión documental
 
@@ -161,12 +161,12 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J.3 | Capacidad para procesar entre 1.500 y 2.500 rendiciones mensuales | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
 | J.4 | Capacidad para procesar aproximadamente 18.000 a 30.000 rendiciones anuales | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
 | J.5 | Capacidad para soportar un crecimiento mínimo de 30% sobre los volúmenes referenciales | Servicio | T14.3 | Propuesta técnica | Pendiente | | |
-| J.6 | Crecimiento de 30% sin costos adicionales para el Servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| J.7 | Escalabilidad sin requerir reemplazos de infraestructura o cambios de arquitectura | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| J.8 | Escalabilidad sin interrupciones relevantes del servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| J.6 | Crecimiento de 30% sin costos adicionales para el Servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 3.4 | |
+| J.7 | Escalabilidad sin requerir reemplazos de infraestructura o cambios de arquitectura | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, secciones 3.1 y 3.4 | |
+| J.8 | Escalabilidad sin interrupciones relevantes del servicio | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, secciones 3.4 y 6.1 | |
 | J.9 | Incorporación de nuevos usuarios, perfiles y unidades organizacionales | Mixto | T1.3, T1.4, T1.5 | 1 | Construido | `/administracion/usuarios`, `/administracion/roles` y `/administracion/unidades` (llegan a la DEMO al cerrar la fase 1) | |
 | J.10 | Incremento de la cantidad de tarjetas administradas y rendiciones procesadas | Mixto | T2.4, T14.3 | 3 | Pendiente | | |
-| J.11 | Incremento de la capacidad de almacenamiento documental | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| J.11 | Incremento de la capacidad de almacenamiento documental | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 3.4 | |
 | J.12 | Incorporación de nuevas reglas de negocio, flujos de aprobación y parametrizaciones | Mixto | T1.7, T5.1 | 21 | Pendiente | | |
 | J.13 | Mantención de la trazabilidad histórica e integridad de los registros | Mixto | T0.2, T1.6 | 13 | Construido | Cadena de huellas de la bitácora, verificada cada día a la 01:30, con su resultado en `/auditoria/bitacora` (llega a la DEMO al cerrar la fase 1) | |
 
@@ -174,15 +174,15 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| K.1 | Servicio formal de soporte técnico durante toda la vigencia contractual | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | El canal de correo existe desde T7.3: la bandeja de salida de `/administracion/correos`. Los correos de los tickets llegan con T10.1 | |
-| K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Pendiente | | |
+| K.1 | Servicio formal de soporte técnico durante toda la vigencia contractual | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 5.1 | |
+| K.2 | Mesa de ayuda mediante correo electrónico | Mixto | T7.3, T10.1 | 21 | Pendiente | El canal de correo existe desde T7.3: la bandeja de salida de `/administracion/correos` | |
+| K.3 | Plataforma de tickets | Mixto | T10.1 | 21 | Construido | `/soporte`, con «Mis tickets» para quien registra y «Gestión de tickets» (`/soporte/gestion`) para soporte, con búsqueda, filtros y orden (llega a la DEMO al cerrar la fase 10) | |
 | K.4 | Registro de incidencias | Mixto | T10.1 | 21 | Pendiente | | |
-| K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Pendiente | | |
-| K.6 | Identificación del responsable asignado a cada caso | Mixto | T10.1 | 21 | Pendiente | | |
-| K.7 | Historial de atención y cierre de incidentes | Mixto | T10.1 | 21 | Pendiente | | |
+| K.5 | Seguimiento del estado de cada caso | Mixto | T10.1 | 21 | Construido | La columna «Estado» de `/soporte` y el estado en `/soporte/[id]`: Abierto, En atención, En espera del usuario, Resuelto o Cerrado, con «Responder», «Agregar comentario», «Resolver», «Cerrar» y «Reabrir» (llega a la DEMO al cerrar la fase 10) | |
+| K.6 | Identificación del responsable asignado a cada caso | Mixto | T10.1 | 21 | Construido | «Responsable» en `/soporte`, `/soporte/gestion` y `/soporte/[id]`, con «Asignar responsable» para soporte (llega a la DEMO al cerrar la fase 10) | |
+| K.7 | Historial de atención y cierre de incidentes | Mixto | T10.1 | 21 | Construido | «Historial de atención y cierre» en `/soporte/[id]`, con cada evento, su autor y su fecha, y la pestaña «Historial» con la bitácora (llega a la DEMO al cerrar la fase 10) | |
 | K.8 | Soporte mínimo de lunes a viernes, en horario hábil, excluidos festivos | Servicio | T10.2 | 21 | Pendiente | | |
-| K.9 | Clasificación de incidentes en crítico, alto, medio y bajo | Mixto | T10.1 | 21 | Pendiente | | |
+| K.9 | Clasificación de incidentes en crítico, alto, medio y bajo | Mixto | T10.1 | 21 | Construido | «Nivel del incidente» en `/soporte/nuevo`, con la definición de cada nivel, y «Reclasificar» con motivo en `/soporte/[id]` (llega a la DEMO al cerrar la fase 10) | |
 | K.10 | Incidente crítico: respuesta máxima 4 horas hábiles y solución máxima 24 horas hábiles | Mixto | T10.2 | 21 | Pendiente | | |
 | K.11 | Incidente alto: respuesta máxima 8 horas hábiles y solución máxima 3 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |
 | K.12 | Incidente medio: respuesta máxima 1 día hábil y solución máxima 5 días hábiles | Mixto | T10.2 | 21 | Pendiente | | |
@@ -190,12 +190,12 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | K.14 | Disponibilidad mensual mínima de 99% | Servicio | T0.5, T10.3, T14.4 | Propuesta técnica | Pendiente | | |
 | K.15 | Entrega de informe mensual de disponibilidad | Servicio | T10.3 | 21 | Pendiente | | |
 | K.16 | Comunicación de mantenciones programadas con mínimo 48 horas de anticipación | Mixto | T10.3 | 21 | Pendiente | | |
-| K.17 | Mantenciones realizadas preferentemente fuera del horario laboral | Servicio | T10.3, T16.2 | Propuesta técnica | Pendiente | | |
-| K.18 | Mantenciones sin afectar la integridad de la información | Servicio | T8.3, T10.3 | Propuesta técnica | Pendiente | | |
-| K.19 | Mecanismos de respaldo y recuperación ante contingencias | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
+| K.17 | Mantenciones realizadas preferentemente fuera del horario laboral | Servicio | T10.3, T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 6.1 | |
+| K.18 | Mantenciones sin afectar la integridad de la información | Servicio | T8.3, T10.3 | Propuesta técnica | Construido | Cada despliegue toma un respaldo cifrado y verificado antes de aplicar las migraciones, y no despliega si no puede respaldar (`docs/operacion/despliegue.md`). Llega a la DEMO al desplegar T8.3 | |
+| K.19 | Mecanismos de respaldo y recuperación ante contingencias | Servicio | T8.3 | Propuesta técnica | Construido | `docker/demo/respaldar.sh`, `docker/demo/restaurar.sh` y la orden `respaldo` (`docs/operacion/respaldo.md` y `recuperacion.md`), con el ensayo de restauración del 09/12/2026. Llegan a la DEMO al desplegar T8.3 | |
 | K.20 | Respaldos periódicos de la información | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
-| K.21 | Procedimientos documentados de recuperación ante fallas | Servicio | T8.3 | Propuesta técnica | Pendiente | | |
-| K.22 | Mecanismos que aseguren integridad, disponibilidad y trazabilidad de los datos | Servicio | T1.6, T8.3 | Propuesta técnica | Pendiente | | |
+| K.21 | Procedimientos documentados de recuperación ante fallas | Servicio | T8.3 | Propuesta técnica | Construido | `docs/operacion/recuperacion.md`, con el ensayo de restauración del 09/12/2026 en el equipo de desarrollo. El ensayo en el servidor lo hace la persona al desplegar T8.3 | |
+| K.22 | Mecanismos que aseguren integridad, disponibilidad y trazabilidad de los datos | Servicio | T1.6, T8.3 | Propuesta técnica | Construido | Huella SHA-256 de cada documento, que se comprueba al descargarlo; bitácora solo de inserción, con su cadena de huellas verificada cada día (`/auditoria/bitacora`); respaldos cifrados, autenticados y verificados al guardarlos (`docs/operacion/respaldo.md`, llegan a la DEMO al desplegar T8.3) | |
 | K.23 | Entrega íntegra de la información al término del contrato, sin costo adicional | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
 | K.24 | Entrega de base de datos en formato interoperable | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
 | K.25 | Entrega de documentación asociada a rendiciones y respaldos | Servicio | T10.4 | Propuesta técnica | Pendiente | | |
@@ -212,18 +212,18 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | L.4 | Parametrización de catálogos, estados y reglas de negocio | Mixto | T1.7, T2.2 | 21 | Construido | `/administracion/catalogos`, `/administracion/estados` y `/administracion/parametros`; la ficha de la tarjeta aplica las transiciones habilitadas y los subestados (llega a la DEMO al cerrar la fase 2) | |
 | L.5 | Carga inicial de datos, cuando corresponda | Mixto | T1.3, T1.5, T2.3 | 3 | Construido | Cargas masivas desde Excel o CSV en `/administracion/unidades/carga-masiva`, `/administracion/usuarios/carga-masiva` y `/tarjetas/carga-masiva` (la de tarjetas llega a la DEMO al cerrar la fase 2) | |
 | L.6 | Ejecución de pruebas funcionales | Servicio | T15.3 | Propuesta técnica | Pendiente | | |
-| L.7 | Puesta en producción de la plataforma | Servicio | T0.5, T16.2 | Propuesta técnica | Pendiente | | |
+| L.7 | Puesta en producción de la plataforma | Servicio | T0.5, T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 8.4 | |
 | L.8 | Entrega de manual de usuario | Servicio | T10.5 | Propuesta técnica | Pendiente | | |
 | L.9 | Entrega de manual de administrador | Servicio | T10.5 | Propuesta técnica | Pendiente | | |
-| L.10 | Puesta en producción en plazo máximo de 30 días hábiles desde la fecha establecida en el Acta de Inicio | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.11 | Capacitación remota para administradores | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.12 | Capacitación de administradores con duración mínima de 4 horas | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.13 | Capacitación remota para usuarios finales | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.14 | Capacitación de usuarios finales con duración mínima de 4 horas | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.15 | Capacitación orientada a usuarios de asignación, rendición, revisión y aprobación | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.16 | Entrega de presentación utilizada en las capacitaciones | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.17 | Entrega de grabación de las sesiones remotas | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
-| L.18 | Ejecución de capacitaciones dentro de los 10 días hábiles posteriores a la puesta en producción | Servicio | T16.2 | Propuesta técnica | Pendiente | | |
+| L.10 | Puesta en producción en plazo máximo de 30 días hábiles desde la fecha establecida en el Acta de Inicio | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, secciones 8.1 y 8.2 | |
+| L.11 | Capacitación remota para administradores | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 9 | |
+| L.12 | Capacitación de administradores con duración mínima de 4 horas | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 9 | |
+| L.13 | Capacitación remota para usuarios finales | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 9 | |
+| L.14 | Capacitación de usuarios finales con duración mínima de 4 horas | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 9 | |
+| L.15 | Capacitación orientada a usuarios de asignación, rendición, revisión y aprobación | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 9 | |
+| L.16 | Entrega de presentación utilizada en las capacitaciones | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 9 | |
+| L.17 | Entrega de grabación de las sesiones remotas | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 9 | |
+| L.18 | Ejecución de capacitaciones dentro de los 10 días hábiles posteriores a la puesta en producción | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, secciones 8.2 y 9 | |
 
 ## Funcionalidades opcionales
 

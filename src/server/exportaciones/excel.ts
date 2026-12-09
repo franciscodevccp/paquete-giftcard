@@ -6,8 +6,8 @@ import type { EncabezadoDeExportacion } from '@/server/servicios/exportaciones';
 
 /**
  * Archivos de Excel de las exportaciones (RN-126, RN-127). Arriba van el título, los filtros, la
- * fecha y hora de emisión y el usuario; después, la tabla. Los textos van como texto, nunca como
- * fórmula, y las fechas en hora de Chile.
+ * fecha y hora de emisión y el usuario; después, la tabla, y al final la fila «Total» si la hay. Los
+ * textos van como texto, nunca como fórmula, y las fechas en hora de Chile.
  */
 
 export type ColumnaDeExcel<F> = {
@@ -25,6 +25,19 @@ export type ColumnaDeExcel<F> = {
 /** Caracteres de control que no caben en el XML de una planilla. */
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
 
+/** Con qué empieza una fórmula; la tabulación y el retorno pueden ir antes de ella. */
+const INICIO_DE_FORMULA = /^[=+\-@\t\r]/;
+
+/**
+ * Un texto para una celda, sin caracteres de control. Si empieza como una fórmula, lleva un
+ * apóstrofo delante (docs/08-seguridad.md, sección 4): así tampoco se lee como fórmula si la persona
+ * edita la celda o guarda el archivo como CSV.
+ */
+function texto(valor: string): string {
+  const limpio = valor.replace(CONTROL, '');
+  return INICIO_DE_FORMULA.test(limpio) ? `'${limpio}` : limpio;
+}
+
 function celda(valor: string | number | Date | null, formato?: 'dia' | 'monto'): Cell {
   if (valor === null) return null;
   if (valor instanceof Date) {
@@ -35,7 +48,7 @@ function celda(valor: string | number | Date | null, formato?: 'dia' | 'monto'):
   if (typeof valor === 'number') {
     return { value: valor, type: Number, format: formato === 'monto' ? '"$"#,##0' : '#,##0' };
   }
-  return { value: valor.replace(CONTROL, ''), type: String };
+  return { value: texto(valor), type: String };
 }
 
 const NEGRITA = { fontWeight: 'bold' } as const;
@@ -45,6 +58,8 @@ export async function armarExcel<F>(
   encabezado: EncabezadoDeExportacion,
   columnas: readonly ColumnaDeExcel<F>[],
   filas: readonly F[],
+  /** La fila «Total», en negrita al final de la tabla (RN-126). */
+  total?: F,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const filtros = encabezado.filtros.length > 0 ? encabezado.filtros.join('; ') : 'Sin filtros';
   const datos: SheetData = [
@@ -56,12 +71,25 @@ export async function armarExcel<F>(
         type: String,
       },
     ],
-    [{ value: `${formatearEntero(filas.length)} filas`, type: String }],
+    [
+      {
+        value: `${formatearEntero(filas.length)} ${filas.length === 1 ? 'fila' : 'filas'}`,
+        type: String,
+      },
+    ],
     [null],
     columnas.map((columna): Cell => ({ value: columna.titulo, type: String, ...NEGRITA })),
     ...filas.map((fila): Row =>
       columnas.map((columna) => celda(columna.valor(fila), columna.formato)),
     ),
+    ...(total === undefined
+      ? []
+      : [
+          columnas.map((columna): Cell => {
+            const valor = celda(columna.valor(total), columna.formato);
+            return valor && { ...valor, ...NEGRITA };
+          }),
+        ]),
   ];
   const archivo = await writeXlsxFile(datos, {
     sheet: titulo.slice(0, 31),

@@ -437,6 +437,15 @@ Supuestos y decisiones de T3.4 (documentos generados: D.5, O.4):
 - Descargar exige `documentos.descargar` sobre el registro. Si el archivo guardado ya no coincide con su huella, la descarga se rechaza y el error queda en el registro del servidor.
 - En la DEMO, cada documento dice que es del ambiente de demostración, con datos ficticios.
 
+Supuestos y decisiones de T4.1 (almacén de documentos: E.4, E.5, I.5, I.7):
+
+- Se aceptan JPEG, PNG, WebP y PDF según el contenido del archivo (RN-98). Un ejecutable, una página web o un SVG renombrados como imagen se rechazan, igual que un archivo vacío o uno mayor que `documento.tamano_max_mb`. Una foto HEIC recibe un mensaje propio (RN-97).
+- Las imágenes se vuelven a codificar en su mismo formato, con la orientación de la foto aplicada y sin metadatos: sin ubicación, fecha ni datos del teléfono (RN-99). No se cambia su tamaño, para no perder legibilidad. Supuesto: se aceptan imágenes de hasta 64 megapíxeles, para que una imagen liviana pero enorme en píxeles no agote la memoria del servidor. Un PDF se guarda tal como llega, después de comprobar su cabecera.
+- La huella SHA-256 es la del archivo guardado (RN-100), y la clave en el almacén es aleatoria. El nombre original se guarda como dato, sin caracteres de control ni separadores de carpetas, hasta 200 caracteres (supuesto). Al descargarlo, el nombre lleva la extensión de su tipo real.
+- Supuesto (RN-102): hasta que existan las rendiciones (T4.2), un documento se carga en una tarjeta. Exige `documentos.cargar` sobre la unidad que la custodia, como toda acción sobre una tarjeta, y un tipo de documento activo que no sea «Archivo de carga», reservado a los lotes. La pantalla para cargarlo llega con los respaldos de la rendición (T4.3) y con la pestaña «Documentos» (T8.1). Un documento recién cargado es la versión 1 de sí mismo y queda «Vigente».
+- Ver un documento (vista previa) exige `documentos.ver`, y descargarlo, `documentos.descargar`, con alcance sobre su registro (RN-103). El de una tarjeta lo ve quien ve la tarjeta: la unidad que la custodia o una que la custodió antes. El archivo original de un lote, la unidad del lote, y el de una asignación o un traspaso, su unidad de origen o la de destino. Fuera de alcance, «no encontrado», aunque se conozca la dirección. Cada vista previa y cada descarga dejan su evento, y la plataforma compara el archivo con su huella antes de entregarlo.
+- Si la operación que guardaba un archivo no se confirma, el archivo se borra del almacén, porque nunca llegó a ser un documento (RN-101 rige para los documentos guardados). Vale para la carga de un documento, el archivo original de un lote y los documentos generados.
+
 ## 8. Bitácora y accesos (B.3, B.4)
 
 | RN | Regla |
@@ -474,6 +483,18 @@ Tabla de niveles de servicio (valores de las bases, editables en `SlaNivel`):
 | Medio | 1 día hábil | 5 días hábiles |
 | Bajo | 2 días hábiles | 10 días hábiles |
 
+Supuestos y decisiones de T10.1 (tickets: RN-115, RN-119 a RN-121):
+
+- Registra un ticket todo usuario con `soporte.crear_ticket`, que tienen todos los roles. Título de 5 a 150 caracteres y descripción de 10 a 4.000; el formulario advierte que no se escriben contraseñas, claves de tarjetas ni nombres o RUN de niños, niñas o adolescentes. Quien lo registra propone el nivel, con la definición de cada nivel a la vista, y elige una categoría activa de «Categorías de ticket». El ticket nace «Abierto», sin responsable, con folio `TKT-AAAA-NNNNNN`, en la unidad principal de quien lo registra.
+- Quien registró un ticket lo ve en «Mis tickets». Soporte, con `soporte.ver_todos`, ve en «Gestión de tickets» los de las unidades de su alcance: con alcance nacional, todos. Para cualquier otra persona el ticket no existe («no encontrado»).
+- Quien registró el ticket «Agrega comentario» mientras está Abierto, En atención o En espera del usuario: un comentario a un ticket «En espera del usuario» lo devuelve a «En atención». «Reabre» uno Resuelto, con motivo: vuelve a «En atención» y pierde la fecha de solución y su indicador de cumplimiento (RN-120).
+- Soporte, con `soporte.gestionar` sobre la unidad del ticket, lo atiende mientras está Abierto, En atención o En espera del usuario. «Asignar responsable» elige a otra persona activa con ese mismo permiso sobre la unidad del ticket, y un ticket Abierto pasa a «En atención». «Responder» deja el ticket «En atención» o «En espera del usuario», a elección de quien responde, y la primera respuesta fija `primeraRespuestaEn` (RN-119). «Reclasificar» cambia el nivel con motivo (K.9). «Resolver» deja el ticket «Resuelto» con la solución y `resueltoEn`; si nadie había respondido, la solución es también la primera respuesta. Quien responde o resuelve un ticket sin responsable queda como su responsable. «Cerrar» cierra un ticket Resuelto: queda «Cerrado» y ya no admite comentarios ni cambios.
+- «Asignar responsable», «Reclasificar», «Resolver», «Cerrar» y «Reabrir» comparan y aumentan la versión del ticket: si otra persona lo cambió mientras tanto, se pide recargar. «Agregar comentario» y «Responder» no la comparan, para no perder lo escrito: se agregan al historial si el estado del ticket todavía los admite.
+- Cada acción deja su evento en el historial de atención y cierre del ticket (K.7) y en la bitácora, en la misma transacción.
+- Correo (K.2): después de cada cambio confirmado, la plataforma escribe a quien registró el ticket y a su responsable, una vez a cada uno y nunca a una cuenta inactiva. El correo dice qué cambió, el estado, el nivel y el responsable, y enlaza al ticket, sin el texto de la conversación. Si el envío falla, el cambio se mantiene y el error queda en el registro del servidor. El envío real llega con el canal de correo (T7.3).
+- La pantalla «Soporte» muestra la casilla de correo de soporte (`CORREO_SOPORTE`) y el horario de atención, que sale de `soporte.horario_inicio` y `soporte.horario_fin` (K.2, K.8).
+- Los adjuntos del ticket (K.4) llegan con el almacén de documentos (T4.1). Los vencimientos y su cumplimiento, con los niveles de servicio (T10.2).
+
 ## 10. Reportes (H.1 a H.13)
 
 | RN | Regla |
@@ -490,7 +511,7 @@ Definición de cada reporte:
 | Reporte | Incluye | Fecha de referencia |
 |---|---|---|
 | Reporte de tarjetas adquiridas | Todas las tarjetas registradas | Fecha de adquisición |
-| Reporte de tarjetas disponibles | Tarjetas en estado Disponible hoy | Sin período |
+| Reporte de tarjetas disponibles | Tarjetas en estado Disponible hoy | Fecha de adquisición. Supuesto (T9.2): RN-125 pide período en todos los reportes |
 | Reporte de tarjetas asignadas | Tarjetas con asignación | Fecha de asignación |
 | Reporte de tarjetas rendidas | Tarjetas con rendición final resuelta | Fecha de resolución |
 | Reporte de tarjetas pendientes de rendición | Tarjetas entregadas sin rendición final resuelta, con días de atraso | Fecha de entrega |

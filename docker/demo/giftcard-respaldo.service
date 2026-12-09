@@ -1,0 +1,10 @@
+# Respaldo cifrado de la base de la DEMO (docs/operacion/respaldo.md). Lo activa cada día
+# giftcard-respaldo.timer. El despliegue lo instala en /etc/systemd/system, junto con el temporizador.
+[Unit]
+Description=Respaldo cifrado de la base de la DEMO de la plataforma Gift Card
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /srv/giftcard/respaldar.sh diario

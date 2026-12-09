@@ -40,9 +40,25 @@ export function codigoDelEnlaceDeRecuperacion(correo: string): string {
   return preparar(['enlace', correo]).trim();
 }
 
-/** Asigna a la cuenta un rol de sistema, con alcance nacional. */
-export function asignarRolDePrueba(correo: string, rol: string): void {
-  preparar(['rol', correo, rol]);
+/** Asigna a la cuenta un rol de sistema, con alcance nacional o sobre la unidad de ese código. */
+export function asignarRolDePrueba(correo: string, rol: string, codigoDeUnidad?: string): void {
+  preparar(['rol', correo, rol, ...(codigoDeUnidad ? [codigoDeUnidad] : [])]);
+}
+
+/**
+ * La tarjeta `E2D-<sufijo>`, Disponible en el Biobío, propia de la prueba del almacén de documentos
+ * (T4.1). Devuelve su id y los de los tipos documentales «Boleta» y «Factura».
+ */
+export function prepararDocumentosDePrueba(sufijo: string): {
+  tarjetaId: string;
+  boleta: string;
+  factura: string;
+} {
+  return JSON.parse(preparar(['documentos', sufijo])) as {
+    tarjetaId: string;
+    boleta: string;
+    factura: string;
+  };
 }
 
 /**
@@ -144,6 +160,24 @@ export function prepararEntregaDePrueba(sufijo: string, clave: string, correo: s
 }
 
 /**
+ * Unidad con un centro de responsabilidad, una encargada y cuatro tarjetas de $10.000, $20.000,
+ * $30.000 y $40.000, propias de la prueba de los reportes (T9.2): la 3 y la 4 quedan asignadas a la
+ * encargada. La cuenta `correo` recibe el rol «Auditor» solo sobre esa unidad, así que los reportes
+ * le muestran solo lo de la prueba. Devuelve el folio y cómo se muestran la unidad y las personas.
+ */
+export function prepararReportesDePrueba(sufijo: string, correo: string) {
+  const folio = preparar(['reportes', sufijo, correo]).trim();
+  const unidad = `RP-${sufijo}`;
+  return {
+    folio,
+    unidad: `${unidad} · Unidad de reportes ${sufijo}`,
+    centro: `CP-${sufijo} · Centro de reportes ${sufijo}`,
+    encargada: `Encargada reportes ${sufijo}`,
+    tarjeta: (numero: number) => `E2P-${sufijo}-${String(numero).padStart(2, '0')}`,
+  };
+}
+
+/**
  * Prepara la prueba de las alertas (T7.2): una unidad bajo el Biobío con una tarjeta que vence en 10
  * días, entregada hoy a la responsable, y el motor de alertas ya corrió. La responsable ingresa con
  * `clave` y tiene una notificación sin leer, la de «Tarjeta por vencer».
@@ -156,4 +190,29 @@ export function prepararAlertasDePrueba(sufijo: string, clave: string) {
     unidad: `AL-${sufijo} · Unidad de alertas ${sufijo}`,
     alerta: `Tarjeta por vencer: ${tarjeta}`,
   };
+}
+
+/**
+ * Personas propias de la prueba de soporte (T10.1): quien registra tickets, en una unidad propia bajo
+ * el Biobío, y una persona de soporte con alcance en el Biobío. Las dos ingresan con `clave`.
+ */
+export function prepararSoporteDePrueba(sufijo: string, clave: string) {
+  preparar(['soporte', sufijo, clave]);
+  return {
+    correoDeQuienRegistra: `registra-${sufijo.toLowerCase()}@ejemplo.cl`,
+    nombreDeQuienRegistra: `Registra ${sufijo}`,
+    correoDeSoporte: `soporte-${sufijo.toLowerCase()}@ejemplo.cl`,
+    nombreDeSoporte: `Soporte ${sufijo}`,
+    unidad: `SU-${sufijo} · Unidad de soporte ${sufijo}`,
+  };
+}
+
+/** Registra con el servicio de la plataforma, a nombre de la cuenta, un ticket de nivel Medio. */
+export function registrarTicketDePrueba(correo: string, titulo: string): string {
+  return preparar(['ticket', correo, titulo]).trim();
+}
+
+/** Deja el caso C-15, el ticket `TKT-DEMO-0001` «En atención» (docs/09-datos-demo.md), si no existe. */
+export function prepararTicketDemo(): void {
+  preparar(['ticket-demo']);
 }

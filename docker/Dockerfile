@@ -6,12 +6,14 @@
 # Etapas:
 # - dependencias: todas las dependencias y el cliente de Prisma generado.
 # - construccion: compila Next.js en modo autónomo (`output: 'standalone'`) y empaqueta el proceso de
-#   trabajos en un solo archivo (dist/trabajos.mjs).
+#   trabajos y el respaldo de la base, cada uno en un solo archivo (dist/trabajos.mjs y
+#   dist/respaldo.mjs).
 # - migraciones: aplica las migraciones con la CLI de Prisma. No entra en la imagen de la aplicación.
 # - semilla: ejecuta la semilla (`pnpm db:sembrar`) con el código fuente, en cada despliegue de la
 #   DEMO después de las migraciones. Tampoco entra en la imagen de la aplicación.
-# - aplicacion: solo la salida autónoma y el proceso de trabajos, con un usuario sin privilegios. La
-#   aplicación corre con `node server.js` y el proceso de trabajos con `node trabajos.mjs`.
+# - aplicacion: solo la salida autónoma, el proceso de trabajos y el respaldo, con un usuario sin
+#   privilegios. La aplicación corre con `node server.js`, el proceso de trabajos con
+#   `node trabajos.mjs` y el respaldo con `node respaldo.mjs <orden>` (docs/operacion/respaldo.md).
 
 FROM node:26.13.1-trixie-slim AS base
 # openssl: Prisma lo usa para elegir su motor de migraciones. pnpm se instala aparte: Node 26 no trae
@@ -51,11 +53,12 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     PORT=3000
 WORKDIR /app
-# Carpeta del almacén local de documentos: el volumen hereda este dueño.
-RUN mkdir -p /datos/almacen && chown node:node /datos/almacen
+# Carpetas del almacén local de documentos y del de respaldos: cada volumen hereda este dueño.
+RUN mkdir -p /datos/almacen /datos/respaldos && chown node:node /datos/almacen /datos/respaldos
 COPY --from=construccion --chown=node:node /app/.next/standalone ./
 COPY --from=construccion --chown=node:node /app/.next/static ./.next/static
 COPY --from=construccion --chown=node:node /app/dist/trabajos.mjs ./trabajos.mjs
+COPY --from=construccion --chown=node:node /app/dist/respaldo.mjs ./respaldo.mjs
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
