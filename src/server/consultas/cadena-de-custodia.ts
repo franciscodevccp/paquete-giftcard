@@ -145,8 +145,9 @@ const motivoDe = (movimiento: MovimientoDeLaCadena) =>
   [movimiento.motivo?.nombre, movimiento.detalle].filter(Boolean).join(': ');
 
 /**
- * Los extremos de un eslabón para revisar la continuidad, solo con lo que guardó cada movimiento.
- * La anulación de una asignación sale de la persona a cargo solo si la asignación se entregó.
+ * Los extremos de un eslabón para revisar la continuidad, con lo que guardó cada movimiento. La
+ * anulación de una asignación sale de la persona a cargo solo si la asignación se entregó, según la
+ * asignación misma.
  */
 function extremosDe(
   movimiento: MovimientoDeLaCadena,
@@ -266,11 +267,25 @@ export async function cadenaDeCustodia(
     ),
   );
   const cadena = movimientos.filter((movimiento) => movimiento.tipo !== 'RECEPCION');
-  const asignacionesEntregadas = new Set(
-    cadena.flatMap((movimiento) =>
-      movimiento.tipo === 'ENTREGA' && movimiento.referenciaId ? [movimiento.referenciaId] : [],
+  // Si una asignación anulada se había entregado lo dice la asignación, que conserva su entrega
+  // (RN-33), y no la cadena: así, si faltara el eslabón de la entrega, la cadena tendría un vacío.
+  const anuladas = [
+    ...new Set(
+      cadena.flatMap((movimiento) =>
+        movimiento.tipo === 'ANULACION_ASIGNACION' && movimiento.referenciaId
+          ? [movimiento.referenciaId]
+          : [],
+      ),
     ),
-  );
+  ];
+  const entregadas =
+    anuladas.length === 0
+      ? []
+      : await db.asignacion.findMany({
+          where: { id: { in: anuladas }, fechaEntrega: { not: null } },
+          select: { id: true },
+        });
+  const asignacionesEntregadas = new Set(entregadas.map((asignacion) => asignacion.id));
   const extremos = cadena.map((movimiento) => extremosDe(movimiento, asignacionesEntregadas));
   const vacios = vaciosDeLaCadena(extremos, {
     unidadId: tarjeta.unidadCustodiaId,
