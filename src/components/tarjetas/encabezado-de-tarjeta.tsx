@@ -3,16 +3,22 @@ import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { NavegacionDeSecciones, type Seccion } from '@/components/comunes/navegacion-de-secciones';
 import { formatearFechaCalendario, formatearMonto } from '@/lib/formato';
 import type { FichaDeTarjeta } from '@/server/consultas/tarjetas';
+import { tienePermiso } from '@/server/permisos/verificar';
+import { obtenerContextoDeUsuario } from '@/server/sesion';
 
 import { AccionesDeTarjeta } from './acciones-de-tarjeta';
 
-/** Pestañas de la ficha de la tarjeta (docs/06-modulos-y-pantallas.md, `/tarjetas/[id]`). */
-function seccionesDeLaTarjeta(id: string): Seccion[] {
+/**
+ * Pestañas de la ficha de la tarjeta (docs/06-modulos-y-pantallas.md, `/tarjetas/[id]`). «Documentos»
+ * (T8.1), a quien tiene `documentos.ver`.
+ */
+function seccionesDeLaTarjeta(id: string, conDocumentos: boolean): Seccion[] {
   return [
     { titulo: 'Resumen', href: `/tarjetas/${id}` },
     { titulo: 'Trazabilidad', href: `/tarjetas/${id}/trazabilidad` },
     { titulo: 'Historial de movimientos', href: `/tarjetas/${id}/movimientos` },
     { titulo: 'Cadena de custodia', href: `/tarjetas/${id}/custodia` },
+    ...(conDocumentos ? [{ titulo: 'Documentos', href: `/tarjetas/${id}/documentos` }] : []),
     { titulo: 'Historial', href: `/tarjetas/${id}/historial` },
   ];
 }
@@ -22,7 +28,7 @@ function seccionesDeLaTarjeta(id: string): Seccion[] {
  * monto asignado, saldo disponible, unidad que la custodia, la persona a cargo desde la entrega y
  * vencimiento, con las acciones que cambian la tarjeta y las pestañas de la ficha.
  */
-export function EncabezadoDeTarjeta({
+export async function EncabezadoDeTarjeta({
   ficha,
   actual,
 }: {
@@ -30,6 +36,8 @@ export function EncabezadoDeTarjeta({
   /** Ruta de la pestaña que se está viendo. */
   actual: string;
 }) {
+  const usuario = await obtenerContextoDeUsuario();
+  const conDocumentos = usuario !== null && tienePermiso(usuario, 'documentos.ver');
   return (
     <div className="space-y-6">
       <EnlaceDeRegreso href="/tarjetas">Volver a Tarjetas</EnlaceDeRegreso>
@@ -75,7 +83,7 @@ export function EncabezadoDeTarjeta({
 
       <NavegacionDeSecciones
         etiqueta="Secciones de la ficha"
-        secciones={seccionesDeLaTarjeta(ficha.id)}
+        secciones={seccionesDeLaTarjeta(ficha.id, conDocumentos)}
         actual={actual}
       />
     </div>

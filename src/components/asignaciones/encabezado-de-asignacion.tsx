@@ -8,12 +8,15 @@ import {
   seccionesDeFicha,
 } from '@/components/comunes/navegacion-de-secciones';
 import type { TonoDeEstado } from '@/lib/estados';
+import { tienePermiso } from '@/server/permisos/verificar';
+import { obtenerContextoDeUsuario } from '@/server/sesion';
 
 /**
  * Encabezado del detalle de una asignación (D.1): folio, estado, «Imprimir», las acciones que
- * correspondan y las pestañas «Detalle» e «Historial».
+ * correspondan y las pestañas «Detalle», «Documentos» (T8.1, a quien tiene `documentos.ver`) e
+ * «Historial».
  */
-export function EncabezadoDeAsignacion({
+export async function EncabezadoDeAsignacion({
   asignacion,
   actual,
   acciones,
@@ -25,6 +28,11 @@ export function EncabezadoDeAsignacion({
   acciones?: ReactNode;
 }) {
   const ruta = `/asignaciones/${asignacion.id}`;
+  const usuario = await obtenerContextoDeUsuario();
+  const secciones = seccionesDeFicha(ruta, 'Detalle');
+  if (usuario !== null && tienePermiso(usuario, 'documentos.ver')) {
+    secciones.splice(1, 0, { titulo: 'Documentos', href: `${ruta}/documentos` });
+  }
   return (
     <div className="space-y-6">
       <div className="print:hidden">
@@ -48,7 +56,7 @@ export function EncabezadoDeAsignacion({
       <div className="print:hidden">
         <NavegacionDeSecciones
           etiqueta="Secciones de la asignación"
-          secciones={seccionesDeFicha(ruta, 'Detalle')}
+          secciones={secciones}
           actual={actual}
         />
       </div>

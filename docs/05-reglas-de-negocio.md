@@ -433,6 +433,15 @@ Supuestos y decisiones de T4.1 (almacén de documentos: E.4, E.5, I.5, I.7):
 - Ver un documento (vista previa) exige `documentos.ver`, y descargarlo, `documentos.descargar`, con alcance sobre su registro (RN-103). El de una tarjeta lo ve quien ve la tarjeta: la unidad que la custodia o una que la custodió antes. El archivo original de un lote, la unidad del lote, y el de una asignación o un traspaso, su unidad de origen o la de destino. Fuera de alcance, «no encontrado», aunque se conozca la dirección. Cada vista previa y cada descarga dejan su evento, y la plataforma compara el archivo con su huella antes de entregarlo.
 - Si la operación que guardaba un archivo no se confirma, el archivo se borra del almacén, porque nunca llegó a ser un documento (RN-101 rige para los documentos guardados). Vale para la carga de un documento, el archivo original de un lote y los documentos generados.
 
+Supuestos y decisiones de T8.1 (repositorio y consulta histórica: I.5, I.6, I.7):
+
+- El repositorio (`/documentos`) muestra la versión vigente de cada documento: las anteriores se verán en su ficha (T8.2). Un documento anulado sigue en el repositorio, con su estado.
+- Cada documento se lista con el mismo alcance con que se ve (RN-103), y el filtro va dentro de la consulta: el que genera la plataforma, con la unidad de origen o la de destino de su asignación o su traspaso; el de una tarjeta, con una unidad que ve la tarjeta, y el archivo original de un lote, con la unidad del lote. «Descargar» se ofrece solo en los que el usuario puede descargar.
+- El período filtra por la fecha de carga, que en un documento generado es la de emisión, con los días en hora de Chile. Supuesto: la búsqueda es por el nombre del archivo, sin distinguir mayúsculas, o por el código de verificación completo de un documento generado.
+- Supuesto: el filtro «Unidad» es la unidad del documento, la del registro al que está vinculado (la de destino, si tiene dos), igual que el filtro de unidad del listado de tarjetas. El filtro «Tarjeta» recibe su identificador y trae su expediente: los documentos cargados en la tarjeta, los de sus asignaciones y traspasos y el archivo original de su lote, lo mismo que muestra la pestaña «Documentos» de la tarjeta.
+- La pestaña «Documentos» de la asignación muestra los documentos vinculados a ella: el comprobante de asignación y el acta de entrega. Los de las rendiciones se suman con T4.3, junto con el filtro por rendición y la pestaña de la rendición.
+- «Vista previa» muestra la imagen o el PDF dentro de la página, con la ruta de T4.1 (`?vista`), y ofrece abrirlo en otra pestaña, porque algunos teléfonos no muestran un PDF dentro de una página. Cada vista previa deja su evento (RN-103). El archivo original de una carga masiva (CSV o Excel) no se muestra en la página: se descarga.
+
 ## 8. Bitácora y accesos (B.3, B.4)
 
 | RN | Regla |

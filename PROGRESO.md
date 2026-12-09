@@ -63,7 +63,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
 - [ ] T7.3 Alertas por correo · O.14, K.2
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
-- [ ] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
+- [~] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
 - [ ] T8.2 Trazabilidad documental · I.8
 - [~] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
 ### Fase 9. Reportes (sáb 12/12)
@@ -542,6 +542,19 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - DEMO: `docker/demo/respaldo.sh` es la única entrada al servicio `respaldo` (la usan `respaldar.sh` y `restaurar.sh`). Suma `compose.bucket.yml` cuando existe `/srv/giftcard/gcs-respaldos.json`: red por omisión de Docker, sin acceso a la base, y solo esa credencial. **Pendiente (persona):** crear el bucket y la cuenta de servicio, dejar la credencial y `RESPALDO_GCS_BUCKET` en `.env` (`respaldo.md`, paso 5). T8.3 sigue `[~]` por el bucket y el ensayo en el servidor.
   - Corregido: el almacén de respaldos en disco borraba el archivo temporal de una subida cortada antes de que se cerrara, y en Windows seguía en la carpeta (293 de 300 veces en una prueba de carrera; la prueba BASE fallaba a veces). Ahora espera el cierre.
   - Prueba manual con un bucket local de mentira (`STORAGE_EMULATOR_HOST`): `respaldo.mjs` empaquetado sube en trozos de 16 MiB con la precondición. Hallazgo: la biblioteca 9.0.0 autentica las llamadas de la API JSON (listar, leer, borrar) aunque use un servidor local, y pide el token a `oauth2.googleapis.com` sin importar el `token_uri` de la credencial. Por eso una corrida envió una petición de token a Google con una credencial desechable de un proyecto inexistente (sin datos), que Google rechazó; no se repitió. Un ensayo local completo necesitaría pasar a la biblioteca un cliente con un token fijo.
+- 09/12 · Carril 5 · Repositorio y consulta histórica (T8.1), por ahora sin la rendición. Decisiones y supuestos, ya pasados a `docs/03`, `docs/05` (sección 7) y `docs/06`:
+  - `/documentos` lista la versión vigente de cada documento que el usuario ve con `documentos.ver`: los cargados en una tarjeta (T4.1), los que genera la plataforma (T3.4) y el archivo original de cada carga masiva (T2.3). Cada fila trae el tipo, el registro al que pertenece (con su enlace si el usuario ve esa pantalla), la unidad, la fecha de carga, el tamaño, la huella SHA-256 y el estado. Búsqueda por nombre o por código de verificación; filtros por período (días de Chile), tipo, unidad y tarjeta; orden por fecha, nombre y tamaño, y paginación en el servidor. «Verificar documento» lleva a `/documentos/verificar`.
+  - El alcance es el mismo con que se abre cada documento (RN-103, `exigirDocumentoParaEntregar`), filtrado dentro de la consulta (`documentosVisibles`, `src/server/consultas/visibilidad-de-documentos.ts`). Una prueba compara, para seis usuarios de alcances distintos, el listado con los documentos que cada uno logra abrir y descargar con las acciones de T4.1.
+  - El filtro «Tarjeta» y la pestaña «Documentos» de la tarjeta traen su expediente: sus documentos, los de sus asignaciones y traspasos y el archivo de su lote. La pestaña de la asignación trae los suyos. Las dos pestañas aparecen solo con `documentos.ver`.
+  - «Vista previa» muestra la imagen o el PDF en un diálogo, con la ruta de T4.1 (`?vista`), y ofrece abrirlo en otra pestaña; el archivo de una carga masiva (CSV o Excel) solo se descarga. «Descargar» se ofrece con `documentos.descargar` sobre el registro.
+  - T8.1 queda `[~]`: el filtro por rendición y la pestaña «Documentos» de la rendición esperan T4.3. I.5, I.6 e I.7 siguen «Pendiente» en la matriz, con su evidencia.
+- 09/12 · Carril 5 · Avisos para tareas siguientes, derivados de T8.1:
+  - Carril 1, T4.3: al agregar `rendicionId` y `gastoId` a `documento`, sumar su caso a `documentosVisibles` (el mismo alcance que en `exigirDocumentoParaEntregar`), el filtro «Rendición» a `LISTADO_DE_DOCUMENTOS` y la etiqueta del registro en `registroDe` (`src/server/consultas/repositorio-de-documentos.ts`). La prueba «I.7 RN-103 el listado trae justo los documentos que cada usuario puede abrir» (`tests/integracion/repositorio-de-documentos.test.ts`) recorre todos los documentos de la base: sumarle los de una rendición.
+  - Carril 1, T14.3: el listado ordena por `subido_en` y filtra por `tipo_documental_id`, que no tienen índice (`documento` tiene los de `tarjeta_id`, `lote_carga_id` y `unidad_id`). Medir `/documentos` con el volumen de la prueba y, si hace falta, agregar `documento(subido_en, id)` y `documento(tipo_documental_id)`: la tabla es del carril 1. La búsqueda por nombre usa `ILIKE` sin índice, como la bitácora.
+  - T8.2: el repositorio muestra solo la versión vigente (`esVersionVigente`); las anteriores irán en la ficha del documento.
+  - T14.1: «se consultan documentos de cualquier fecha» se prueba hoy con documentos de 2025 y 2026 que arma la prueba. Con la semilla completa, comprobarlo también con sus casos.
+  - Las pruebas de integración del repositorio tienen un plazo de 60 s: cada una arma el expediente completo, con dos PDF generados y una carga masiva. Con el plazo de 5 s, una superó el tiempo, siguió corriendo y la limpieza de la siguiente chocó con ella (`deadlock detected`).
+  - Las pruebas de extremo a extremo del repositorio crean en la base local, por corrida y perfil, un usuario, una unidad bajo el Biobío con su centro y una responsable, una tarjeta asignada con su comprobante y una boleta, y con `E2E_URL` se omiten.
 
 ## Bitácora de sesiones
 
