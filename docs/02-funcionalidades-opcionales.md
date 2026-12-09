@@ -164,7 +164,7 @@ Todos llevan folio, fecha y hora, usuario emisor, datos del registro, huella del
 
 **Biblioteca.** `pdfmake` 0.3.15 en el servidor, que dibuja también el QR del documento (decisión de T3.4: el QR queda como dibujo vectorial dentro del PDF, sin otra biblioteca). `qrcode` 1.5.4 queda para los QR en pantalla (O.2, O.5).
 
-**Avance.** T3.4 construye el motor, el comprobante de asignación, el acta de entrega, el comprobante de traspaso de custodia y la verificación del código (`docs/05-reglas-de-negocio.md`, sección 7). Los demás documentos llegan con su módulo, y el repositorio `/documentos`, con T8.1.
+**Avance.** T3.4 construye el motor, el comprobante de asignación, el acta de entrega, el comprobante de traspaso de custodia y la verificación del código (`docs/05-reglas-de-negocio.md`, sección 7). T4.4 suma el comprobante de rendición enviada. Los demás documentos llegan con su módulo, y el repositorio `/documentos`, con T8.1.
 
 **Criterio de aceptación.**
 

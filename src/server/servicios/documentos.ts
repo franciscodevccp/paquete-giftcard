@@ -23,7 +23,7 @@ import { registro } from '@/server/registro';
  * Vista previa, descarga y verificación de los documentos (RN-103; docs/05-reglas-de-negocio.md,
  * sección 7). Un documento se ve con `documentos.ver` y se descarga con `documentos.descargar`, con
  * alcance sobre su registro, como el registro mismo: el que genera la plataforma, sobre la unidad de
- * origen o la de destino de su asignación o su traspaso; el de una tarjeta, sobre una unidad que ve
+ * origen o la de destino de su asignación o su traspaso, o la de su rendición; el de una tarjeta, sobre una unidad que ve
  * la tarjeta; el archivo original de un lote, sobre la unidad del lote. Fuera de alcance, «no
  * encontrado», igual que un documento o un código que no existe. Antes de entregar un archivo se
  * compara con su huella. Cada vista previa, descarga y verificación deja su evento.
@@ -32,11 +32,11 @@ import { registro } from '@/server/registro';
 export type EstadoDelRegistro = { etiqueta: string; tono: TonoDeEstado };
 
 export type RegistroDelDocumento = {
-  tipo: 'Asignacion' | 'Traspaso';
+  tipo: 'Asignacion' | 'Traspaso' | 'Rendicion';
   id: string;
   folio: string;
   estado: EstadoDelRegistro;
-  /** Pantalla del registro: `/asignaciones/<id>` o `/asignaciones/traspasos/<id>`. */
+  /** Pantalla del registro: `/asignaciones/<id>`, `/asignaciones/traspasos/<id>` o `/rendiciones/<id>`. */
   ruta: string;
 };
 
@@ -60,13 +60,14 @@ type DocumentoEncontrado = {
 const esTono = (color: string): color is TonoDeEstado =>
   (TONOS_DE_ESTADO as readonly string[]).includes(color);
 
-/** Etiqueta vigente de un estado de la asignación, como la muestran sus pantallas. */
-async function estadoDeLaAsignacion(
+/** Etiqueta vigente de un estado de la asignación o de la rendición, como la muestran sus pantallas. */
+async function estadoConfigurado(
   ctx: ContextoDeServicio,
+  entidad: 'ASIGNACION' | 'RENDICION',
   codigo: string,
 ): Promise<EstadoDelRegistro> {
   const guardado = await ctx.tx.estadoConfig.findFirst({
-    where: { entidad: 'ASIGNACION', codigo },
+    where: { entidad, codigo },
     select: { etiqueta: true, color: true },
   });
   if (guardado) {
@@ -75,7 +76,7 @@ async function estadoDeLaAsignacion(
       tono: esTono(guardado.color) ? guardado.color : 'neutro',
     };
   }
-  const inicial = ESTADOS_INICIALES.ASIGNACION.find((estado) => estado.codigo === codigo);
+  const inicial = ESTADOS_INICIALES[entidad].find((estado) => estado.codigo === codigo);
   return { etiqueta: inicial?.etiqueta ?? codigo, tono: inicial?.color ?? 'neutro' };
 }
 
@@ -108,6 +109,7 @@ async function buscarDocumento(
       subidoEn: true,
       asignacionId: true,
       traspasoId: true,
+      rendicionId: true,
     },
   });
   // Hasta T8.1, solo los documentos que genera la plataforma.
@@ -132,7 +134,7 @@ async function buscarDocumento(
       tipo: 'Asignacion',
       id: asignacion.id,
       folio: asignacion.folio,
-      estado: await estadoDeLaAsignacion(ctx, asignacion.estado),
+      estado: await estadoConfigurado(ctx, 'ASIGNACION', asignacion.estado),
       ruta: `/asignaciones/${asignacion.id}`,
     };
     rutas = [asignacion.unidadOrigen.ruta, asignacion.unidadDestino.ruta];
@@ -149,6 +151,20 @@ async function buscarDocumento(
       ruta: `/asignaciones/traspasos/${traspaso.id}`,
     };
     rutas = [traspaso.unidadOrigen.ruta, traspaso.unidadDestino.ruta];
+  } else if (documento.rendicionId) {
+    // El comprobante de rendición enviada (T4.4): la unidad de la rendición.
+    const rendicion = await ctx.tx.rendicion.findUniqueOrThrow({
+      where: { id: documento.rendicionId },
+      select: { id: true, folio: true, estado: true, unidad: { select: { ruta: true } } },
+    });
+    registroDelDocumento = {
+      tipo: 'Rendicion',
+      id: rendicion.id,
+      folio: rendicion.folio,
+      estado: await estadoConfigurado(ctx, 'RENDICION', rendicion.estado),
+      ruta: `/rendiciones/${rendicion.id}`,
+    };
+    rutas = [rendicion.unidad.ruta];
   } else {
     return null;
   }

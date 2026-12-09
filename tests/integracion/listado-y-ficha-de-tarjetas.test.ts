@@ -1077,6 +1077,8 @@ describe('A.2 C.5 C.8 C.9 ficha de la tarjeta', () => {
       imputacion: '24.01.004 · Programa de apoyo a residencias (24-01-004)',
       cuentaContable: '5310101 · Gastos en bienes de consumo',
       montoInicial: 50_000,
+      // Sin gastos, el saldo disponible es el monto asignado (RN-69; desde T4.4).
+      totalGastado: 0,
       saldoDisponible: 50_000,
       fechaAdquisicion: new Date('2026-11-25T00:00:00.000Z'),
       fechaVencimiento: new Date('2027-12-31T00:00:00.000Z'),

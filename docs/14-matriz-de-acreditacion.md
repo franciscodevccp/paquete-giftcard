@@ -24,15 +24,15 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
 | D. Asignación y entrega | 6 | 0 | 6 | 0 |
-| E. Rendición electrónica de gastos | 9 | 3 | 6 | 0 |
+| E. Rendición electrónica de gastos | 9 | 2 | 7 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
-| G. Flujo de revisión y aprobación | 8 | 8 | 0 | 0 |
+| G. Flujo de revisión y aprobación | 8 | 7 | 1 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
 | I. Notificaciones, alertas y gestión documental | 9 | 7 | 2 | 0 |
-| J. Crecimiento y escalabilidad | 13 | 11 | 2 | 0 |
+| J. Crecimiento y escalabilidad | 13 | 10 | 3 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 4 | 23 | 0 |
-| L. Implementación y capacitación | 18 | 14 | 4 | 0 |
-| **Obligatorios** | **130** | **63** | **67** | **0** |
+| L. Implementación y capacitación | 18 | 13 | 5 | 0 |
+| **Obligatorios** | **130** | **59** | **71** | **0** |
 | Opcionales ofrecidas | 15 | 13 | 2 | 0 |
 
 ## A. Requisitos generales
@@ -92,7 +92,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Construido | «Tipo de documento» de cada respaldo (boleta, factura, comprobante u otro antecedente), con fotos JPEG, PNG o WebP o archivos PDF, en `/rendiciones/[id]/gastos/[gastoId]` (llega a la DEMO al cerrar la fase 4) | |
 | E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Construido | La lista «Respaldos» de cada gasto y de la pestaña «Documentos» de `/rendiciones/[id]`, con «Vista previa» de cada uno (llega a la DEMO al cerrar la fase 4) | |
 | E.7 | Consulta del historial completo de gastos asociados a una tarjeta | Funcional | T4.5 | 6 | Pendiente | | |
-| E.8 | Validación automática de saldos disponibles y montos rendidos | Funcional | T4.4 | 9 | Pendiente | | |
+| E.8 | Validación automática de saldos disponibles y montos rendidos | Funcional | T4.4 | 9 | Construido | El resumen fijo de `/rendiciones/[id]` (monto de la tarjeta, total de gastos y saldo disponible), el saldo en «Agregar gasto» y «Editar», que rechaza junto al campo un monto mayor que el saldo y lo informa, y «Enviar a revisión», parcial o final, con el comprobante de rendición enviada; el saldo disponible también en el listado y la ficha de la tarjeta (llegan a la DEMO al cerrar la fase 4) | |
 | E.9 | Administración de estados de rendición: aceptada, observada y rechazada | Funcional | T4.5 | 6 | Pendiente | | |
 
 ## F. Gestión de saldos y reintegros
@@ -111,7 +111,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 
 | ID | Requisito | Tipo | Tareas | Bloque del video | Estado | Evidencia | Minuto |
 |---|---|---|---|---|---|---|---|
-| G.1 | Definición de flujos de aprobación multinivel | Funcional | T5.1 | 11 | Pendiente | | |
+| G.1 | Definición de flujos de aprobación multinivel | Funcional | T5.1 | 11 | Construido | `/administracion/flujos`: flujos de dos a diez niveles, cada uno con el rol que lo resuelve, su alcance y su plazo, y las condiciones y la prioridad que deciden qué flujo se aplica; «Enviar a revisión» en `/rendiciones/[id]` elige el flujo y copia sus niveles a la rendición, que muestra el flujo y el nivel actual (llegan a la DEMO al cerrar la fase 4) | |
 | G.2 | Revisión de rendiciones | Funcional | T5.2 | 11 | Pendiente | | |
 | G.3 | Formulación de observaciones (gasto observado) | Funcional | T5.2 | 11 | Pendiente | | |
 | G.4 | Rechazo de rendiciones (gasto rechazado) | Funcional | T5.2 | 11 | Pendiente | | |
@@ -167,7 +167,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J.9 | Incorporación de nuevos usuarios, perfiles y unidades organizacionales | Mixto | T1.3, T1.4, T1.5 | 1 | Construido | `/administracion/usuarios`, `/administracion/roles` y `/administracion/unidades` (llegan a la DEMO al cerrar la fase 1) | |
 | J.10 | Incremento de la cantidad de tarjetas administradas y rendiciones procesadas | Mixto | T2.4, T14.3 | 3 | Pendiente | | |
 | J.11 | Incremento de la capacidad de almacenamiento documental | Servicio | T16.2 | Propuesta técnica | Pendiente | Borrador: `docs/oferta/propuesta-tecnica.md`, sección 3.4 | |
-| J.12 | Incorporación de nuevas reglas de negocio, flujos de aprobación y parametrizaciones | Mixto | T1.7, T5.1 | 21 | Pendiente | | |
+| J.12 | Incorporación de nuevas reglas de negocio, flujos de aprobación y parametrizaciones | Mixto | T1.7, T5.1 | 21 | Construido | `/administracion/flujos` (flujos de aprobación nuevos o cambiados, que rigen para las rendiciones que se envían después), `/administracion/parametros` (reglas como «Rendiciones parciales» o «Exige respaldo por gasto») y `/administracion/catalogos`, con historial (llegan a la DEMO al cerrar la fase 4) | |
 | J.13 | Mantención de la trazabilidad histórica e integridad de los registros | Mixto | T0.2, T1.6 | 13 | Construido | Cadena de huellas de la bitácora, verificada cada día a la 01:30, con su resultado en `/auditoria/bitacora` (llega a la DEMO al cerrar la fase 1) | |
 
 ## K. Soporte técnico y niveles de servicio (SLA)
@@ -208,7 +208,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 |---|---|---|---|---|---|---|---|
 | L.1 | Configuración y parametrización inicial de la plataforma | Mixto | T1.7 | 21 | Construido | `/administracion/parametros`, `/administracion/catalogos` y `/administracion/estados` (llegan a la DEMO al cerrar la fase 1) | |
 | L.2 | Creación de perfiles de usuario y roles | Mixto | T1.4 | 1 | Construido | `/administracion/roles/nuevo` (llega a la DEMO al cerrar la fase 1) | |
-| L.3 | Configuración de flujos de aprobación | Mixto | T5.1 | 11 | Pendiente | | |
+| L.3 | Configuración de flujos de aprobación | Mixto | T5.1 | 11 | Construido | `/administracion/flujos`, con «Nuevo flujo», «Editar», «Desactivar» y «Reactivar» y el historial de cada flujo (llega a la DEMO al cerrar la fase 4) | |
 | L.4 | Parametrización de catálogos, estados y reglas de negocio | Mixto | T1.7, T2.2 | 21 | Construido | `/administracion/catalogos`, `/administracion/estados` y `/administracion/parametros`; la ficha de la tarjeta aplica las transiciones habilitadas y los subestados (llega a la DEMO al cerrar la fase 2) | |
 | L.5 | Carga inicial de datos, cuando corresponda | Mixto | T1.3, T1.5, T2.3 | 3 | Construido | Cargas masivas desde Excel o CSV en `/administracion/unidades/carga-masiva`, `/administracion/usuarios/carga-masiva` y `/tarjetas/carga-masiva` (la de tarjetas llega a la DEMO al cerrar la fase 2) | |
 | L.6 | Ejecución de pruebas funcionales | Servicio | T15.3 | Propuesta técnica | Pendiente | | |

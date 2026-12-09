@@ -23,6 +23,11 @@ export const PLANTILLAS_DE_DOCUMENTO = {
     archivo: 'comprobante-de-traspaso',
     tipoDocumental: 'COMPROBANTE',
   },
+  COMPROBANTE_RENDICION: {
+    titulo: 'Comprobante de rendición enviada',
+    archivo: 'comprobante-de-rendicion',
+    tipoDocumental: 'COMPROBANTE',
+  },
 } as const satisfies Record<
   string,
   { titulo: string; archivo: string; tipoDocumental: 'COMPROBANTE' | 'ACTA' }

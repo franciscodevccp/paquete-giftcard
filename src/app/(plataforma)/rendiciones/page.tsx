@@ -63,17 +63,28 @@ const COLUMNAS: ColumnaDeTabla<FilaDeRendicion, OrdenDeRendiciones>[] = [
     celda: (fila) => formatearMonto(fila.totalDeclarado),
   },
   {
-    clave: 'creadoEn',
-    titulo: 'Creada el',
-    orden: 'creacion',
-    celda: (fila) => formatearFechaHora(fila.creadoEn),
+    clave: 'enviadaEn',
+    titulo: 'Fecha de envío',
+    orden: 'envio',
+    celda: (fila) => (fila.enviadaEn ? formatearFechaHora(fila.enviadaEn) : 'Sin enviar'),
+  },
+  {
+    clave: 'nivelActual',
+    titulo: 'Nivel actual',
+    celda: (fila) => (
+      <span className="block max-w-48 min-w-28 whitespace-normal">
+        {fila.nivelActual ?? 'Sin enviar'}
+      </span>
+    ),
   },
 ];
 
 /**
- * Rendición de gastos (E.1 a E.3): las rendiciones de las unidades a su cargo, con su tarjeta, su
- * responsable, su estado y el total de sus gastos vigentes. Búsqueda por folio o tarjeta, filtros en
- * la URL, orden y paginación en el servidor. El filtro «Responsable: A mi cargo» deja las del usuario.
+ * Rendición de gastos (E.1 a E.3, E.9): las rendiciones de las unidades a su cargo, con su tarjeta,
+ * su responsable, su estado, el total declarado (en borrador, la suma de sus gastos vigentes), la
+ * fecha de envío y el nivel actual. Búsqueda por folio o tarjeta, filtros en la URL, orden por
+ * creación o por envío y paginación en el servidor. El filtro «Responsable: A mi cargo» deja las
+ * del usuario.
  */
 export default async function Rendiciones({
   searchParams,

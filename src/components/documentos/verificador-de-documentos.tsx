@@ -189,9 +189,15 @@ function Veredicto({ verificado }: { verificado: DocumentoVerificado }) {
   );
 }
 
+/** El tipo de registro del documento, como lo dicen sus pantallas. */
+const NOMBRE_DEL_REGISTRO = {
+  Asignacion: 'Asignación',
+  Traspaso: 'Traspaso de custodia',
+  Rendicion: 'Rendición',
+} as const;
+
 function ResultadoDeVerificacion({ verificado }: { verificado: DocumentoVerificado }) {
   const { documento, registro, contenido } = verificado;
-  const deLaAsignacion = registro.tipo === 'Asignacion';
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -212,9 +218,7 @@ function ResultadoDeVerificacion({ verificado }: { verificado: DocumentoVerifica
           <dd className={cn(DATO, 'font-mono text-xs')}>{documento.huellaContenido}</dd>
           <dt className="text-muted-foreground">Huella del archivo (SHA-256)</dt>
           <dd className={cn(DATO, 'font-mono text-xs')}>{documento.sha256}</dd>
-          <dt className="text-muted-foreground">
-            {deLaAsignacion ? 'Asignación' : 'Traspaso de custodia'}
-          </dt>
+          <dt className="text-muted-foreground">{NOMBRE_DEL_REGISTRO[registro.tipo]}</dt>
           <dd className="flex flex-wrap items-center gap-2">
             <Link href={registro.ruta} className="font-medium hover:underline">
               {registro.folio}

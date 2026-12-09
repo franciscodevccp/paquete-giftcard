@@ -217,6 +217,13 @@ Supuestos y decisiones de T4.2 (rendición y gastos: E.1 a E.3, RN-32, RN-35, RN
 - RN-06 y RN-33: una tarjeta con gastos no anulados, en cualquier rendición, no se anula, ni se anula la asignación que la entregó; tampoco si tiene una rendición enviada. Una rendición en borrador sin gastos se anula sola en la misma transacción, con el motivo «Se anuló la tarjeta …» o «Se anuló la asignación …» y su evento, para que no quede abierta sobre una tarjeta que ya no está a cargo de esa persona.
 - El saldo disponible (RN-37, RN-38, RN-69) y su validación llegan con T4.4 (E.8). Hasta entonces, el detalle muestra el monto de la tarjeta y el total de los gastos no anulados, que se suma al leer, y un gasto no se limita por el saldo.
 
+Supuestos y decisiones de T4.4 (saldo disponible: E.8, F.1, RN-37, RN-38 y RN-69):
+
+- Los totales de los gastos de la tarjeta (`totalGastado`, `totalEnRevision`, `totalAceptado`, `totalRechazado`) se guardan en la tarjeta y los recalcula `recalcularTotalesTarjeta` desde sus gastos, en la misma transacción de cada gasto que se agrega, se edita, se quita, se anula o se envía. El saldo disponible es RN-69 con esos totales: hasta la fase 6, lo traspasado por reemisión (T) y los reintegros (RI) valen cero.
+- RN-37: al agregar o editar un gasto, con la rendición y la tarjeta tomadas, si el monto supera el saldo disponible no se guarda, y el mensaje, junto al monto, dice el saldo: «El monto supera el saldo disponible de la tarjeta, $5.000.». Al editar, el saldo que admite el gasto suma su monto anterior. La base sostiene además que los gastos vigentes no superan el monto de la tarjeta (`CHECK`).
+- RN-38: el detalle de la rendición muestra fijos el monto de la tarjeta, el total de gastos de la rendición y el saldo disponible, y los gastos de otras rendiciones de la tarjeta si los hay. El diálogo del gasto muestra el saldo que admite y cuánto quedaría, y avisa en línea si el monto lo supera; el servidor lo comprueba igual.
+- «Ajustar monto» (RN-16) rechaza un monto menor que el total de gastos vigentes de la tarjeta, porque dejaría el saldo disponible bajo cero.
+
 ### 3.3 Envío
 
 | RN | Regla |
@@ -227,6 +234,15 @@ Supuestos y decisiones de T4.2 (rendición y gastos: E.1 a E.3, RN-32, RN-35, RN
 | RN-46 | Al enviar, los gastos pasan a En revisión y la rendición deja de ser editable |
 | RN-47 | Una tarjeta tiene como máximo una rendición abierta a la vez |
 | RN-48 | El envío genera un comprobante de rendición enviada |
+
+Supuestos y decisiones de T4.4 (envío a revisión: RN-43 a RN-46 y RN-48):
+
+- «Enviar a revisión» lo hace solo quien rinde, con `rendiciones.enviar` sobre la unidad de la rendición, mientras está en borrador, y compara su versión: un gasto o un respaldo agregados mientras tanto piden recargar. El reenvío de una rendición observada llega con T5.3.
+- RN-43: la rendición tiene al menos un gasto registrado y, con `rendicion.exige_respaldo_por_gasto`, cada uno tiene al menos un respaldo vigente. El detalle dice qué falta antes de enviar, con el mismo mensaje que da el servidor (`impedimentoParaEnviar`).
+- RN-44: la persona elige «Parcial» o «Final». Con `rendicion.permite_parcial` apagado, solo «Final» (S-06). La final exige confirmar que no habrá más gastos con esa tarjeta, y guarda como saldo no utilizado declarado el saldo disponible del momento. Una tarjeta con una rendición final enviada no admite otra rendición (S-06).
+- RN-45: el flujo es el que elige la regla de T5.1 con la unidad de la rendición y el total declarado, que es la suma de los gastos que se envían. Sus niveles se copian a la rendición (`RendicionNivel`), todos «Pendiente», y la rendición queda «En revisión» en el nivel 1, con el envío número 1 y su fecha. Si ningún flujo corresponde, no se envía y el mensaje pide revisar los flujos.
+- RN-46: los gastos registrados pasan a «En revisión», cada uno con su evento, y la rendición ya no se edita ni se anula: sus gastos y respaldos se cambian solo en la corrección (T5.3).
+- RN-48: el comprobante de rendición enviada (O.4) se genera apenas se confirma el envío, fuera de su transacción, como los demás documentos (sección 7). Hay uno por rendición; T5.3 decide si el reenvío emite otro.
 
 ## 4. Revisión y aprobación
 
@@ -332,6 +348,8 @@ Todos los montos se calculan en el servidor a partir de las filas de origen. Par
 Se registra un reintegro por $8.520: la tarjeta pasa a Reintegrada. Se registra una devolución de fondos por $9.990: el saldo por recuperar queda en cero y la tarjeta se puede cerrar.
 
 Este ejemplo debe existir como prueba automática.
+
+Desde T4.4, `src/lib/saldos.ts` calcula RN-69, RN-70 y RN-72 a RN-74 desde los totales de la tarjeta, y el ejemplo es su prueba (`tests/unitarias/saldos.test.ts`). La prueba de integración recorre con los servicios reales lo que ya existe: los tres gastos dejan el saldo disponible en $8.520. El rechazo (fase 5) y el reintegro y la devolución (T6.2) se suman a esa prueba con su tarea.
 
 ### 5.1 Reintegros y devoluciones (F.3, F.4)
 
@@ -449,7 +467,7 @@ Supuestos y decisiones de T7.3 (alertas por correo: O.14):
 
 Supuestos y decisiones de T3.4 (documentos generados: D.5, O.4):
 
-- La plataforma genera sola tres documentos en PDF: el comprobante de asignación al registrar una asignación, el acta de entrega al registrar su entrega y el comprobante de traspaso de custodia al registrar un traspaso. Los demás documentos de O.4 llegan con su módulo.
+- La plataforma genera sola tres documentos en PDF: el comprobante de asignación al registrar una asignación, el acta de entrega al registrar su entrega y el comprobante de traspaso de custodia al registrar un traspaso. Los demás documentos de O.4 llegan con su módulo: desde T4.4, el comprobante de rendición enviada al enviar una rendición, con su folio, la tarjeta, quien rinde, el tipo, el flujo y sus niveles, los gastos enviados con su total, y el saldo no utilizado declarado si es final. Se ve con el alcance de la unidad de la rendición.
 - Se generan apenas se confirma la operación, fuera de su transacción: un error del almacén o del motor de PDF no deshace la asignación, la entrega ni el traspaso. El error queda en el registro del servidor y en la bitácora (resultado «Error»), el detalle del registro muestra el documento como pendiente, y la plataforma lo vuelve a intentar sola cada 10 minutos (tarea `documentos.emitir_pendientes`, hasta 50 de cada clase por ejecución) y al iniciar el servidor. Al iniciar genera también los de los registros anteriores a T3.4.
 - Hay un documento por registro y plantilla, y nunca se sobrescribe: la base no deja modificar sus filas. El comprobante describe la asignación como se registró, con todas sus tarjetas y el monto asignado de ese momento; el acta, las tarjetas que se entregaron (sus movimientos «Entrega»), y el comprobante de traspaso, las de sus movimientos «Traspaso de custodia». Una anulación posterior no cambia el documento: la verificación muestra además el estado actual del registro.
 - Cada documento lleva el folio del registro, la fecha y hora de emisión, quién registró el hecho (el usuario emisor), los datos del registro, la huella del contenido y el código de verificación, en texto y en QR. La huella del contenido es el SHA-256 del JSON canónico de los textos del documento, que se guardan con él (`contenido`); del archivo se guarda además su SHA-256, como de todo archivo (RN-100). El acta de entrega y el comprobante de traspaso dejan espacio para la firma de quien entrega y de quien recibe.

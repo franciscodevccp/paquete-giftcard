@@ -4,10 +4,12 @@ import { notFound } from 'next/navigation';
 
 import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
+import { DocumentosDelRegistro } from '@/components/documentos/documentos-del-registro';
 import {
   AgregarGasto,
   AnularRendicion,
   EditarGasto,
+  EnviarRendicion,
   QuitarGasto,
 } from '@/components/rendiciones/dialogos-de-rendicion';
 import { EncabezadoDeRendicion } from '@/components/rendiciones/encabezado-de-rendicion';
@@ -124,6 +126,7 @@ function columnasDeGastos(
               }}
               categorias={rendicion.categorias}
               limites={limites}
+              saldo={rendicion.tarjeta.saldoDisponible}
             />
             <QuitarGasto
               key={`quitar-${gasto.version}`}
@@ -149,12 +152,32 @@ function columnasDeGastos(
   ];
 }
 
+/** Una cifra del resumen fijo de la rendición (RN-38). */
+function CifraDelResumen({
+  titulo,
+  monto,
+  nota,
+}: {
+  titulo: string;
+  monto: number;
+  nota?: string;
+}) {
+  return (
+    <div className="rounded-lg border p-4">
+      <p className="text-sm text-muted-foreground">{titulo}</p>
+      <p className="text-2xl font-semibold tabular-nums">{formatearMonto(monto)}</p>
+      {nota && <p className="text-sm text-muted-foreground">{nota}</p>}
+    </div>
+  );
+}
+
 /**
- * Detalle de una rendición (E.1 a E.3; RN-35, RN-36, RN-40): la tarjeta, su asignación, el
- * responsable, el monto de la tarjeta y el total de los gastos, y sus gastos con fecha de utilización,
- * descripción, categoría, documento, monto y estado. En borrador, quien rinde agrega, edita y quita
- * gastos, y quien tiene `rendiciones.anular` anula la rendición con motivo. Lo ve quien tiene
- * `rendiciones.ver` sobre la unidad de la rendición.
+ * Detalle de una rendición (E.1 a E.3, E.8; RN-35 a RN-38, RN-40, RN-43 a RN-46, RN-48): la
+ * tarjeta, su asignación, el responsable, el resumen fijo con el saldo disponible de la tarjeta, y
+ * sus gastos con fecha de utilización, descripción, categoría, documento, monto y estado. En
+ * borrador, quien rinde agrega, edita y quita gastos y la envía a revisión, y quien tiene
+ * `rendiciones.anular` la anula con motivo. Enviada, muestra su envío y su comprobante. Lo ve quien
+ * tiene `rendiciones.ver` sobre la unidad de la rendición.
  */
 export default async function DetalleDeLaRendicion({
   params,
@@ -171,6 +194,8 @@ export default async function DetalleDeLaRendicion({
   if (!rendicion) notFound();
   const ruta = `/rendiciones/${rendicion.id}`;
   const limites = rendicion.limitesDeLaFecha;
+  const { envio, envioPosible } = rendicion;
+  const enviable = envioPosible !== null && envioPosible.impedimento === null;
 
   return (
     <div className="space-y-6">
@@ -180,7 +205,7 @@ export default async function DetalleDeLaRendicion({
         conDocumentos={tienePermiso(usuario, 'documentos.ver')}
         acciones={
           // La versión en la clave rehace los diálogos después de cada cambio, con la versión nueva.
-          (rendicion.puedeRegistrarGastos || rendicion.puedeAnular) && (
+          (rendicion.puedeRegistrarGastos || enviable || rendicion.puedeAnular) && (
             <>
               {rendicion.puedeRegistrarGastos && limites && (
                 <AgregarGasto
@@ -188,6 +213,21 @@ export default async function DetalleDeLaRendicion({
                   rendicion={{ id: rendicion.id, folio: rendicion.folio }}
                   categorias={rendicion.categorias}
                   limites={limites}
+                  saldo={rendicion.tarjeta.saldoDisponible}
+                />
+              )}
+              {enviable && (
+                <EnviarRendicion
+                  key={`enviar-${rendicion.version}`}
+                  rendicion={{
+                    id: rendicion.id,
+                    folio: rendicion.folio,
+                    version: rendicion.version,
+                    gastos: envioPosible.gastos,
+                    total: envioPosible.total,
+                    saldoDisponible: rendicion.tarjeta.saldoDisponible,
+                  }}
+                  permiteParcial={envioPosible.permiteParcial}
                 />
               )}
               {rendicion.puedeAnular && (
@@ -206,23 +246,37 @@ export default async function DetalleDeLaRendicion({
         }
       />
 
-      <section aria-label="Resumen de la rendición" className="grid max-w-3xl gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border p-4">
-          <p className="text-sm text-muted-foreground">Monto de la tarjeta</p>
-          <p className="text-2xl font-semibold tabular-nums">
-            {formatearMonto(rendicion.tarjeta.montoInicial)}
-          </p>
-        </div>
-        <div className="rounded-lg border p-4">
-          <p className="text-sm text-muted-foreground">Total de gastos</p>
-          <p className="text-2xl font-semibold tabular-nums">
-            {formatearMonto(rendicion.totalDeGastos)}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {cantidadDeGastos(rendicion.cantidadDeGastos)}
-          </p>
-        </div>
+      <section
+        aria-label="Resumen de la rendición"
+        className={`grid max-w-5xl gap-3 sm:grid-cols-2 ${
+          rendicion.gastosDeOtrasRendiciones > 0 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
+        }`}
+      >
+        <CifraDelResumen titulo="Monto de la tarjeta" monto={rendicion.tarjeta.montoInicial} />
+        {rendicion.gastosDeOtrasRendiciones > 0 && (
+          <CifraDelResumen
+            titulo="Gastos de otras rendiciones"
+            monto={rendicion.gastosDeOtrasRendiciones}
+            nota="Rendidos antes con esta tarjeta"
+          />
+        )}
+        <CifraDelResumen
+          titulo="Total de gastos"
+          monto={rendicion.totalDeGastos}
+          nota={cantidadDeGastos(rendicion.cantidadDeGastos)}
+        />
+        <CifraDelResumen
+          titulo="Saldo disponible"
+          monto={rendicion.tarjeta.saldoDisponible}
+          nota="El monto menos todos los gastos de la tarjeta"
+        />
       </section>
+
+      {envioPosible?.impedimento && (
+        <p className="max-w-3xl rounded-lg border border-dashed p-4 text-sm [overflow-wrap:anywhere]">
+          {envioPosible.impedimento}
+        </p>
+      )}
 
       <dl className="grid max-w-3xl gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-muted-foreground">Tarjeta</dt>
@@ -252,6 +306,36 @@ export default async function DetalleDeLaRendicion({
         <dt className="text-muted-foreground">Creada el</dt>
         <dd>{formatearFechaHora(rendicion.creadoEn)}</dd>
       </dl>
+
+      {envio && (
+        <section aria-labelledby="envio" className="max-w-3xl space-y-2 rounded-lg border p-4">
+          <h2 id="envio" className="font-semibold">
+            Envío a revisión
+          </h2>
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+            <dt className="text-muted-foreground">Tipo</dt>
+            <dd>{envio.tipo}</dd>
+            <dt className="text-muted-foreground">Fecha de envío</dt>
+            <dd>{formatearFechaHora(envio.enviadaEn)}</dd>
+            <dt className="text-muted-foreground">Flujo de aprobación</dt>
+            <dd className={DATO}>{envio.flujo}</dd>
+            <dt className="text-muted-foreground">Nivel actual</dt>
+            <dd className={DATO}>
+              {envio.nivelActual}, de {envio.cantidadDeNiveles} niveles
+            </dd>
+            <dt className="text-muted-foreground">Total declarado</dt>
+            <dd className="tabular-nums">{formatearMonto(envio.totalDeclarado)}</dd>
+            {envio.saldoNoUtilizadoDeclarado !== null && (
+              <>
+                <dt className="text-muted-foreground">Saldo no utilizado declarado</dt>
+                <dd className="tabular-nums">{formatearMonto(envio.saldoNoUtilizadoDeclarado)}</dd>
+              </>
+            )}
+          </dl>
+        </section>
+      )}
+
+      {rendicion.documentos && <DocumentosDelRegistro documentos={rendicion.documentos} />}
 
       {rendicion.anulacion && (
         <section

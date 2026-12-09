@@ -11,13 +11,20 @@ import {
 import { SIN_SESION } from './utilidades/sesion';
 
 /**
- * Rendición de gastos (T4.2: E.1, E.2, E.3). La responsable de una tarjeta entregada hoy crea su
- * rendición en borrador, agrega un gasto (una fecha futura se rechaza junto al campo), lo edita, lo
- * quita con motivo y anula el borrador, y lo ve en el historial y en el listado. Los datos son propios
- * de cada corrida y cada perfil, en la base del equipo. Con `E2E_URL` se omiten.
+ * Rendición de gastos (T4.2: E.1, E.2, E.3; T4.4: E.8). La responsable de una tarjeta entregada hoy
+ * crea su rendición en borrador, agrega un gasto (una fecha futura se rechaza junto al campo), lo
+ * edita, lo quita con motivo y anula el borrador, y lo ve en el historial y en el listado. En otra
+ * rendición ve el saldo disponible, un gasto mayor se rechaza, adjunta la boleta y la envía a
+ * revisión como final, con su comprobante. Los datos son propios de cada corrida y cada perfil, en
+ * la base del equipo. Con `E2E_URL` se omiten.
  */
 
 const CLAVE = 'clave-de-prueba-larga-e2e';
+
+/** Un PDF mínimo, como boleta del gasto. */
+const PDF = Buffer.from(
+  '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n',
+);
 
 /** Un día de Chile como lo pide el campo de fecha, «aaaa-mm-dd», a `dias` de hoy. */
 function diaDeChile(dias = 0): string {
@@ -167,5 +174,123 @@ test.describe('E.1 rendición de gastos', () => {
     await expect(
       principal.getByRole('button', { name: `Crear rendición de la tarjeta ${datos.tarjeta}` }),
     ).toBeVisible();
+  });
+
+  test('E.8 la responsable ve el saldo disponible, un gasto mayor se rechaza, y envía la rendición final a revisión con su comprobante', async ({
+    page,
+  }, informacion) => {
+    test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
+    // Recorrido largo: la nueva rendición, el gasto con su respaldo, el envío y el listado.
+    test.slow();
+    const datos = prepararRendicionDePrueba(sufijoDePrueba(informacion.project.name), CLAVE);
+    const principal = page.getByRole('main');
+
+    await ingresar(page, datos.correoDeLaResponsable, CLAVE);
+    await page.goto('/rendiciones/nueva');
+    await principal
+      .getByRole('table', { name: 'Tarjetas entregadas a su cargo' })
+      .getByRole('button', { name: `Crear rendición de la tarjeta ${datos.tarjeta}` })
+      .click();
+    await page.waitForURL(/\/rendiciones\/[0-9a-f-]+$/);
+    const titulo = principal.getByRole('heading', { level: 1 });
+    await expect(titulo).toHaveText(/^REN-\d{4}-\d{6}$/);
+    const folio = (await titulo.textContent()) ?? '';
+
+    // El resumen fijo muestra el saldo disponible (RN-38); sin gastos, no se envía (RN-43).
+    const resumen = principal.getByRole('region', { name: 'Resumen de la rendición' });
+    await expect(resumen).toContainText('Saldo disponible');
+    await expect(resumen).toContainText('$50.000');
+    await expect(
+      principal.getByText(
+        `La rendición ${folio} no tiene gastos: agregue al menos uno antes de enviarla.`,
+      ),
+    ).toBeVisible();
+    await expect(principal.getByRole('button', { name: 'Enviar a revisión' })).toHaveCount(0);
+    await sinDesbordeHorizontal(page);
+
+    // «Agregar gasto» muestra el saldo y rechaza un monto mayor junto al campo (E.8, RN-37).
+    await principal.getByRole('button', { name: 'Agregar gasto', exact: true }).click();
+    const agregar = page.getByRole('dialog', { name: `Agregar un gasto a la rendición ${folio}` });
+    await expect(agregar.getByRole('button', { name: 'Agregar gasto' })).toBeEnabled();
+    await expect(agregar).toContainText('Saldo disponible de la tarjeta: $50.000');
+    await agregar.getByLabel('Fecha de utilización').fill(diaDeChile());
+    await agregar.getByLabel('Descripción').fill('Útiles de aseo para la residencia');
+    await elegir(page, 'Categoría', 'Alimentación');
+    await agregar.getByLabel('Monto').fill('50.001');
+    await expect(agregar).toContainText(
+      'El monto supera el saldo disponible de la tarjeta, $50.000.',
+    );
+    await agregar.getByRole('button', { name: 'Agregar gasto' }).click();
+    await expect(agregar.getByLabel('Monto')).toHaveAttribute('aria-invalid', 'true');
+    await expect(agregar).toBeVisible();
+    await agregar.getByLabel('Monto').fill('41.480');
+    await expect(agregar).toContainText('Con este gasto quedarían $8.520.');
+    await sinDesbordeHorizontal(page);
+    await agregar.getByRole('button', { name: 'Agregar gasto' }).click();
+    await expect(
+      page.getByText(`Se agregó el gasto de $41.480 a la rendición ${folio}.`),
+    ).toBeVisible();
+
+    // Su boleta, en la página del gasto: el envío exige un respaldo por gasto (RN-43).
+    await page.waitForURL(/\/rendiciones\/[0-9a-f-]+\/gastos\/[0-9a-f-]+$/);
+    const selector = page.waitForEvent('filechooser');
+    await principal.getByRole('button', { name: 'Adjuntar archivo' }).click();
+    await (
+      await selector
+    ).setFiles([{ name: 'boleta.pdf', mimeType: 'application/pdf', buffer: PDF }]);
+    await principal
+      .getByRole('region', { name: 'Archivos por adjuntar' })
+      .getByRole('button', { name: 'Guardar respaldo' })
+      .click();
+    await expect(page.getByText('Se adjuntó el respaldo «boleta.pdf».')).toBeVisible();
+    await principal.getByRole('link', { name: `Volver a la rendición ${folio}` }).click();
+    await page.waitForURL(/\/rendiciones\/[0-9a-f-]+$/);
+    await expect(resumen).toContainText('$41.480');
+    await expect(resumen).toContainText('$8.520');
+
+    // «Enviar a revisión» como final: declara el saldo no utilizado y que no habrá más gastos.
+    await principal.getByRole('button', { name: 'Enviar a revisión' }).click();
+    const envio = page.getByRole('dialog', { name: `Enviar a revisión la rendición ${folio}` });
+    await expect(envio.getByRole('button', { name: 'Enviar a revisión' })).toBeEnabled();
+    await expect(envio).toContainText('Se envían 1 gasto por $41.480.');
+    await envio.getByRole('radio', { name: /^Final/ }).check();
+    await expect(envio).toContainText('Saldo no utilizado que se declara: $8.520');
+    await sinDesbordeHorizontal(page);
+    await envio.getByRole('button', { name: 'Enviar a revisión' }).click();
+    await expect(
+      envio.getByText(
+        'Para enviar la rendición final, declare que no habrá más gastos con esta tarjeta.',
+      ),
+    ).toBeVisible();
+    await envio.getByLabel('Declaro que no habrá más gastos con esta tarjeta').check();
+    await envio.getByRole('button', { name: 'Enviar a revisión' }).click();
+    await expect(
+      page.getByText(
+        `Se envió a revisión la rendición ${folio}. Quedó en el nivel 1 · Revisión regional.`,
+      ),
+    ).toBeVisible();
+    await expect(envio).toHaveCount(0);
+
+    // Enviada: «En revisión», sin acciones, con su envío y su comprobante (RN-46, RN-48).
+    await expect(principal.getByText('En revisión', { exact: true }).first()).toBeVisible();
+    await expect(principal.getByRole('button', { name: 'Agregar gasto' })).toHaveCount(0);
+    const enviada = principal.getByRole('region', { name: 'Envío a revisión' });
+    await expect(enviada).toContainText('Final');
+    await expect(enviada).toContainText('General');
+    await expect(enviada).toContainText('1 · Revisión regional, de 2 niveles');
+    await expect(enviada).toContainText('$41.480');
+    await expect(enviada).toContainText('$8.520');
+    await expect(principal.getByRole('region', { name: 'Documentos' })).toContainText(
+      'Comprobante de rendición enviada',
+    );
+    await sinDesbordeHorizontal(page);
+
+    // El listado muestra el total declarado, la fecha de envío y el nivel actual (E.9).
+    await page.goto(`/rendiciones?q=${folio}`);
+    const fila = principal.getByRole('table', { name: 'Rendiciones' }).getByRole('row').nth(1);
+    await expect(fila).toContainText('En revisión');
+    await expect(fila).toContainText('$41.480');
+    await expect(fila).toContainText('1 · Revisión regional');
+    await sinDesbordeHorizontal(page);
   });
 });

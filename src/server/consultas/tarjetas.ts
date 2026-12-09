@@ -18,6 +18,7 @@ import { diaEnChileComoFecha } from '@/lib/fechas';
 import { formatearFechaCalendario, formatearMonto } from '@/lib/formato';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import { REGIONES } from '@/lib/regiones';
+import { saldoDisponible } from '@/lib/saldos';
 import {
   aTextoDeDia,
   ESTADOS_QUE_SE_EDITAN,
@@ -327,6 +328,7 @@ export async function obtenerFichaDeTarjeta(
       identificador: true,
       version: true,
       montoInicial: true,
+      totalGastado: true,
       fechaVencimiento: true,
       estado: true,
       estadoPrevio: true,
@@ -366,7 +368,7 @@ export async function obtenerFichaDeTarjeta(
     identificador: tarjeta.identificador,
     version: tarjeta.version,
     montoInicial: tarjeta.montoInicial,
-    saldoDisponible: tarjeta.montoInicial,
+    saldoDisponible: saldoDisponible(tarjeta),
     fechaVencimiento: tarjeta.fechaVencimiento,
     estado: {
       codigo: tarjeta.estado,
@@ -387,6 +389,8 @@ export type ResumenDeTarjeta = {
   imputacion: string;
   cuentaContable: string;
   montoInicial: number;
+  /** Los gastos vigentes de la tarjeta (G de RN-69; desde T4.4). */
+  totalGastado: number;
   saldoDisponible: number;
   fechaAdquisicion: Date;
   fechaVencimiento: Date | null;
@@ -486,6 +490,7 @@ export async function obtenerResumenDeTarjeta(
     select: {
       id: true,
       montoInicial: true,
+      totalGastado: true,
       fechaAdquisicion: true,
       fechaVencimiento: true,
       creadoEn: true,
@@ -515,7 +520,8 @@ export async function obtenerResumenDeTarjeta(
     imputacion: etiquetaDeImputacion(tarjeta.imputacion),
     cuentaContable: etiquetaDeCuenta(tarjeta.cuentaContable),
     montoInicial: tarjeta.montoInicial,
-    saldoDisponible: tarjeta.montoInicial,
+    totalGastado: tarjeta.totalGastado,
+    saldoDisponible: saldoDisponible(tarjeta),
     fechaAdquisicion: tarjeta.fechaAdquisicion,
     fechaVencimiento: tarjeta.fechaVencimiento,
     unidad: `${tarjeta.unidadCustodia.codigo} · ${tarjeta.unidadCustodia.nombre}`,

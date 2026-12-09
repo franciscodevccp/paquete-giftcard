@@ -79,6 +79,7 @@ export const ACCIONES_DE_LA_BITACORA = {
   QUITAR_GASTO: 'Quitar gasto',
   GUARDAR_PREFERENCIAS: 'Guardar preferencias de notificación',
   ENVIAR_ALERTA_DE_PRUEBA: 'Enviar alerta de prueba',
+  ENVIAR: 'Enviar a revisión',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -341,6 +342,9 @@ const CAMPOS: Record<string, string> = {
   documentos: 'Documentos',
   huella: 'Huella del índice',
   problemas: 'Problemas',
+  flujo: 'Flujo de aprobación',
+  totalDeclarado: 'Total declarado',
+  saldoNoUtilizadoDeclarado: 'Saldo no utilizado declarado',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

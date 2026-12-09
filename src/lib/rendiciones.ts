@@ -98,6 +98,61 @@ export const esquemaDeAnulacionDeRendicion = z.object({
 });
 export type AnulacionDeRendicion = z.output<typeof esquemaDeAnulacionDeRendicion>;
 
+/** Tipo de rendición (RN-44), con los códigos del `enum` `TipoRendicion` de la base. */
+export const TIPOS_DE_RENDICION = { PARCIAL: 'Parcial', FINAL: 'Final' } as const;
+export type TipoDeRendicion = keyof typeof TIPOS_DE_RENDICION;
+
+const datosDelEnvio = {
+  tipo: z.enum(['PARCIAL', 'FINAL'], 'Elija si la rendición es parcial o final.'),
+  sinMasGastos: z.boolean(),
+};
+
+/** RN-44: la final exige declarar que no habrá más gastos con la tarjeta. */
+const declaraSiEsFinal = (envio: { tipo: TipoDeRendicion; sinMasGastos: boolean }) =>
+  envio.tipo !== 'FINAL' || envio.sinMasGastos;
+const DECLARACION_DE_LA_FINAL = {
+  path: ['sinMasGastos'],
+  message: 'Para enviar la rendición final, declare que no habrá más gastos con esta tarjeta.',
+};
+
+/**
+ * «Enviar a revisión» (RN-43, RN-44; supuestos de T4.4): parcial o final, y la final con la
+ * declaración de que no habrá más gastos con la tarjeta.
+ */
+export const esquemaDeEnvioDeRendicion = z
+  .object({ rendicionId, version, ...datosDelEnvio })
+  .refine(declaraSiEsFinal, DECLARACION_DE_LA_FINAL);
+export type EnvioDeRendicion = z.output<typeof esquemaDeEnvioDeRendicion>;
+
+/** Los campos del diálogo «Enviar a revisión»: la rendición y su versión las agrega el envío. */
+export const formularioDeEnvioDeRendicion = z
+  .object(datosDelEnvio)
+  .refine(declaraSiEsFinal, DECLARACION_DE_LA_FINAL);
+
+/**
+ * Lo que impide enviar el borrador (RN-43), con el mismo mensaje en el detalle y en el servidor, o
+ * null si se puede enviar: al menos un gasto registrado y, si el parámetro lo exige, un respaldo
+ * vigente por gasto.
+ */
+export function impedimentoParaEnviar(datos: {
+  folio: string;
+  gastos: number;
+  gastosSinRespaldo: number;
+  exigeRespaldoPorGasto: boolean;
+}): string | null {
+  if (datos.gastos === 0) {
+    return `La rendición ${datos.folio} no tiene gastos: agregue al menos uno antes de enviarla.`;
+  }
+  if (datos.exigeRespaldoPorGasto && datos.gastosSinRespaldo > 0) {
+    const cuantos =
+      datos.gastosSinRespaldo === 1
+        ? '1 gasto no tiene respaldo'
+        : `${formatearEntero(datos.gastosSinRespaldo)} gastos no tienen respaldo`;
+    return `${cuantos}: adjunte al menos uno a cada gasto antes de enviar la rendición ${datos.folio}.`;
+  }
+  return null;
+}
+
 /** Días de Chile, «aaaa-mm-dd», que limitan la fecha de utilización de un gasto (RN-36). */
 export type LimitesDeLaFecha = { hoy: string; entrega: string; vencimiento: string | null };
 

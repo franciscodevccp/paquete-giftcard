@@ -3,6 +3,7 @@ import { etiquetaDeProveedor } from '@/lib/catalogos-de-adquisicion';
 import { formatearFechaCalendario } from '@/lib/formato';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import { REGIONES } from '@/lib/regiones';
+import { saldoDisponible } from '@/lib/saldos';
 import { aFechaSinHora, normalizarIdentificador } from '@/lib/tarjetas';
 import { ESTADOS_DE_TARJETA } from '@/server/configuracion/estados';
 import { db } from '@/server/db';
@@ -106,7 +107,7 @@ export type FilaDeTarjeta = {
   montoInicial: number;
   /**
    * Saldo disponible (RN-69): el monto asignado menos lo transferido, lo gastado y lo reintegrado.
-   * Mientras no existan gastos ni reintegros (fases 4 y 6), es igual al monto asignado.
+   * Desde T4.4 descuenta los gastos vigentes; lo transferido y lo reintegrado llegan con la fase 6.
    */
   saldoDisponible: number;
   estado: { codigo: string } & EtiquetaDeEstado;
@@ -123,6 +124,7 @@ const COLUMNAS_DE_LA_TARJETA = {
   id: true,
   identificador: true,
   montoInicial: true,
+  totalGastado: true,
   fechaAdquisicion: true,
   fechaVencimiento: true,
   estado: true,
@@ -149,7 +151,7 @@ function aFilaDeTarjeta(
     identificador: tarjeta.identificador,
     proveedor: tarjeta.proveedor.nombreFantasia || tarjeta.proveedor.razonSocial,
     montoInicial: tarjeta.montoInicial,
-    saldoDisponible: tarjeta.montoInicial,
+    saldoDisponible: saldoDisponible(tarjeta),
     estado: {
       codigo: tarjeta.estado,
       ...(etiquetas.get(tarjeta.estado) ?? { etiqueta: tarjeta.estado, tono: 'neutro' }),

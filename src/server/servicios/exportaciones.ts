@@ -3,6 +3,7 @@ import { describirFiltrosDeAccesos, describirFiltrosDeLaBitacora } from '@/lib/a
 import { etiquetaDeOrigen, etiquetaDeProveedor } from '@/lib/catalogos-de-adquisicion';
 import { formatearEntero } from '@/lib/formato';
 import { REGIONES } from '@/lib/regiones';
+import { saldoDisponible } from '@/lib/saldos';
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
 import {
   COLUMNAS_DE_LA_FILA,
@@ -146,6 +147,7 @@ const COLUMNAS_DE_LA_TARJETA_EXPORTADA = {
   id: true,
   identificador: true,
   montoInicial: true,
+  totalGastado: true,
   estado: true,
   fechaAdquisicion: true,
   fechaVencimiento: true,
@@ -251,8 +253,8 @@ export async function exportarTarjetas(parametros: ParametrosDeTarjetas, ctx: Co
       proveedor: etiquetaDeProveedor(proveedor(tarjeta.proveedorId)),
       origen: etiquetaDeOrigen(origen(tarjeta.origenId)),
       montoInicial: tarjeta.montoInicial,
-      // RN-69 con lo transferido, lo gastado y lo reintegrado en cero hasta las fases 4 y 6.
-      saldoDisponible: tarjeta.montoInicial,
+      // RN-69: desde T4.4 descuenta los gastos; lo transferido y lo reintegrado llegan con la fase 6.
+      saldoDisponible: saldoDisponible(tarjeta),
       estado: etiquetaDelEstado(tarjeta.estado),
       subestado: tarjeta.subestadoId ? subestado(tarjeta.subestadoId).nombre : null,
       unidad: `${custodia.codigo} · ${custodia.nombre}`,

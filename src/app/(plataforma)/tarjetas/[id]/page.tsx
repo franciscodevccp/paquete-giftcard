@@ -134,6 +134,7 @@ export default async function ResumenDeLaTarjeta({ params }: { params: Promise<{
 
       <Grupo id="monto-y-saldo" titulo="Monto y saldo">
         <Dato termino="Monto asignado">{formatearMonto(resumen.montoInicial)}</Dato>
+        <Dato termino="Total de gastos">{formatearMonto(resumen.totalGastado)}</Dato>
         <Dato termino="Saldo disponible">
           {formatearMonto(resumen.saldoDisponible)}
           <span className="block text-xs text-muted-foreground">

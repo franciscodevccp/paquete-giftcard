@@ -1264,6 +1264,9 @@ describe('E.1 consultas de la rendición', () => {
         estado: { etiqueta: 'Anulada', tono: 'neutro' },
         totalDeclarado: 0,
         creadoEn: new Date(HOY.getTime() + 60_000),
+        // Sin enviar: la fecha de envío y el nivel llegan con el envío (T4.4).
+        enviadaEn: null,
+        nivelActual: null,
       },
       {
         id: rendicion.id,
@@ -1274,6 +1277,8 @@ describe('E.1 consultas de la rendición', () => {
         estado: { etiqueta: 'Borrador', tono: 'neutro' },
         totalDeclarado: 18_990,
         creadoEn: HOY,
+        enviadaEn: null,
+        nivelActual: null,
       },
     ]);
 

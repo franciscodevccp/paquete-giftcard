@@ -6,6 +6,7 @@ import {
 } from '@/lib/catalogos-de-adquisicion';
 import { diaEnChile, type Dia } from '@/lib/fechas';
 import { formatearMonto } from '@/lib/formato';
+import { saldoDisponible } from '@/lib/saldos';
 import {
   aFechaSinHora,
   aTextoDeDia,
@@ -27,6 +28,7 @@ import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { exigirAlcance } from '@/server/permisos/verificar';
 
 import { etiquetasDeEstados } from './estados-de-tarjeta';
+import { tomarSaldoDeLaTarjeta } from './saldos-de-tarjeta';
 
 /**
  * Registro de tarjetas (C.1, C.3 a C.7; docs/05-reglas-de-negocio.md, sección 1.3). La tarjeta nace
@@ -493,8 +495,8 @@ export async function editarTarjeta(
 /**
  * «Ajustar monto» (C.5, RN-16): después de la primera asignación, el monto asignado solo cambia así,
  * con motivo escrito y su permiso, salvo si la tarjeta está Anulada, Cerrada, Reemitida o
- * Reintegrada. Desde la fase 4, el monto nuevo tampoco podrá dejar el saldo disponible bajo cero
- * (RN-69).
+ * Reintegrada. Desde T4.4, con la tarjeta tomada, el monto nuevo no deja el saldo disponible bajo
+ * cero (RN-69): no es menor que el total de sus gastos vigentes.
  */
 export async function ajustarMontoDeTarjeta(
   entrada: AjusteDeMonto,
@@ -518,6 +520,14 @@ export async function ajustarMontoDeTarjeta(
     throw new ErrorDeValidacion({
       montoNuevo: [
         `El monto asignado ya es ${formatearMonto(tarjeta.montoInicial)}. Escriba el monto nuevo.`,
+      ],
+    });
+  }
+  const { totalGastado } = await tomarSaldoDeLaTarjeta(ctx.tx, tarjeta.id);
+  if (saldoDisponible({ montoInicial: entrada.montoNuevo, totalGastado }) < 0) {
+    throw new ErrorDeValidacion({
+      montoNuevo: [
+        `Los gastos de la tarjeta suman ${formatearMonto(totalGastado)}: el monto asignado no puede ser menor, porque dejaría el saldo disponible bajo cero.`,
       ],
     });
   }

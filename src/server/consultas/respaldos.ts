@@ -193,6 +193,8 @@ async function paginaDeRespaldos(
     ...donde,
     rendicionId: rendicion.id,
     esVersionVigente: true,
+    // El comprobante de rendición enviada (T4.4) lo genera la plataforma: no es un respaldo.
+    plantilla: null,
     ...(parametros.busqueda && {
       nombreOriginal: { contains: parametros.busqueda, mode: 'insensitive' },
     }),

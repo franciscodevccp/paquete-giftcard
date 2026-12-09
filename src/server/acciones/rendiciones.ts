@@ -5,6 +5,7 @@ import type {
   GastoGuardado,
   RendicionAnulada,
   RendicionCreada,
+  RendicionEnviada,
 } from '@/server/servicios/rendiciones';
 
 import { definirAccion } from './cliente';
@@ -12,7 +13,8 @@ import { accionesDeRendiciones as definiciones } from './definiciones/rendicione
 
 /**
  * Acciones de la rendición de gastos: crear la rendición (E.1, RN-32, RN-47), agregar, editar y
- * quitar gastos (E.1 a E.3, RN-35, RN-36, RN-40) y anular un borrador.
+ * quitar gastos (E.1 a E.3, E.8, RN-35 a RN-37, RN-40), anular un borrador y enviarlo a revisión
+ * (RN-43 a RN-48).
  */
 
 const crear = definirAccion(definiciones.crearRendicion);
@@ -20,6 +22,7 @@ const agregar = definirAccion(definiciones.agregarGasto);
 const editar = definirAccion(definiciones.editarGasto);
 const quitar = definirAccion(definiciones.quitarGasto);
 const anular = definirAccion(definiciones.anularRendicion);
+const enviar = definirAccion(definiciones.enviarRendicion);
 
 /** «Crear rendición» de `/rendiciones/nueva`. */
 export async function crearRendicion(
@@ -48,4 +51,11 @@ export async function anularRendicion(
   entrada: unknown,
 ): Promise<ResultadoDeAccion<RendicionAnulada>> {
   return anular(entrada);
+}
+
+/** «Enviar a revisión» una rendición en borrador. */
+export async function enviarRendicion(
+  entrada: unknown,
+): Promise<ResultadoDeAccion<RendicionEnviada>> {
+  return enviar(entrada);
 }

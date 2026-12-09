@@ -207,9 +207,11 @@ Requisitos C.2 y L.5.
 - `estadoPrevio`: solo en una tarjeta Bloqueada, con el estado al que vuelve al desbloquearla (Disponible o Asignada). `CHECK`.
 - `subestadoId`: un valor de `SUBESTADO_TARJETA` del estado de la tarjeta, o vacío. Un cambio de estado lo quita, salvo que se elija uno del estado nuevo (`docs/05-reglas-de-negocio.md`, sección 1.2).
 - `responsableCustodiaId`, `fechaEntrega` y `fechaLimiteRendicion`: los tres los pone la entrega de la asignación y los quita su anulación (T3.3). `CHECK`: están los tres o ninguno, y la fecha límite es posterior a la de entrega.
-- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. T2.2 agrega `estadoPrevio` y `subestadoId`. Los demás llegan con la tarea que los usa: `loteCargaId` con la carga masiva (T2.3), la custodia de la persona, la fecha de entrega y la fecha límite con la entrega (T3.3), los hitos con las tareas que los usan, los totales con la rendición (fase 4) y la reemisión con T6.3. La asignación (T3.2) no agrega campos: cambia el estado y la unidad que custodia, y la asignación vigente se lee de `AsignacionTarjeta`.
+- T2.1 crea la tabla con los campos del registro: `identificador`, `proveedorId`, `origenId`, `imputacionId`, `cuentaContableId`, `montoInicial`, `fechaAdquisicion`, `fechaVencimiento`, `estado`, `unidadCustodiaId`, `version` y la auditoría de fila. T2.2 agrega `estadoPrevio` y `subestadoId`. Los demás llegan con la tarea que los usa: `loteCargaId` con la carga masiva (T2.3), la custodia de la persona, la fecha de entrega y la fecha límite con la entrega (T3.3), los hitos con las tareas que los usan, los totales de los gastos (`totalGastado`, `totalEnRevision`, `totalAceptado` y `totalRechazado`) con el saldo disponible (T4.4), `totalReintegrado` y `totalDevuelto` con T6.2, y la reemisión con T6.3. La asignación (T3.2) no agrega campos: cambia el estado y la unidad que custodia, y la asignación vigente se lee de `AsignacionTarjeta`.
 
 **Regla de recálculo.** Los totales derivados no se suman ni se restan a mano. Una sola función, `recalcularTotalesTarjeta(tarjetaId)`, los vuelve a calcular desde las filas de `Gasto` y `MovimientoSaldo` dentro de la misma transacción que hizo el cambio. Una tarea diaria compara los totales guardados con el cálculo desde cero y avisa si difieren.
+
+Desde T4.4, `recalcularTotalesTarjeta` (`src/server/servicios/saldos-de-tarjeta.ts`) toma la fila de la tarjeta antes de sumar sus gastos, para que dos cambios a la vez no se pisen. `CHECK`: los cuatro totales no son negativos, y los gastos vigentes no superan el monto de la tarjeta (`tarjeta_saldo_disponible`: el saldo disponible de RN-69 no queda bajo cero; la fase 6 le suma lo traspasado y los reintegros). La migración calculó los totales de los gastos ya registrados. La tarea diaria que los compara llega con T6.1.
 
 ### MovimientoTarjeta
 
@@ -323,6 +325,8 @@ Una tarjeta tiene como máximo una fila activa. Se asegura con un índice único
 
 Una tarjeta tiene como máximo una rendición abierta (`BORRADOR`, `EN_REVISION` u `OBSERVADA`). Se asegura con el índice único parcial `rendicion_una_abierta_por_tarjeta` (RN-47). Desde T4.2, `CHECK`: la anulación (estado «Anulada», motivo, fecha y persona) va completa o ausente, y el motivo tiene de 10 a 500 caracteres. La aplicación solo puede cambiar `estado`, los datos de la anulación, `version` y `actualizado_en`: nunca la tarjeta, la asignación, la unidad, el responsable, el folio ni quién y cuándo la creó (privilegio por columna). Cada tarea que agregue un cambio (el envío de T4.4, la revisión de la fase 5) concede sus columnas. Índices: (`unidad_id`, `creado_en`), (`responsable_id`), (`tarjeta_id`) y (`asignacion_id`), y único en (`id`, `tarjeta_id`), que usa la clave foránea compuesta de `gasto`.
 
+Desde T4.4, el envío pone `tipo`, `nivelActual` (1), `flujoId`, `numeroEnvio` (1), `enviadaEn` y `totalDeclarado`, y en la final, `saldoNoUtilizadoDeclarado`; la aplicación puede cambiar esas columnas. `CHECK`: una rendición en borrador o anulada no tiene ninguno de esos datos, y una enviada los tiene todos, con el nivel y el envío desde 1 y el total mayor que cero; el saldo no utilizado declarado está solo en una final y no es negativo. Índices (`estado`, `unidad_id`) y (`enviada_en`), y (`flujo_id`). `totalAceptado`, `totalObservado`, `totalRechazado`, `observadaEn`, `resueltaEn`, `observacionGeneral` y `actaDocumentoId` llegan con la fase 5.
+
 ### Gasto
 
 | Campo | Tipo | Notas |
@@ -362,6 +366,8 @@ Requisitos G.1, L.3 y J.12. Reglas y supuestos de T5.1 (las reglas de la elecci�
 ### RendicionNivel
 
 Copia de los niveles del flujo tomada al enviar la rendición: `rendicionId`, `orden`, `nombre`, `rolId`, `alcance`, `requiereFirma`, `estado` (`PENDIENTE`, `APROBADO`, `DEVUELTO`, `RECHAZADO`). Así un cambio posterior en la configuración no altera las revisiones en curso.
+
+T4.4 crea la tabla al enviar: copia también `plazoDiasHabiles`, que usarán la bandeja y la alerta «Revisión pendiente» (fase 5), y cada nivel nace «Pendiente». Único en (`rendicion_id`, `orden`); (`rol_id`). `CHECK`: orden desde 1, plazo positivo y nombre de 3 a 80 caracteres, como en el flujo. La aplicación solo inserta: la fase 5 concede el cambio de `estado`.
 
 ### RevisionRendicion
 
@@ -430,7 +436,7 @@ La reemisión (F.5) no es un movimiento de saldo: se registra con la tarjeta nue
 | `ocrTexto` | texto | Texto leído |
 | `ocrDatos` | JSON | Campos extraídos y confianza |
 | `busqueda` | `tsvector` | Columna generada en SQL, con índice GIN |
-| `plantilla` | enum | Documento que genera la plataforma (O.4): `COMPROBANTE_ASIGNACION`, `ACTA_ENTREGA`, `COMPROBANTE_TRASPASO` (T3.4); cada módulo suma los suyos. Vacía en un documento cargado |
+| `plantilla` | enum | Documento que genera la plataforma (O.4): `COMPROBANTE_ASIGNACION`, `ACTA_ENTREGA`, `COMPROBANTE_TRASPASO` (T3.4), `COMPROBANTE_RENDICION` (T4.4); cada módulo suma los suyos. Vacía en un documento cargado |
 | `codigoVerificacion` | texto único | En documentos generados: 12 caracteres del alfabeto base 32 de Crockford, `XXXX-XXXX-XXXX` (`CHECK`) |
 | `contenido` | JSON | En documentos generados: sus textos tal como se imprimieron (título, datos, tabla y firmas) |
 | `huellaContenido` | texto | SHA-256 del JSON canónico de `contenido`: la «huella del contenido» que lleva el PDF (`CHECK` de formato) |
@@ -445,6 +451,8 @@ T4.1 agrega `estado`, `raizId`, `numeroVersion`, `esVersionVigente` y `tarjetaId
 T3.4 agrega `plantilla`, `asignacionId`, `traspasoId`, `codigoVerificacion`, `contenido` y `huellaContenido`, y amplía el `CHECK` de vínculo a los tres registros. Un documento generado tiene los cuatro datos de la plantilla, su origen es `GENERADO` y su plantilla corresponde a su vínculo (`CHECK`). Hay uno por registro y plantilla (índices únicos de `asignacionId` con `plantilla` y de `traspasoId` con `plantilla`). `unidadId` es la unidad de destino del registro, y `subidoPorId` quien registró el hecho. Desde T3.4 la aplicación no modifica las filas de `documento` (sin privilegio `UPDATE`): un documento emitido no se sobrescribe (O.4, criterio 4). T8.2, con la nueva versión y la anulación, concederá `UPDATE` solo en las columnas que cambian, como el estado y la versión vigente.
 
 T4.3 agrega `rendicionId`, `gastoId` y `ticketId` (este, para los adjuntos de un ticket de K.4, que carga el módulo de soporte), con sus índices, y amplía el `CHECK` de vínculo a los tres. El respaldo de un gasto lleva también su rendición (`CHECK` `documento_gasto_con_su_rendicion`), y una clave foránea compuesta, de (`gastoId`, `rendicionId`) a (`id`, `rendicionId`) de `Gasto`, exige que el gasto sea de esa rendición. Un respaldo de la rendición o de un gasto no tiene otro vínculo (`documento_respaldo_solo_de_su_rendicion`), ni un adjunto de un ticket (`documento_adjunto_solo_de_su_ticket`), ni un documento generado. `unidadId` es la unidad de la rendición. La aplicación sigue sin modificar las filas de `documento`: un respaldo se agrega, y su anulación y sus versiones llegan con T8.2.
+
+T4.4 suma la plantilla `COMPROBANTE_RENDICION`, el comprobante de rendición enviada (RN-48), vinculado solo a su rendición (`CHECK` `documento_plantilla_de_su_registro`), uno por rendición (índice único de `rendicionId` con `plantilla`). Su `unidadId` es la de la rendición.
 
 ---
 
@@ -649,7 +657,7 @@ Las colas de pg-boss viven en el esquema `pgboss`, que administra pg-boss y no f
 | `asignacion_tarjeta` | Único parcial en `tarjeta_id` donde `activa`; (`tarjeta_id`); `CHECK (monto > 0)` | Una asignación activa por tarjeta |
 | `beneficiario` | Único en `codigo`; (`unidad_id`); `CHECK` del formato de `codigo` | D.2, S-02 |
 | `rendicion` | Único parcial en `tarjeta_id` donde el estado es abierto | Una rendición abierta por tarjeta |
-| `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes. Desde T4.2: (`unidad_id`, `creado_en`), (`responsable_id`), (`tarjeta_id`), (`asignacion_id`); único en `folio` y en (`id`, `tarjeta_id`); `CHECK` de la anulación. Los dos índices de las bandejas llegan con T4.4, con el envío |
+| `rendicion` | (`estado`, `unidad_id`), (`enviada_en`) | Bandejas y reportes. Desde T4.2: (`unidad_id`, `creado_en`), (`responsable_id`), (`tarjeta_id`), (`asignacion_id`); único en `folio` y en (`id`, `tarjeta_id`); `CHECK` de la anulación. Desde T4.4, los dos índices de las bandejas, (`flujo_id`) y el `CHECK` del envío |
 | `gasto` | (`tarjeta_id`), (`rendicion_id`), (`rut_emisor`, `numero_documento`, `monto`) | Historial y duplicados. Desde T4.2: (`rendicion_id`, `fecha_utilizacion`), (`tarjeta_id`, `estado`), (`categoria_id`); clave foránea compuesta con `rendicion`; `CHECK` del monto, de los largos y de la anulación. El de duplicados llega con el OCR (T11.1) |
 | `documento` | GIN en `busqueda`; (`sha256`); (`rendicion_id`); (`raiz_id`) | Búsqueda, duplicados y versiones |
 | `evento_auditoria` | (`fecha`), (`usuario_id`, `fecha`), (`entidad_tipo`, `entidad_id`); disparador `solo_insercion` | Consulta de la bitácora; inalterable |

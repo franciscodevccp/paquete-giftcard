@@ -2,8 +2,14 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { useForm, type FieldValues, type UseFormReturn } from 'react-hook-form';
+import { useId, useState } from 'react';
+import {
+  Controller,
+  useForm,
+  useWatch,
+  type FieldValues,
+  type UseFormReturn,
+} from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
@@ -11,31 +17,38 @@ import { DialogoConFormulario } from '@/components/comunes/dialogo-con-formulari
 import { aplicarErroresDeCampos } from '@/components/comunes/errores-de-campos';
 import { CampoAreaDeTexto, CampoSeleccion, CampoTexto } from '@/components/comunes/formulario';
 import { Button } from '@/components/ui/button';
+import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import { formatearFechaCalendario, formatearMonto } from '@/lib/formato';
 import {
+  cantidadDeGastos,
   esquemaDeAnulacionDeRendicion,
   esquemaDeGastoNuevo,
   esquemaDeGastoQuitado,
+  formularioDeEnvioDeRendicion,
   LARGO_MAXIMO_DE_DESCRIPCION,
   TIPOS_DE_DOCUMENTO,
   ultimoDiaDeUtilizacion,
   type LimitesDeLaFecha,
   type TipoDeDocumento,
+  type TipoDeRendicion,
 } from '@/lib/rendiciones';
-import { aFechaSinHora, aTextoDeDia } from '@/lib/tarjetas';
+import { mensajeDeSaldoInsuficiente, saldoQueAdmite } from '@/lib/saldos';
+import { aFechaSinHora, aTextoDeDia, leerMonto } from '@/lib/tarjetas';
+import { cn } from '@/lib/utils';
 import { LARGO_MAXIMO_DE_MOTIVO } from '@/lib/validaciones';
 import {
   agregarGasto,
   anularRendicion,
   crearRendicion,
   editarGasto,
+  enviarRendicion,
   quitarGasto,
 } from '@/server/acciones/rendiciones';
 
 /*
- * Diálogos de la rendición de gastos (E.1 a E.3; RN-36, RN-40). Validan solo sus campos: la
- * rendición o el gasto, y su versión, los agrega el envío desde la pantalla que se está viendo, y la
- * acción vuelve a validar todo con el esquema completo.
+ * Diálogos de la rendición de gastos (E.1 a E.3, E.8; RN-36 a RN-38, RN-40, RN-43 a RN-46). Validan
+ * solo sus campos: la rendición o el gasto, y su versión, los agrega el envío desde la pantalla que
+ * se está viendo, y la acción vuelve a validar todo con el esquema completo y el saldo vigente.
  */
 
 const formularioDeGasto = esquemaDeGastoNuevo.omit({ rendicionId: true });
@@ -130,14 +143,64 @@ function periodoDeLaFecha(limites: LimitesDeLaFecha): string {
   return `Desde la entrega de la tarjeta, el ${dia(limites.entrega)}, hasta ${hasta}.`;
 }
 
+/**
+ * RN-37 y RN-38, en línea: el saldo disponible que admite el gasto y cuánto quedaría con el monto
+ * escrito, o el aviso si lo supera. El servidor lo vuelve a comprobar al guardar.
+ */
+function SaldoDelGasto({
+  formulario,
+  saldo,
+}: {
+  formulario: UseFormReturn<DatosDelGasto, unknown, GastoValidado>;
+  saldo: number;
+}) {
+  const escrito = useWatch({ control: formulario.control, name: 'monto' });
+  const monto = typeof escrito === 'string' ? leerMonto(escrito) : null;
+  const queda = monto === null || monto === 0 ? null : saldo - monto;
+  return (
+    <div aria-live="polite" className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm">
+      <p>
+        Saldo disponible de la tarjeta:{' '}
+        <span className="font-medium tabular-nums">{formatearMonto(saldo)}</span>
+      </p>
+      {queda !== null &&
+        (queda >= 0 ? (
+          <p className="text-muted-foreground">
+            Con este gasto quedarían <span className="tabular-nums">{formatearMonto(queda)}</span>.
+          </p>
+        ) : (
+          <p className="font-medium text-destructive">{mensajeDeSaldoInsuficiente(saldo)}</p>
+        ))}
+    </div>
+  );
+}
+
+/** Rechaza en el navegador un monto que supera el saldo (RN-37), con el mensaje del servidor. */
+function superaElSaldo(
+  formulario: UseFormReturn<DatosDelGasto, unknown, GastoValidado>,
+  monto: number,
+  saldo: number,
+): boolean {
+  if (monto <= saldo) return false;
+  formulario.setError(
+    'monto',
+    { message: mensajeDeSaldoInsuficiente(saldo) },
+    { shouldFocus: true },
+  );
+  return true;
+}
+
 function CamposDelGasto({
   formulario,
   categorias,
   limites,
+  saldo,
 }: {
   formulario: UseFormReturn<DatosDelGasto, unknown, GastoValidado>;
   categorias: readonly Opcion[];
   limites: LimitesDeLaFecha;
+  /** El saldo disponible que admite el gasto (RN-37). */
+  saldo: number;
 }) {
   return (
     <>
@@ -168,6 +231,7 @@ function CamposDelGasto({
         modoDeEntrada="numeric"
         descripcion="En pesos, sin decimales: por ejemplo 12500 o 12.500."
       />
+      <SaldoDelGasto formulario={formulario} saldo={saldo} />
       <CampoSeleccion
         control={formulario.control}
         nombre="tipoDocumento"
@@ -185,17 +249,20 @@ function CamposDelGasto({
 }
 
 /**
- * «Agregar gasto» (E.1 a E.3): los datos del gasto, validados también en el servidor (RN-36). Al
- * guardarlo, abre la página del gasto para adjuntar sus respaldos (E.4, O.5).
+ * «Agregar gasto» (E.1 a E.3, E.8): los datos del gasto, validados también en el servidor (RN-36,
+ * RN-37). Al guardarlo, abre la página del gasto para adjuntar sus respaldos (E.4, O.5).
  */
 export function AgregarGasto({
   rendicion,
   categorias,
   limites,
+  saldo,
 }: {
   rendicion: { id: string; folio: string };
   categorias: readonly Opcion[];
   limites: LimitesDeLaFecha;
+  /** El saldo disponible de la tarjeta (RN-69). */
+  saldo: number;
 }) {
   const inicial: DatosDelGasto = {
     fechaUtilizacion: '',
@@ -211,6 +278,7 @@ export function AgregarGasto({
   });
   const dialogo = useDialogo(formulario, inicial);
   const enviar = formulario.handleSubmit(async (datos) => {
+    if (superaElSaldo(formulario, datos.monto, saldo)) return;
     const resultado = await agregarGasto({ ...datos, rendicionId: rendicion.id });
     if (!resultado.ok) {
       aplicarErroresDeCampos(formulario, resultado.error, CAMPOS_DEL_GASTO);
@@ -234,7 +302,12 @@ export function AgregarGasto({
       textoEnviar="Agregar gasto"
       textoEnviando="Agregando…"
     >
-      <CamposDelGasto formulario={formulario} categorias={categorias} limites={limites} />
+      <CamposDelGasto
+        formulario={formulario}
+        categorias={categorias}
+        limites={limites}
+        saldo={saldo}
+      />
     </DialogoConFormulario>
   );
 }
@@ -250,16 +323,23 @@ export type GastoParaEditar = {
   numeroDocumento: string | null;
 };
 
-/** «Editar» un gasto del borrador (RN-40). Una categoría ya desactivada se conserva. */
+/**
+ * «Editar» un gasto del borrador (RN-40). Una categoría ya desactivada se conserva. El monto nuevo
+ * admite el saldo disponible más el monto anterior del gasto (RN-37).
+ */
 export function EditarGasto({
   gasto,
   categorias,
   limites,
+  saldo,
 }: {
   gasto: GastoParaEditar;
   categorias: readonly Opcion[];
   limites: LimitesDeLaFecha;
+  /** El saldo disponible de la tarjeta (RN-69): el gasto admite además su monto anterior. */
+  saldo: number;
 }) {
+  const admite = saldoQueAdmite(saldo, gasto.monto);
   const inicial: DatosDelGasto = {
     fechaUtilizacion: aTextoDeDia(gasto.fechaUtilizacion),
     descripcion: gasto.descripcion,
@@ -280,6 +360,7 @@ export function EditarGasto({
   });
   const dialogo = useDialogo(formulario, inicial);
   const enviar = formulario.handleSubmit(async (datos) => {
+    if (superaElSaldo(formulario, datos.monto, admite)) return;
     const resultado = await editarGasto({ ...datos, gastoId: gasto.id, version: gasto.version });
     if (!resultado.ok) {
       aplicarErroresDeCampos(formulario, resultado.error, CAMPOS_DEL_GASTO);
@@ -300,7 +381,12 @@ export function EditarGasto({
       textoEnviar="Guardar cambios"
       textoEnviando="Guardando…"
     >
-      <CamposDelGasto formulario={formulario} categorias={opciones} limites={limites} />
+      <CamposDelGasto
+        formulario={formulario}
+        categorias={opciones}
+        limites={limites}
+        saldo={admite}
+      />
     </DialogoConFormulario>
   );
 }
@@ -405,6 +491,158 @@ export function AnularRendicion({
         descripcion="Por qué se anula: al menos 10 caracteres."
         largoMaximo={LARGO_MAXIMO_DE_MOTIVO}
       />
+    </DialogoConFormulario>
+  );
+}
+
+type DatosDelEnvio = z.input<typeof formularioDeEnvioDeRendicion>;
+type EnvioValidado = z.output<typeof formularioDeEnvioDeRendicion>;
+
+/** Lo que significa cada tipo de rendición, en el diálogo (RN-44, S-06). */
+const SIGNIFICADO_DEL_TIPO: Record<TipoDeRendicion, string> = {
+  PARCIAL: 'Rinde los gastos hasta hoy. La tarjeta admite nuevas rendiciones.',
+  FINAL: 'Cierra el uso de la tarjeta: no se registrarán más gastos con ella.',
+};
+
+/**
+ * «Enviar a revisión» (RN-43 a RN-46): parcial o final, y la final con su saldo no utilizado y la
+ * declaración de que no habrá más gastos. Al enviarla, la rendición queda «En revisión» y ya no se
+ * edita.
+ */
+export function EnviarRendicion({
+  rendicion,
+  permiteParcial,
+}: {
+  rendicion: {
+    id: string;
+    folio: string;
+    version: number;
+    gastos: number;
+    total: number;
+    /** El saldo disponible de la tarjeta, que la final declara como no utilizado. */
+    saldoDisponible: number;
+  };
+  permiteParcial: boolean;
+}) {
+  const prefijo = useId();
+  const tipos: TipoDeRendicion[] = permiteParcial ? ['PARCIAL', 'FINAL'] : ['FINAL'];
+  const inicial: DatosDelEnvio = { tipo: tipos[0] ?? 'FINAL', sinMasGastos: false };
+  const formulario = useForm<DatosDelEnvio, unknown, EnvioValidado>({
+    resolver: zodResolver(formularioDeEnvioDeRendicion),
+    defaultValues: inicial,
+  });
+  const dialogo = useDialogo(formulario, inicial);
+  const tipo = useWatch({ control: formulario.control, name: 'tipo' });
+  const enviar = formulario.handleSubmit(async (datos) => {
+    const resultado = await enviarRendicion({
+      ...datos,
+      rendicionId: rendicion.id,
+      version: rendicion.version,
+    });
+    if (!resultado.ok) {
+      aplicarErroresDeCampos(formulario, resultado.error, ['tipo', 'sinMasGastos']);
+      return;
+    }
+    toast.success(
+      `Se envió a revisión la rendición ${rendicion.folio}. Quedó en el nivel ${resultado.datos.nivel}.`,
+    );
+    dialogo.cerrar();
+  });
+  return (
+    <DialogoConFormulario
+      boton="Enviar a revisión"
+      titulo={`Enviar a revisión la rendición ${rendicion.folio}`}
+      descripcion={`Se envían ${cantidadDeGastos(rendicion.gastos)} por ${formatearMonto(rendicion.total)}. Después de enviarla, la rendición queda «En revisión» y ya no se edita.`}
+      abierto={dialogo.abierto}
+      cambiarApertura={dialogo.cambiarApertura}
+      enviar={enviar}
+      enviando={dialogo.enviando}
+      textoEnviar="Enviar a revisión"
+      textoEnviando="Enviando…"
+    >
+      <Controller
+        control={formulario.control}
+        name="tipo"
+        render={({ field, fieldState }) => (
+          <FieldSet data-invalid={fieldState.invalid}>
+            <FieldLegend variant="label">Tipo de rendición</FieldLegend>
+            {!permiteParcial && (
+              <p className="text-sm text-muted-foreground">
+                La plataforma admite solo rendiciones finales.
+              </p>
+            )}
+            <div className="grid gap-2">
+              {tipos.map((codigo, indice) => {
+                const elegido = field.value === codigo;
+                return (
+                  <label
+                    key={codigo}
+                    className={cn(
+                      'flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+                      elegido && 'border-primary bg-muted/50',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name={`${prefijo}-${field.name}`}
+                      value={codigo}
+                      checked={elegido}
+                      onChange={() => field.onChange(codigo)}
+                      onBlur={field.onBlur}
+                      ref={indice === 0 ? field.ref : undefined}
+                      className="mt-1 size-4 accent-primary"
+                    />
+                    <span className="min-w-0 space-y-1">
+                      <span className="block text-sm font-medium">
+                        {codigo === 'PARCIAL' ? 'Parcial' : 'Final'}
+                      </span>
+                      <span className="block text-sm text-muted-foreground">
+                        {SIGNIFICADO_DEL_TIPO[codigo]}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+          </FieldSet>
+        )}
+      />
+      {tipo === 'FINAL' && (
+        <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
+          <p>
+            Saldo no utilizado que se declara:{' '}
+            <span className="font-medium tabular-nums">
+              {formatearMonto(rendicion.saldoDisponible)}
+            </span>
+          </p>
+          <Controller
+            control={formulario.control}
+            name="sinMasGastos"
+            render={({ field, fieldState }) => (
+              <div>
+                <label
+                  htmlFor={`${prefijo}-sin-mas-gastos`}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 font-medium md:min-h-9"
+                >
+                  <input
+                    id={`${prefijo}-sin-mas-gastos`}
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
+                    checked={field.value}
+                    onChange={(evento) => field.onChange(evento.target.checked)}
+                    onBlur={field.onBlur}
+                    ref={field.ref}
+                    aria-invalid={fieldState.invalid}
+                  />
+                  Declaro que no habrá más gastos con esta tarjeta
+                </label>
+                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+              </div>
+            )}
+          />
+        </div>
+      )}
     </DialogoConFormulario>
   );
 }

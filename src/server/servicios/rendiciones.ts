@@ -5,13 +5,17 @@ import {
   cantidadDeGastos,
   ESTADOS_ABIERTOS,
   ESTADOS_QUE_SE_RINDEN,
+  impedimentoParaEnviar,
   problemaDeLaFechaDeUtilizacion,
   TIPOS_DE_DOCUMENTO,
+  TIPOS_DE_RENDICION,
   type AnulacionDeRendicion,
   type EdicionDeGasto,
+  type EnvioDeRendicion,
   type GastoNuevo,
   type GastoQuitado,
   type RendicionNueva,
+  type TipoDeRendicion,
 } from '@/lib/rendiciones';
 import { aFechaSinHora, aTextoDeDia } from '@/lib/tarjetas';
 import type { ClienteDeTransaccion, ContextoDeServicio } from '@/server/acciones/cliente';
@@ -21,12 +25,20 @@ import {
   ErrorDeValidacion,
   ErrorNoEncontrado,
 } from '@/server/errores';
+import { leerParametros } from '@/server/parametros';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { exigirAlcance } from '@/server/permisos/verificar';
 
 import { exigirValorDeCatalogo } from './catalogos';
 import { etiquetasDeEstados } from './estados-de-tarjeta';
+import { flujoParaRendicion } from './flujos';
 import { etiquetaDeLaRendicion, etiquetaDelGasto } from './rendiciones-de-la-tarjeta';
+import {
+  exigirMontoDentroDelSaldo,
+  recalcularTotalesTarjeta,
+  tomarFilaDeLaTarjeta,
+  tomarSaldoDeLaTarjeta,
+} from './saldos-de-tarjeta';
 
 /**
  * Rendición de gastos (E.1 a E.3; RN-32, RN-35, RN-36, RN-40, RN-47 y supuestos de T4.2 en
@@ -35,14 +47,27 @@ import { etiquetaDeLaRendicion, etiquetaDelGasto } from './rendiciones-de-la-tar
  * lógica, con motivo). Un borrador se anula con motivo, y sus gastos con él. El alcance es el de la
  * unidad de la rendición: la que custodiaba la tarjeta al crearla (docs/03). Todo va en la
  * transacción de la acción, con sus eventos en la bitácora.
+ *
+ * Desde T4.4 (E.8, RN-37, RN-69), un gasto no supera el saldo disponible de la tarjeta, cada cambio
+ * de los gastos recalcula los totales de la tarjeta (`recalcularTotalesTarjeta`), y el borrador se
+ * envía a revisión (RN-43 a RN-46). La fila de la tarjeta se toma antes que la de la rendición.
  */
 
 const PERMISO_PARA_CREAR: ClaveDePermiso = 'rendiciones.crear';
 const PERMISO_PARA_ANULAR: ClaveDePermiso = 'rendiciones.anular';
+const PERMISO_PARA_ENVIAR: ClaveDePermiso = 'rendiciones.enviar';
 
 export type RendicionCreada = { id: string; folio: string };
 export type GastoGuardado = { id: string; rendicionId: string; folio: string };
 export type RendicionAnulada = { id: string; folio: string; gastos: number };
+export type RendicionEnviada = {
+  id: string;
+  folio: string;
+  tipo: TipoDeRendicion;
+  /** El nivel en que queda: «1 · Revisión de la unidad». */
+  nivel: string;
+  gastos: number;
+};
 
 const nombreDe = (unidad: { codigo: string; nombre: string }) =>
   `${unidad.codigo} · ${unidad.nombre}`;
@@ -99,6 +124,16 @@ export async function crearRendicion(
     const etiquetas = await etiquetasDeEstados(ctx.tx);
     throw new ErrorDeNegocio(
       `La tarjeta ${tarjeta.identificador} está «${etiquetas.get(tarjeta.estado) ?? tarjeta.estado}»: no admite una rendición nueva.`,
+    );
+  }
+  // S-06: la rendición final cierra el uso de la tarjeta.
+  const final = await ctx.tx.rendicion.findFirst({
+    where: { tarjetaId: tarjeta.id, tipo: 'FINAL', enviadaEn: { not: null } },
+    select: { folio: true },
+  });
+  if (final) {
+    throw new ErrorDeNegocio(
+      `La tarjeta ${tarjeta.identificador} ya tiene la rendición final ${final.folio}: no admite otra rendición.`,
     );
   }
   const abierta = await ctx.tx.rendicion.findFirst({
@@ -272,9 +307,9 @@ function gastoEnLaBitacora(datos: DatosDelGasto, categoria: string): Record<stri
 }
 
 /**
- * «Agregar gasto» (E.1 a E.3, RN-35, RN-36): exige `rendiciones.crear` sobre la unidad de la
+ * «Agregar gasto» (E.1 a E.3, E.8; RN-35 a RN-37): exige `rendiciones.crear` sobre la unidad de la
  * rendición; fuera de ella, «no encontrado». La categoría es un valor activo de «Categorías de gasto».
- * La validación de saldo (RN-37) llega con T4.4.
+ * Con la tarjeta tomada, el monto no supera su saldo disponible, y después se recalculan sus totales.
  */
 export async function agregarGasto(
   entrada: GastoNuevo,
@@ -289,7 +324,9 @@ export async function agregarGasto(
     id: entrada.categoriaId,
     campo: 'categoriaId',
   });
+  const saldo = await tomarSaldoDeLaTarjeta(ctx.tx, rendicion.tarjetaId);
   await tomarBorrador(ctx, rendicion);
+  exigirMontoDentroDelSaldo(entrada.monto, saldo);
 
   const gasto = await ctx.tx.gasto.create({
     data: {
@@ -306,6 +343,7 @@ export async function agregarGasto(
     },
     select: { id: true },
   });
+  await recalcularTotalesTarjeta(ctx.tx, rendicion.tarjetaId);
   ctx.anotarEvento({
     descripcion: `Agregó un gasto de ${formatearMonto(entrada.monto)} a la rendición ${rendicion.folio}`,
     entidadTipo: 'Gasto',
@@ -374,7 +412,7 @@ async function exigirGastoVigente(
 /**
  * «Editar» un gasto de un borrador (RN-40), con las mismas reglas que al agregarlo. Compara y
  * aumenta la versión del gasto. Un valor de categoría desactivado se conserva si el gasto ya lo
- * tenía.
+ * tenía. El monto nuevo no supera el saldo disponible más el monto anterior del gasto (RN-37).
  */
 export async function editarGasto(
   entrada: EdicionDeGasto,
@@ -398,7 +436,9 @@ export async function editarGasto(
   if (cambiados.length === 0) {
     throw new ErrorDeNegocio('No hay cambios que guardar.');
   }
+  const saldo = await tomarSaldoDeLaTarjeta(ctx.tx, rendicion.tarjetaId);
   await tomarBorrador(ctx, rendicion);
+  exigirMontoDentroDelSaldo(entrada.monto, saldo, gasto.monto);
   const { count } = await ctx.tx.gasto.updateMany({
     where: { id: gasto.id, version: entrada.version, estado: 'REGISTRADO' },
     data: {
@@ -412,6 +452,7 @@ export async function editarGasto(
     },
   });
   if (count === 0) throw new ErrorDeConflicto(`Gasto ${gasto.id}, versión ${entrada.version}`);
+  await recalcularTotalesTarjeta(ctx.tx, rendicion.tarjetaId);
   ctx.anotarEvento({
     descripcion: `Editó un gasto de la rendición ${rendicion.folio}`,
     entidadTipo: 'Gasto',
@@ -435,6 +476,7 @@ export async function quitarGasto(
   const { gasto, rendicion } = await gastoEnAlcance(ctx, entrada.gastoId);
   await exigirBorradorDeQuienRinde(ctx, rendicion);
   await exigirGastoVigente(ctx.tx, gasto, entrada.version);
+  await tomarFilaDeLaTarjeta(ctx.tx, rendicion.tarjetaId);
   await tomarBorrador(ctx, rendicion);
   const { count } = await ctx.tx.gasto.updateMany({
     where: { id: gasto.id, version: entrada.version, estado: 'REGISTRADO' },
@@ -447,6 +489,7 @@ export async function quitarGasto(
     },
   });
   if (count === 0) throw new ErrorDeConflicto(`Gasto ${gasto.id}, versión ${entrada.version}`);
+  await recalcularTotalesTarjeta(ctx.tx, rendicion.tarjetaId);
   ctx.anotarEvento({
     descripcion: `Quitó un gasto de ${formatearMonto(gasto.monto)} de la rendición ${rendicion.folio}`,
     entidadTipo: 'Gasto',
@@ -478,6 +521,7 @@ export async function anularRendicion(
       `La rendición ${rendicion.folio} está «${await etiquetaDeLaRendicion(ctx.tx, rendicion.estado)}»: solo se anula un borrador.`,
     );
   }
+  await tomarFilaDeLaTarjeta(ctx.tx, rendicion.tarjetaId);
   const anulada = await ctx.tx.rendicion.updateMany({
     where: { id: rendicion.id, version: entrada.version, estado: 'BORRADOR' },
     data: {
@@ -511,6 +555,7 @@ export async function anularRendicion(
     if (count !== registrados.length) {
       throw new ErrorDeConflicto(`Rendición ${rendicion.id}: ${count} de ${registrados.length}`);
     }
+    await recalcularTotalesTarjeta(ctx.tx, rendicion.tarjetaId);
   }
 
   const tarjeta = await ctx.tx.tarjeta.findUniqueOrThrow({
@@ -545,6 +590,165 @@ export async function anularRendicion(
     });
   }
   return { id: rendicion.id, folio: rendicion.folio, gastos };
+}
+
+/** Cuántos de los gastos tienen al menos un respaldo vigente (RN-43). */
+async function gastosConRespaldo(
+  tx: ClienteDeTransaccion,
+  gastoIds: readonly string[],
+): Promise<number> {
+  if (gastoIds.length === 0) return 0;
+  const filas = await tx.documento.groupBy({
+    by: ['gastoId'],
+    where: { gastoId: { in: [...gastoIds] }, esVersionVigente: true, estado: 'VIGENTE' },
+  });
+  return filas.length;
+}
+
+/**
+ * «Enviar a revisión» (E.8; RN-43 a RN-46; supuestos de T4.4): exige `rendiciones.enviar` sobre la
+ * unidad de la rendición; fuera de ella, «no encontrado». La envía solo quien rinde, en borrador y
+ * en la versión que vio. Con la tarjeta tomada: al menos un gasto registrado y, si el parámetro lo
+ * pide, un respaldo vigente por gasto (RN-43); la parcial, solo si el parámetro la admite (RN-44). El
+ * flujo es el de la regla de T5.1 con la unidad de la rendición y el total declarado, y sus niveles
+ * se copian a la rendición (RN-45, RN-51). La rendición queda «En revisión» en el nivel 1, y sus
+ * gastos, «En revisión» (RN-46). La final guarda como saldo no utilizado declarado el saldo
+ * disponible. El comprobante (RN-48) se genera después de confirmar, en la acción.
+ */
+export async function enviarRendicion(
+  entrada: EnvioDeRendicion,
+  ctx: ContextoDeServicio,
+  ahora: Date = new Date(),
+): Promise<RendicionEnviada> {
+  const rendicion = await rendicionEnAlcance(ctx, entrada.rendicionId, PERMISO_PARA_ENVIAR);
+  if (rendicion.responsableId !== ctx.usuario.id) {
+    const persona = await nombreDeLaPersona(ctx.tx, rendicion.responsableId);
+    throw new ErrorDeNegocio(
+      `La rendición ${rendicion.folio} es de ${persona}: solo esa persona la envía a revisión.`,
+    );
+  }
+  if (rendicion.version !== entrada.version) {
+    throw new ErrorDeConflicto(`Rendición ${rendicion.id}, versión ${entrada.version}`);
+  }
+  if (rendicion.estado !== 'BORRADOR') {
+    throw new ErrorDeNegocio(
+      `La rendición ${rendicion.folio} está «${await etiquetaDeLaRendicion(ctx.tx, rendicion.estado)}»: solo se envía un borrador.`,
+    );
+  }
+  const parametros = await leerParametros(
+    ['rendicion.permite_parcial', 'rendicion.exige_respaldo_por_gasto'],
+    ctx.tx,
+  );
+  if (entrada.tipo === 'PARCIAL' && !parametros['rendicion.permite_parcial']) {
+    throw new ErrorDeValidacion({
+      tipo: ['La plataforma admite solo rendiciones finales: elija «Final».'],
+    });
+  }
+
+  // Con la tarjeta tomada, nadie cambia sus gastos ni sus totales hasta confirmar. Un gasto o un
+  // respaldo agregados antes cambiaron la versión de la rendición, y el envío pide recargar.
+  const saldo = await tomarSaldoDeLaTarjeta(ctx.tx, rendicion.tarjetaId);
+  const gastos = await ctx.tx.gasto.findMany({
+    where: { rendicionId: rendicion.id, estado: 'REGISTRADO' },
+    select: { id: true, monto: true },
+    orderBy: [{ fechaUtilizacion: 'asc' }, { creadoEn: 'asc' }],
+  });
+  const ids = gastos.map((gasto) => gasto.id);
+  const impedimento = impedimentoParaEnviar({
+    folio: rendicion.folio,
+    gastos: gastos.length,
+    gastosSinRespaldo: gastos.length - (await gastosConRespaldo(ctx.tx, ids)),
+    exigeRespaldoPorGasto: parametros['rendicion.exige_respaldo_por_gasto'],
+  });
+  if (impedimento) throw new ErrorDeNegocio(impedimento);
+  const totalDeclarado = gastos.reduce((total, gasto) => total + gasto.monto, 0);
+  const flujo = await flujoParaRendicion(ctx.tx, { unidadId: rendicion.unidadId, totalDeclarado });
+  const [primerNivel] = flujo.niveles;
+  if (!primerNivel) throw new Error(`Flujo ${flujo.id} sin niveles`);
+  const saldoNoUtilizadoDeclarado = entrada.tipo === 'FINAL' ? saldo.saldoDisponible : null;
+
+  const enviada = await ctx.tx.rendicion.updateMany({
+    where: { id: rendicion.id, version: entrada.version, estado: 'BORRADOR' },
+    data: {
+      estado: 'EN_REVISION',
+      tipo: entrada.tipo,
+      nivelActual: primerNivel.orden,
+      flujoId: flujo.id,
+      numeroEnvio: 1,
+      enviadaEn: ahora,
+      totalDeclarado,
+      saldoNoUtilizadoDeclarado,
+      version: { increment: 1 },
+    },
+  });
+  if (enviada.count === 0) {
+    throw new ErrorDeConflicto(`Rendición ${rendicion.id}, versión ${entrada.version}`);
+  }
+  await ctx.tx.rendicionNivel.createMany({
+    data: flujo.niveles.map((nivel) => ({
+      rendicionId: rendicion.id,
+      orden: nivel.orden,
+      nombre: nivel.nombre,
+      rolId: nivel.rolId,
+      alcance: nivel.alcance,
+      plazoDiasHabiles: nivel.plazoDiasHabiles,
+      requiereFirma: nivel.requiereFirma,
+    })),
+  });
+  const { count } = await ctx.tx.gasto.updateMany({
+    where: { id: { in: ids }, estado: 'REGISTRADO' },
+    data: { estado: 'EN_REVISION', version: { increment: 1 } },
+  });
+  if (count !== gastos.length) {
+    throw new ErrorDeConflicto(`Rendición ${rendicion.id}: ${count} de ${gastos.length}`);
+  }
+  await recalcularTotalesTarjeta(ctx.tx, rendicion.tarjetaId);
+
+  const tipo = TIPOS_DE_RENDICION[entrada.tipo];
+  const nivel = `${primerNivel.orden} · ${primerNivel.nombre}`;
+  const [borrador, enRevision] = [
+    await etiquetaDeLaRendicion(ctx.tx, 'BORRADOR'),
+    await etiquetaDeLaRendicion(ctx.tx, 'EN_REVISION'),
+  ];
+  ctx.anotarEvento({
+    descripcion: `Envió a revisión la rendición ${tipo.toLowerCase()} ${rendicion.folio} de la tarjeta ${saldo.identificador}, con ${cantidadDeGastos(gastos.length)} por ${formatearMonto(totalDeclarado)}`,
+    entidadTipo: 'Rendicion',
+    entidadId: rendicion.id,
+    entidadFolio: rendicion.folio,
+    datosAntes: { estado: borrador },
+    datosDespues: {
+      estado: enRevision,
+      tipo,
+      flujo: flujo.nombre,
+      nivel,
+      gastos: cantidadDeGastos(gastos.length),
+      totalDeclarado: formatearMonto(totalDeclarado),
+      ...(saldoNoUtilizadoDeclarado === null
+        ? {}
+        : { saldoNoUtilizadoDeclarado: formatearMonto(saldoNoUtilizadoDeclarado) }),
+    },
+  });
+  const [registrado, gastoEnRevision] = [
+    await etiquetaDelGasto(ctx.tx, 'REGISTRADO'),
+    await etiquetaDelGasto(ctx.tx, 'EN_REVISION'),
+  ];
+  for (const gasto of gastos) {
+    ctx.anotarEvento({
+      descripcion: `Envió a revisión un gasto de ${formatearMonto(gasto.monto)} con la rendición ${rendicion.folio}`,
+      entidadTipo: 'Gasto',
+      entidadId: gasto.id,
+      entidadFolio: rendicion.folio,
+      datosAntes: { estado: registrado },
+      datosDespues: { estado: gastoEnRevision },
+    });
+  }
+  return {
+    id: rendicion.id,
+    folio: rendicion.folio,
+    tipo: entrada.tipo,
+    nivel,
+    gastos: gastos.length,
+  };
 }
 
 /** Registro que recibe un respaldo (E.4): la rendición y, si es de un gasto, el gasto. */

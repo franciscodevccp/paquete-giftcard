@@ -10,6 +10,7 @@ import {
   type PlantillaDeDocumento,
 } from '@/lib/documentos';
 import { formatearFechaCalendario, formatearFechaHora, formatearMonto } from '@/lib/formato';
+import { cantidadDeGastos, TIPOS_DE_DOCUMENTO, TIPOS_DE_RENDICION } from '@/lib/rendiciones';
 import { almacen, nuevaClaveDeAlmacen } from '@/server/almacenamiento';
 import { eventoDeLaPlataforma, registrarEnBitacora } from '@/server/auditoria/bitacora';
 import { aJson } from '@/server/auditoria/huella';
@@ -28,7 +29,8 @@ import { eliminarArchivoSuelto } from './archivos-sueltos';
 
 /**
  * Documentos que genera la plataforma (O.4, D.5; docs/05-reglas-de-negocio.md, sección 7): el
- * comprobante de asignación, el acta de entrega y el comprobante de traspaso de custodia. Se generan
+ * comprobante de asignación, el acta de entrega, el comprobante de traspaso de custodia y, desde
+ * T4.4, el comprobante de rendición enviada (RN-48). Se generan
  * apenas se confirma la operación, fuera de su transacción (`despues` del cliente de acciones), y al
  * iniciar el servidor los que falten. Hay uno por registro y plantilla, y nunca se sobrescribe.
  */
@@ -36,7 +38,8 @@ import { eliminarArchivoSuelto } from './archivos-sueltos';
 /** Documento por generar: la plantilla y su registro, con el folio para los mensajes. */
 export type DocumentoPorEmitir =
   | { plantilla: 'COMPROBANTE_ASIGNACION' | 'ACTA_ENTREGA'; asignacionId: string; folio: string }
-  | { plantilla: 'COMPROBANTE_TRASPASO'; traspasoId: string; folio: string };
+  | { plantilla: 'COMPROBANTE_TRASPASO'; traspasoId: string; folio: string }
+  | { plantilla: 'COMPROBANTE_RENDICION'; rendicionId: string; folio: string };
 
 export type DocumentoEmitido = { id: string; codigo: string };
 
@@ -60,12 +63,19 @@ const IDENTIFICADOR = { titulo: 'Identificador de la tarjeta', derecha: false, e
 const BENEFICIARIO = { titulo: 'Beneficiario', derecha: false, expandir: false };
 const MONTO = { titulo: 'Monto asignado', derecha: true, expandir: false };
 
-/** Fila del total: la cantidad de tarjetas y la suma de sus montos, bajo la última columna. */
-function filaDelTotal(columnas: number, montos: readonly number[]): string[] {
+/**
+ * Fila del total: la cantidad de filas (tarjetas, o gastos) y la suma de sus montos, bajo la última
+ * columna.
+ */
+function filaDelTotal(
+  columnas: number,
+  montos: readonly number[],
+  cantidad: (filas: number) => string = cantidadDeTarjetas,
+): string[] {
   const total = montos.reduce((suma, monto) => suma + monto, 0);
   return [
     '',
-    `Total: ${cantidadDeTarjetas(montos.length)}`,
+    `Total: ${cantidad(montos.length)}`,
     ...Array<string>(columnas - 3).fill(''),
     formatearMonto(total),
   ];
@@ -305,6 +315,123 @@ async function comprobanteDeTraspaso(traspasoId: string): Promise<DatosDelRegist
   };
 }
 
+/**
+ * Comprobante de rendición enviada (RN-48): la rendición como se envió, con su tipo, su flujo y sus
+ * niveles, los gastos enviados con su total y, si es final, el saldo no utilizado declarado. Sin
+ * envío, la rendición no lo admite.
+ */
+async function comprobanteDeRendicion(rendicionId: string): Promise<DatosDelRegistro | null> {
+  const rendicion = await db.rendicion.findUnique({
+    where: { id: rendicionId },
+    select: {
+      tipo: true,
+      enviadaEn: true,
+      totalDeclarado: true,
+      saldoNoUtilizadoDeclarado: true,
+      unidadId: true,
+      responsableId: true,
+      unidad: { select: { codigo: true, nombre: true } },
+      responsable: { select: { name: true, cargo: true } },
+      tarjeta: { select: { identificador: true } },
+      asignacion: { select: { folio: true } },
+      flujo: { select: { nombre: true } },
+    },
+  });
+  const { tipo, enviadaEn, totalDeclarado, flujo } = rendicion ?? {};
+  if (!rendicion || !tipo || !enviadaEn || totalDeclarado == null || !flujo) return null;
+  const niveles = await db.rendicionNivel.findMany({
+    where: { rendicionId },
+    orderBy: { orden: 'asc' },
+    select: { orden: true, nombre: true },
+  });
+  // Los gastos que se enviaron: los vigentes de la rendición, con su categoría y su documento.
+  const gastos = await db.gasto.findMany({
+    where: { rendicionId, estado: { not: 'ANULADO' } },
+    orderBy: [{ fechaUtilizacion: 'asc' }, { creadoEn: 'asc' }],
+    select: {
+      fechaUtilizacion: true,
+      descripcion: true,
+      monto: true,
+      tipoDocumento: true,
+      numeroDocumento: true,
+      categoria: { select: { nombre: true } },
+    },
+  });
+  const columnas = [
+    NUMERO,
+    { titulo: 'Fecha', derecha: false, expandir: false },
+    { titulo: 'Descripción', derecha: false, expandir: true },
+    { titulo: 'Categoría', derecha: false, expandir: false },
+    { titulo: 'Documento', derecha: false, expandir: false },
+    { titulo: 'Monto', derecha: true, expandir: false },
+  ];
+  const final = tipo === 'FINAL';
+  return {
+    unidadId: rendicion.unidadId,
+    emisorId: rendicion.responsableId,
+    contenido: {
+      emisor: rendicion.responsable.name,
+      secciones: [
+        {
+          titulo: 'Rendición',
+          datos: [
+            dato('Tipo', TIPOS_DE_RENDICION[tipo]),
+            dato('Fecha y hora de envío', formatearFechaHora(enviadaEn)),
+            dato('Tarjeta', rendicion.tarjeta.identificador),
+            dato('Asignación', rendicion.asignacion.folio),
+            dato('Unidad', unidad(rendicion.unidad)),
+            dato('Rinde', persona(rendicion.responsable)),
+          ],
+        },
+        {
+          titulo: 'Revisión',
+          datos: [
+            dato('Flujo de aprobación', flujo.nombre),
+            ...niveles.map((nivel) => dato(`Nivel ${nivel.orden}`, nivel.nombre)),
+          ],
+        },
+        {
+          titulo: 'Montos',
+          datos: [
+            dato('Total declarado', formatearMonto(totalDeclarado)),
+            ...(final
+              ? [
+                  dato(
+                    'Saldo no utilizado declarado',
+                    formatearMonto(rendicion.saldoNoUtilizadoDeclarado ?? 0),
+                  ),
+                ]
+              : []),
+          ],
+        },
+      ],
+      tabla: {
+        titulo: 'Gastos enviados',
+        columnas,
+        filas: gastos.map((gasto, indice) => [
+          String(indice + 1),
+          formatearFechaCalendario(gasto.fechaUtilizacion),
+          gasto.descripcion,
+          gasto.categoria.nombre,
+          gasto.numeroDocumento
+            ? `${TIPOS_DE_DOCUMENTO[gasto.tipoDocumento]} ${gasto.numeroDocumento}`
+            : TIPOS_DE_DOCUMENTO[gasto.tipoDocumento],
+          formatearMonto(gasto.monto),
+        ]),
+        total: filaDelTotal(
+          columnas.length,
+          gastos.map((gasto) => gasto.monto),
+          cantidadDeGastos,
+        ),
+      },
+      nota: final
+        ? `Rendición final: ${rendicion.responsable.name} declara que no habrá más gastos con esta tarjeta.`
+        : 'Rendición parcial: la tarjeta admite nuevas rendiciones.',
+      firmas: [],
+    },
+  };
+}
+
 function datosDelRegistro(solicitud: DocumentoPorEmitir): Promise<DatosDelRegistro | null> {
   switch (solicitud.plantilla) {
     case 'COMPROBANTE_ASIGNACION':
@@ -313,13 +440,26 @@ function datosDelRegistro(solicitud: DocumentoPorEmitir): Promise<DatosDelRegist
       return actaDeEntrega(solicitud.asignacionId);
     case 'COMPROBANTE_TRASPASO':
       return comprobanteDeTraspaso(solicitud.traspasoId);
+    case 'COMPROBANTE_RENDICION':
+      return comprobanteDeRendicion(solicitud.rendicionId);
   }
 }
 
-const vinculoDe = (solicitud: DocumentoPorEmitir) =>
-  'asignacionId' in solicitud
-    ? { asignacionId: solicitud.asignacionId }
-    : { traspasoId: solicitud.traspasoId };
+/** El registro del documento: su vínculo, y el tipo y el identificador para la bitácora. */
+function registroDe(solicitud: DocumentoPorEmitir) {
+  if ('asignacionId' in solicitud) {
+    const id = solicitud.asignacionId;
+    return { vinculo: { asignacionId: id }, entidadTipo: 'Asignacion', entidadId: id };
+  }
+  if ('traspasoId' in solicitud) {
+    const id = solicitud.traspasoId;
+    return { vinculo: { traspasoId: id }, entidadTipo: 'Traspaso', entidadId: id };
+  }
+  const id = solicitud.rendicionId;
+  return { vinculo: { rendicionId: id }, entidadTipo: 'Rendicion', entidadId: id };
+}
+
+const vinculoDe = (solicitud: DocumentoPorEmitir) => registroDe(solicitud).vinculo;
 
 async function yaEmitido(solicitud: DocumentoPorEmitir): Promise<boolean> {
   const documento = await db.documento.findFirst({
@@ -459,9 +599,8 @@ export async function emitirSinFallar(
           {
             ...eventoDeLaPlataforma('documentos', 'GENERAR', {
               descripcion: `No se pudo generar ${elDocumento(solicitud.plantilla, solicitud.folio)}: se volverá a intentar en los próximos 10 minutos (código ${codigo})`,
-              entidadTipo: 'asignacionId' in solicitud ? 'Asignacion' : 'Traspaso',
-              entidadId:
-                'asignacionId' in solicitud ? solicitud.asignacionId : solicitud.traspasoId,
+              entidadTipo: registroDe(solicitud).entidadTipo,
+              entidadId: registroDe(solicitud).entidadId,
               entidadFolio: solicitud.folio,
             }),
             resultado: 'ERROR',
@@ -479,15 +618,22 @@ export async function emitirSinFallar(
 }
 
 /**
- * Los documentos de una asignación o de un traspaso que todavía falten: lo que corre después de
- * registrar la asignación, su entrega o el traspaso. El acta solo se genera con la entrega.
+ * Los documentos de una asignación, un traspaso o una rendición que todavía falten: lo que corre
+ * después de registrar la asignación, su entrega o el traspaso, o de enviar la rendición. El acta
+ * solo se genera con la entrega.
  */
 export async function emitirDocumentosDe(
   registroConDocumentos:
-    { asignacionId: string; folio: string } | { traspasoId: string; folio: string },
+    | { asignacionId: string; folio: string }
+    | { traspasoId: string; folio: string }
+    | { rendicionId: string; folio: string },
 ): Promise<void> {
   if ('traspasoId' in registroConDocumentos) {
     await emitirSinFallar({ plantilla: 'COMPROBANTE_TRASPASO', ...registroConDocumentos });
+    return;
+  }
+  if ('rendicionId' in registroConDocumentos) {
+    await emitirSinFallar({ plantilla: 'COMPROBANTE_RENDICION', ...registroConDocumentos });
     return;
   }
   await emitirSinFallar({ plantilla: 'COMPROBANTE_ASIGNACION', ...registroConDocumentos });
@@ -521,6 +667,15 @@ export async function emitirDocumentosPendientes(
     take: limite,
     select: { id: true, folio: true },
   });
+  const enviadas = await db.rendicion.findMany({
+    where: {
+      enviadaEn: { not: null },
+      documentos: { none: { plantilla: 'COMPROBANTE_RENDICION' } },
+    },
+    orderBy: { enviadaEn: 'asc' },
+    take: limite,
+    select: { id: true, folio: true },
+  });
   const pendientes: DocumentoPorEmitir[] = [
     ...traspasos.map((traspaso) => ({
       plantilla: 'COMPROBANTE_TRASPASO' as const,
@@ -536,6 +691,11 @@ export async function emitirDocumentosPendientes(
       plantilla: 'ACTA_ENTREGA' as const,
       asignacionId: asignacion.id,
       folio: asignacion.folio,
+    })),
+    ...enviadas.map((rendicion) => ({
+      plantilla: 'COMPROBANTE_RENDICION' as const,
+      rendicionId: rendicion.id,
+      folio: rendicion.folio,
     })),
   ];
   let emitidos = 0;

@@ -11,13 +11,14 @@ export type DocumentoParaDescargar = {
 };
 
 /**
- * La sección «Documentos» del detalle de una asignación o de un traspaso (O.4, D.5): sus documentos
- * generados, en el orden de las plantillas pedidas. Solo para quien tiene `documentos.descargar` sobre
- * la unidad de origen o la de destino del registro; si no, null y la sección no se muestra.
+ * La sección «Documentos» del detalle de una asignación, de un traspaso o, desde T4.4, de una
+ * rendición enviada (O.4, D.5, RN-48): sus documentos generados, en el orden de las plantillas
+ * pedidas. Solo para quien tiene `documentos.descargar` sobre la unidad de origen o la de destino
+ * del registro (la de la rendición); si no, null y la sección no se muestra.
  */
 export async function documentosParaDescargar(
   usuario: ContextoDeUsuario,
-  registro: { asignacionId: string } | { traspasoId: string },
+  registro: { asignacionId: string } | { traspasoId: string } | { rendicionId: string },
   rutas: readonly string[],
   plantillas: readonly PlantillaDeDocumento[],
 ): Promise<DocumentoParaDescargar[] | null> {

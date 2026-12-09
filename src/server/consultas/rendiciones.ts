@@ -6,28 +6,34 @@ import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados
 import {
   ESTADOS_ABIERTOS,
   ESTADOS_QUE_SE_RINDEN,
+  impedimentoParaEnviar,
+  TIPOS_DE_RENDICION,
   type LimitesDeLaFecha,
   type TipoDeDocumento,
 } from '@/lib/rendiciones';
+import { saldoDisponible } from '@/lib/saldos';
 import { aTextoDeDia, normalizarIdentificador } from '@/lib/tarjetas';
 import { ESTADOS_DE_RENDICION } from '@/server/configuracion/estados';
 import { db } from '@/server/db';
+import { leerParametros } from '@/server/parametros';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import type { ContextoDeUsuario } from '@/server/permisos/contexto';
 import { estaEnAlcance, exigirPermiso, unidadesEnAlcance } from '@/server/permisos/verificar';
 
 import { opcionesDeCatalogo, type OpcionDeCatalogo } from './catalogos';
+import { documentosParaDescargar, type DocumentoParaDescargar } from './documentos';
 import { etiquetasDeEstados, type EtiquetaDeEstado } from './estados';
 
 /**
- * Consultas de la rendición de gastos (E.1 a E.3; supuestos de T4.2 en docs/03 y docs/05). Una
- * rendición se ve con `rendiciones.ver` sobre su unidad, la que custodiaba la tarjeta al crearla;
- * fuera del alcance, la consulta no la encuentra.
+ * Consultas de la rendición de gastos (E.1 a E.3, E.8; supuestos de T4.2 y T4.4 en docs/03 y
+ * docs/05). Una rendición se ve con `rendiciones.ver` sobre su unidad, la que custodiaba la tarjeta
+ * al crearla; fuera del alcance, la consulta no la encuentra.
  */
 
 const PERMISO_PARA_VER: ClaveDePermiso = 'rendiciones.ver';
 const PERMISO_PARA_CREAR: ClaveDePermiso = 'rendiciones.crear';
 const PERMISO_PARA_ANULAR: ClaveDePermiso = 'rendiciones.anular';
+const PERMISO_PARA_ENVIAR: ClaveDePermiso = 'rendiciones.enviar';
 
 type Opcion = { valor: string; etiqueta: string };
 
@@ -57,7 +63,7 @@ async function respaldosPorGasto(gastoIds: readonly string[]): Promise<Map<strin
   if (gastoIds.length === 0) return new Map();
   const filas = await db.documento.groupBy({
     by: ['gastoId'],
-    where: { gastoId: { in: [...gastoIds] }, esVersionVigente: true },
+    where: { gastoId: { in: [...gastoIds] }, esVersionVigente: true, estado: 'VIGENTE' },
     _count: { _all: true },
   });
   return new Map(
@@ -85,7 +91,7 @@ async function totalesDeGastos(rendicionIds: readonly string[]) {
 // Listado (`/rendiciones`)
 
 export const LISTADO_DE_RENDICIONES = {
-  ordenes: ['creacion'],
+  ordenes: ['creacion', 'envio'],
   ordenPorDefecto: 'creacion',
   direccionPorDefecto: 'desc',
   filtros: {
@@ -110,13 +116,43 @@ export type FilaDeRendicion = {
   responsable: string;
   unidad: string;
   estado: EtiquetaDeEstado;
-  /** Suma de sus gastos vigentes. */
+  /** El total que se envió; en borrador, la suma de sus gastos vigentes. */
   totalDeclarado: number;
   creadoEn: Date;
+  /** Fecha de envío (T4.4), o null si no se ha enviado. */
+  enviadaEn: Date | null;
+  /** Nivel actual de la revisión, «1 · Revisión de la unidad», o null si no se ha enviado. */
+  nivelActual: string | null;
 };
 
-function ordenDeRendiciones(direccion: 'asc' | 'desc'): Prisma.RendicionOrderByWithRelationInput[] {
+function ordenDeRendiciones(
+  orden: OrdenDeRendiciones,
+  direccion: 'asc' | 'desc',
+): Prisma.RendicionOrderByWithRelationInput[] {
+  if (orden === 'envio') {
+    return [{ enviadaEn: { sort: direccion, nulls: 'last' } }, { id: direccion }];
+  }
   return [{ creadoEn: direccion }, { id: direccion }];
+}
+
+/** El nivel en que está cada rendición enviada pedida: «1 · Revisión de la unidad». */
+async function nivelesActuales(
+  rendiciones: readonly { id: string; nivelActual: number | null }[],
+): Promise<Map<string, string>> {
+  const enviadas = rendiciones.filter((rendicion) => rendicion.nivelActual !== null);
+  if (enviadas.length === 0) return new Map();
+  const niveles = await db.rendicionNivel.findMany({
+    where: {
+      OR: enviadas.map((rendicion) => ({
+        rendicionId: rendicion.id,
+        orden: rendicion.nivelActual ?? 0,
+      })),
+    },
+    select: { rendicionId: true, orden: true, nombre: true },
+  });
+  return new Map(
+    niveles.map((nivel) => [nivel.rendicionId, `${nivel.orden} · ${nivel.nombre}`] as const),
+  );
 }
 
 /** Rendiciones del alcance del usuario, con los filtros y el orden pedidos, de a una página. */
@@ -146,7 +182,7 @@ export async function listarRendiciones(
     db.rendicion.count({ where }),
     db.rendicion.findMany({
       where,
-      orderBy: ordenDeRendiciones(parametros.direccion),
+      orderBy: ordenDeRendiciones(parametros.orden, parametros.direccion),
       skip: (parametros.pagina - 1) * parametros.tamano,
       take: parametros.tamano,
       select: {
@@ -154,6 +190,9 @@ export async function listarRendiciones(
         folio: true,
         estado: true,
         creadoEn: true,
+        enviadaEn: true,
+        nivelActual: true,
+        totalDeclarado: true,
         tarjeta: { select: { identificador: true } },
         responsable: { select: { name: true } },
         unidad: { select: { codigo: true, nombre: true } },
@@ -161,7 +200,10 @@ export async function listarRendiciones(
     }),
     etiquetasDeEstados(usuario, PERMISO_PARA_VER, 'RENDICION'),
   ]);
-  const totales = await totalesDeGastos(rendiciones.map((rendicion) => rendicion.id));
+  const totales = await totalesDeGastos(
+    rendiciones.filter((rendicion) => rendicion.totalDeclarado === null).map(({ id }) => id),
+  );
+  const niveles = await nivelesActuales(rendiciones);
   return {
     total,
     filas: rendiciones.map((rendicion) => ({
@@ -171,8 +213,10 @@ export async function listarRendiciones(
       responsable: rendicion.responsable.name,
       unidad: nombreDe(rendicion.unidad),
       estado: etiquetaDe(etiquetas, rendicion.estado),
-      totalDeclarado: totales.get(rendicion.id)?.monto ?? 0,
+      totalDeclarado: rendicion.totalDeclarado ?? totales.get(rendicion.id)?.monto ?? 0,
       creadoEn: rendicion.creadoEn,
+      enviadaEn: rendicion.enviadaEn,
+      nivelActual: niveles.get(rendicion.id) ?? null,
     })),
   };
 }
@@ -316,6 +360,21 @@ export type GastoDeLaRendicion = {
   respaldos: number | null;
 };
 
+/** El envío a revisión de una rendición (RN-44 a RN-46; T4.4). */
+export type EnvioDeLaRendicion = {
+  tipo: string;
+  enviadaEn: Date;
+  numeroEnvio: number;
+  flujo: string;
+  /** Nivel actual de la revisión: «1 · Revisión de la unidad». */
+  nivelActual: string;
+  /** Niveles que la rendición copió del flujo al enviarse (RN-45). */
+  cantidadDeNiveles: number;
+  totalDeclarado: number;
+  /** Solo en la final (RN-44). */
+  saldoNoUtilizadoDeclarado: number | null;
+};
+
 export type DetalleDeRendicion = {
   id: string;
   folio: string;
@@ -323,7 +382,21 @@ export type DetalleDeRendicion = {
   estado: EtiquetaDeEstado;
   borrador: boolean;
   creadoEn: Date;
-  tarjeta: { id: string; identificador: string; montoInicial: number };
+  /**
+   * La tarjeta, con sus totales (RN-38, RN-69): el monto, los gastos vigentes de todas sus
+   * rendiciones y el saldo disponible.
+   */
+  tarjeta: {
+    id: string;
+    identificador: string;
+    montoInicial: number;
+    totalGastado: number;
+    saldoDisponible: number;
+  };
+  /** Los gastos vigentes de otras rendiciones de la tarjeta (RN-38). */
+  gastosDeOtrasRendiciones: number;
+  /** El envío a revisión, o null si no se ha enviado. */
+  envio: EnvioDeLaRendicion | null;
   asignacion: { id: string; folio: string };
   responsable: string;
   unidad: string;
@@ -339,6 +412,20 @@ export type DetalleDeRendicion = {
   puedeRegistrarGastos: boolean;
   /** `rendiciones.anular` sobre la unidad de la rendición, en borrador. */
   puedeAnular: boolean;
+  /**
+   * Quien rinde, con `rendiciones.enviar`, en borrador: «Enviar a revisión». Si algo lo impide
+   * (RN-43), `impedimento` lo dice y el botón no se ofrece.
+   */
+  envioPosible: {
+    impedimento: string | null;
+    /** `rendicion.permite_parcial`: si no, solo «Final» (S-06). */
+    permiteParcial: boolean;
+    /** Gastos registrados que se enviarían, y su suma. */
+    gastos: number;
+    total: number;
+  } | null;
+  /** El comprobante de rendición enviada (RN-48), o null si no corresponde o no se puede descargar. */
+  documentos: DocumentoParaDescargar[] | null;
   /** Valores activos de «Categorías de gasto», para el formulario. Vacío si no registra gastos. */
   categorias: OpcionDeCatalogo[];
   /** `documentos.ver` sobre la unidad de la rendición: ve sus respaldos (E.6). */
@@ -396,11 +483,19 @@ export async function obtenerDetalleDeRendicion(
       anuladaEn: true,
       anuladaPorId: true,
       anuladaPor: { select: { name: true } },
+      tipo: true,
+      enviadaEn: true,
+      numeroEnvio: true,
+      nivelActual: true,
+      totalDeclarado: true,
+      saldoNoUtilizadoDeclarado: true,
+      flujo: { select: { nombre: true } },
       tarjeta: {
         select: {
           id: true,
           identificador: true,
           montoInicial: true,
+          totalGastado: true,
           fechaEntrega: true,
           fechaVencimiento: true,
         },
@@ -420,6 +515,10 @@ export async function obtenerDetalleDeRendicion(
     rendicion.tarjeta.fechaEntrega !== null;
   const puedeAnular =
     borrador && estaEnAlcance(usuario, PERMISO_PARA_ANULAR, rendicion.unidad.ruta);
+  const puedeEnviar =
+    borrador &&
+    rendicion.responsableId === usuario.id &&
+    estaEnAlcance(usuario, PERMISO_PARA_ENVIAR, rendicion.unidad.ruta);
   const veRespaldos = estaEnAlcance(usuario, 'documentos.ver', rendicion.unidad.ruta);
 
   const dondeGastos: Prisma.GastoWhereInput = { rendicionId: rendicion.id };
@@ -457,6 +556,16 @@ export async function obtenerDetalleDeRendicion(
     : new Map<string, number>();
   const { fechaEntrega, fechaVencimiento } = rendicion.tarjeta;
   const vigentes = totales.get(rendicion.id);
+  const envioPosible = puedeEnviar ? await envioDelBorrador(rendicion) : null;
+  const envio = await envioDeLaRendicion(rendicion);
+  const documentos = envio
+    ? await documentosParaDescargar(
+        usuario,
+        { rendicionId: rendicion.id },
+        [rendicion.unidad.ruta],
+        ['COMPROBANTE_RENDICION'],
+      )
+    : null;
 
   return {
     id: rendicion.id,
@@ -469,7 +578,11 @@ export async function obtenerDetalleDeRendicion(
       id: rendicion.tarjeta.id,
       identificador: rendicion.tarjeta.identificador,
       montoInicial: rendicion.tarjeta.montoInicial,
+      totalGastado: rendicion.tarjeta.totalGastado,
+      saldoDisponible: saldoDisponible(rendicion.tarjeta),
     },
+    gastosDeOtrasRendiciones: Math.max(rendicion.tarjeta.totalGastado - (vigentes?.monto ?? 0), 0),
+    envio,
     asignacion: rendicion.asignacion,
     responsable: rendicion.responsable.name,
     unidad: nombreDe(rendicion.unidad),
@@ -518,6 +631,8 @@ export async function obtenerDetalleDeRendicion(
     },
     puedeRegistrarGastos,
     puedeAnular,
+    envioPosible,
+    documentos,
     categorias,
     veRespaldos,
     limitesDeLaFecha:
@@ -528,5 +643,71 @@ export async function obtenerDetalleDeRendicion(
             vencimiento: fechaVencimiento ? aTextoDeDia(fechaVencimiento) : null,
           }
         : null,
+  };
+}
+
+/**
+ * Lo que enviaría el borrador y lo que lo impide (RN-43, RN-44): sus gastos registrados, cuántos no
+ * tienen respaldo vigente y los parámetros vigentes. El servidor lo vuelve a comprobar al enviar.
+ */
+async function envioDelBorrador(rendicion: {
+  id: string;
+  folio: string;
+}): Promise<NonNullable<DetalleDeRendicion['envioPosible']>> {
+  const registrados: Prisma.GastoWhereInput = { rendicionId: rendicion.id, estado: 'REGISTRADO' };
+  const [suma, conRespaldo, parametros] = await Promise.all([
+    db.gasto.aggregate({ where: registrados, _sum: { monto: true }, _count: { _all: true } }),
+    db.gasto.count({
+      where: {
+        ...registrados,
+        documentos: { some: { esVersionVigente: true, estado: 'VIGENTE' } },
+      },
+    }),
+    leerParametros(['rendicion.permite_parcial', 'rendicion.exige_respaldo_por_gasto']),
+  ]);
+  const gastos = suma._count._all;
+  return {
+    impedimento: impedimentoParaEnviar({
+      folio: rendicion.folio,
+      gastos,
+      gastosSinRespaldo: gastos - conRespaldo,
+      exigeRespaldoPorGasto: parametros['rendicion.exige_respaldo_por_gasto'],
+    }),
+    permiteParcial: parametros['rendicion.permite_parcial'],
+    gastos,
+    total: suma._sum.monto ?? 0,
+  };
+}
+
+/** El envío de la rendición con su flujo y sus niveles copiados, o null si no se ha enviado. */
+async function envioDeLaRendicion(rendicion: {
+  id: string;
+  tipo: 'PARCIAL' | 'FINAL' | null;
+  enviadaEn: Date | null;
+  numeroEnvio: number | null;
+  nivelActual: number | null;
+  totalDeclarado: number | null;
+  saldoNoUtilizadoDeclarado: number | null;
+  flujo: { nombre: string } | null;
+}): Promise<EnvioDeLaRendicion | null> {
+  const { tipo, enviadaEn, numeroEnvio, nivelActual, totalDeclarado, flujo } = rendicion;
+  if (!tipo || !enviadaEn || !numeroEnvio || !nivelActual || totalDeclarado === null || !flujo) {
+    return null;
+  }
+  const niveles = await db.rendicionNivel.findMany({
+    where: { rendicionId: rendicion.id },
+    orderBy: { orden: 'asc' },
+    select: { orden: true, nombre: true },
+  });
+  const actual = niveles.find((nivel) => nivel.orden === nivelActual);
+  return {
+    tipo: TIPOS_DE_RENDICION[tipo],
+    enviadaEn,
+    numeroEnvio,
+    flujo: flujo.nombre,
+    nivelActual: actual ? `${actual.orden} · ${actual.nombre}` : String(nivelActual),
+    cantidadDeNiveles: niveles.length,
+    totalDeclarado,
+    saldoNoUtilizadoDeclarado: rendicion.saldoNoUtilizadoDeclarado,
   };
 }
