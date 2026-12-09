@@ -49,6 +49,9 @@ model User {
   estadosActualizados      EstadoConfig[]     @relation("EstadosActualizados")
   transicionesActualizadas TransicionConfig[] @relation("TransicionesActualizadas")
 
+  /// Flujos de aprobación que creó este usuario (T5.1).
+  flujosCreados FlujoAprobacion[] @relation("FlujosCreados")
+
   /// Catálogos de adquisición y tarjetas que registró este usuario (T2.1).
   proveedoresCreados      Proveedor[]                @relation("ProveedoresCreados")
   origenesCreados         OrigenAdquisicion[]        @relation("OrigenesCreados")
@@ -264,6 +267,8 @@ model Rol {
   actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
   permisos      RolPermiso[]
   asignaciones  UsuarioRol[]
+  /// Niveles de los flujos de aprobación que resuelve este rol (T5.1).
+  nivelesDeFlujo NivelFlujo[]
 
   /// Reglas de alerta que avisan a este rol (T7.1).
   reglasDeAlerta ReglaAlertaRol[]
@@ -1475,6 +1480,64 @@ model TransicionConfig {
 
   @@unique([entidad, desde, hacia])
   @@map("transicion_config")
+}
+
+/// Alcance de un nivel de un flujo de aprobación: dónde tiene su rol quien lo resuelve, respecto de la
+/// unidad de la rendición (docs/05, sección 4.1).
+enum AlcanceNivelFlujo {
+  MISMA_UNIDAD
+  DIRECCION_REGIONAL
+  NACIONAL
+}
+
+/// Flujo de aprobación de las rendiciones (G.1, L.3, J.12; docs/04, «FlujoAprobacion y NivelFlujo»,
+/// sección 4 del documento). Va con la configuración porque vale para toda la institución: lo
+/// administra `admin.flujos` con alcance nacional, y no se borra: se desactiva. Al enviar una
+/// rendición se aplica el flujo activo de mayor prioridad cuyas condiciones se cumplen (RN-50), y sus
+/// niveles se copian a la rendición (RN-51, T4.4).
+model FlujoAprobacion {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  /// Único sin distinguir mayúsculas (índice sobre `lower(nombre)` en la migración).
+  nombre        String
+  activo        Boolean         @default(true)
+  /// De 1 a 999: con más de un flujo posible, se aplica el de número mayor. Única entre los flujos
+  /// activos (índice parcial en la migración).
+  prioridad     Int
+  /// Condiciones, todas opcionales. Un flujo sin condiciones es general: vale para toda rendición.
+  tipoUnidad    TipoUnidad?     @map("tipo_unidad")
+  regionCodigo  String?         @map("region_codigo")
+  /// Rango del total declarado de la rendición, con los dos extremos incluidos.
+  montoDesde    Int?            @map("monto_desde")
+  montoHasta    Int?            @map("monto_hasta")
+  version       Int             @default(0)
+  creadoEn      DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  creadoPorId   String?         @map("creado_por_id") @db.Uuid
+  creadoPor     User?           @relation("FlujosCreados", fields: [creadoPorId], references: [id])
+  actualizadoEn DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  niveles       NivelFlujo[]
+
+  @@map("flujo_aprobacion")
+}
+
+/// Nivel de un flujo de aprobación (RN-49). Los niveles de un flujo se reemplazan completos cuando el
+/// administrador los cambia: la rendición enviada guarda su propia copia (RendicionNivel, T4.4).
+model NivelFlujo {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  flujoId          String            @map("flujo_id") @db.Uuid
+  flujo            FlujoAprobacion   @relation(fields: [flujoId], references: [id])
+  /// De 1 en adelante, sin saltos: lo exige un disparador al confirmar la transacción.
+  orden            Int
+  nombre           String
+  /// Rol de quien resuelve el nivel.
+  rolId            String            @map("rol_id") @db.Uuid
+  rol              Rol               @relation(fields: [rolId], references: [id])
+  alcance          AlcanceNivelFlujo
+  plazoDiasHabiles Int               @map("plazo_dias_habiles")
+  requiereFirma    Boolean           @default(false) @map("requiere_firma")
+
+  @@unique([flujoId, orden])
+  @@index([rolId])
+  @@map("nivel_flujo")
 }
 
 // 11. Tareas en segundo plano

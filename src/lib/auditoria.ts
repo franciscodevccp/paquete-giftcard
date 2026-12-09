@@ -23,6 +23,7 @@ export const MODULOS_DE_LA_BITACORA = {
   alertas: 'Alertas',
   soporte: 'Soporte',
   rendiciones: 'Rendición de gastos',
+  flujos: 'Flujos de aprobación',
 } as const satisfies Record<string, string>;
 
 export const ACCIONES_DE_LA_BITACORA = {
@@ -116,6 +117,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Ticket: { nombre: 'Ticket', ficha: '/soporte' },
   Rendicion: { nombre: 'Rendición', ficha: '/rendiciones' },
   Gasto: { nombre: 'Gasto' },
+  FlujoAprobacion: { nombre: 'Flujo de aprobación', ficha: '/administracion/flujos' },
 };
 
 export const EVENTOS_DE_ACCESO = {
@@ -301,6 +303,9 @@ const CAMPOS: Record<string, string> = {
   gastos: 'Gastos',
   gasto: 'Gasto',
   giroDeLaFoto: 'Giro de la foto',
+  prioridad: 'Prioridad',
+  condiciones: 'Condiciones',
+  niveles: 'Niveles',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

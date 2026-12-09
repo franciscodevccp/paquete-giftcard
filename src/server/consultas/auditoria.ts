@@ -32,6 +32,7 @@ import {
   obtenerProveedor,
 } from './catalogos-de-adquisicion';
 import { obtenerEstado } from './estados';
+import { obtenerFlujo } from './flujos';
 import { obtenerParametro } from './parametros';
 import { obtenerRol } from './roles';
 import { buscarRendicionVisible } from './rendiciones';
@@ -646,4 +647,16 @@ export async function historialDeRendicion(
     parametros,
   );
   return { registro: rendicion, ...eventos };
+}
+
+/** Historial de un flujo de aprobación, o null si no existe o el usuario no administra los flujos. */
+export async function historialDeFlujo(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const flujo = await obtenerFlujo(usuario, id);
+  if (!flujo) return null;
+  const eventos = await historialDe([{ tipo: 'FlujoAprobacion', ids: [flujo.id] }], parametros);
+  return { registro: flujo, ...eventos };
 }

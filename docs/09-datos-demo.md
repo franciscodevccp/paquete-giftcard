@@ -35,6 +35,10 @@ Una indisponibilidad atribuible al oferente que impida verificar un requisito eq
 
 Las cantidades son las de las bases. Los nombres y la distribución de residencias y programas son inventados: no representan a los establecimientos reales del Servicio.
 
+## Flujos de aprobación
+
+La semilla crea los dos flujos de `docs/05`, sección 4.1 (supuesto S-07), solo si todavía no hay flujos: «General», de dos niveles, y «Monto alto», de tres, desde $500.000 de total declarado. Las rendiciones de los casos preparados, con tarjetas de $50.000 y $100.000, siguen el flujo general.
+
 ## Cuentas de demostración
 
 Una cuenta por perfil, más las cuentas especiales. Son las que se entregan a la comisión.
