@@ -7,7 +7,7 @@ import { parse } from 'dotenv';
 /**
  * Variables del equipo local para las pruebas y el desarrollo: las de `.env.example`, que traen
  * valores falsos. Si la copia es un carril de trabajo en paralelo
- * (docs/operacion/trabajo-en-paralelo.md), usa sus propias bases y su propio puerto, para que las
+ * (.claude/rules/trabajo-en-paralelo.md), usa sus propias bases y su propio puerto, para que las
  * sesiones que trabajan a la vez no se pisen los datos de prueba ni el servidor.
  */
 
@@ -155,7 +155,7 @@ export function carrilDeLaCopia(raiz = '.'): Carril | null {
       throw new Error(
         'Esta copia de trabajo no tiene carril: sus pruebas usarían las bases de la copia ' +
           'principal. Prepáralo con «pnpm carril:preparar <número>» ' +
-          '(docs/operacion/trabajo-en-paralelo.md).',
+          '(.claude/rules/trabajo-en-paralelo.md).',
       );
     }
     return null;
