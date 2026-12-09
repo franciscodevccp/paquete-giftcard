@@ -134,3 +134,62 @@ export type VerificacionDeDocumento = z.output<typeof esquemaDeVerificacion>;
 
 /** Descarga de un documento (RN-103). */
 export const esquemaDeDescarga = z.object({ id: z.uuid('Falta el documento.') });
+
+// Documentos que se cargan (T4.1; docs/05-reglas-de-negocio.md, sección 7; docs/08-seguridad.md,
+// sección 5).
+
+/** Tipos de archivo que se aceptan, según su contenido (RN-97, RN-98). */
+export const TIPOS_DE_ARCHIVO = {
+  'image/jpeg': { nombre: 'JPEG', extension: '.jpg', extensiones: ['.jpg', '.jpeg'], imagen: true },
+  'image/png': { nombre: 'PNG', extension: '.png', extensiones: ['.png'], imagen: true },
+  'image/webp': { nombre: 'WebP', extension: '.webp', extensiones: ['.webp'], imagen: true },
+  'application/pdf': { nombre: 'PDF', extension: '.pdf', extensiones: ['.pdf'], imagen: false },
+} as const satisfies Record<
+  string,
+  { nombre: string; extension: string; extensiones: readonly string[]; imagen: boolean }
+>;
+
+export type TipoDeArchivo = keyof typeof TIPOS_DE_ARCHIVO;
+
+export function esTipoDeArchivo(mime: string): mime is TipoDeArchivo {
+  return Object.hasOwn(TIPOS_DE_ARCHIVO, mime);
+}
+
+/** Resolución máxima de una imagen, en megapíxeles (supuesto de T4.1). */
+export const MAXIMO_DE_MEGAPIXELES = 64;
+
+/**
+ * Nombre con que se descarga un documento: el original, con la extensión de su tipo real. Si el
+ * original no la tiene (una foto «boleta.png» que es JPEG), se le agrega.
+ */
+export function nombreParaDescargar(nombre: string, mime: string): string {
+  if (!esTipoDeArchivo(mime)) return nombre;
+  const { extension, extensiones } = TIPOS_DE_ARCHIVO[mime];
+  const minusculas = nombre.toLowerCase();
+  return extensiones.some((valida) => minusculas.endsWith(valida))
+    ? nombre
+    : `${nombre}${extension}`;
+}
+
+/**
+ * Registros en que se carga un documento (RN-102). Supuesto de T4.1: hasta que existan las
+ * rendiciones (T4.2), la tarjeta.
+ */
+export const VINCULOS_DE_CARGA = ['TARJETA'] as const;
+
+/** Cómo llegó el archivo: elegido entre los del equipo, o tomado con la cámara (O.5, T4.3). */
+export const ORIGENES_DE_CARGA = ['CARGA', 'CAMARA'] as const;
+
+/**
+ * Carga de un documento (E.4, E.5, RN-102): el archivo, el registro al que se vincula y su tipo. El
+ * servidor comprueba después el contenido del archivo, su tamaño y el tipo documental.
+ */
+export const esquemaDeCarga = z.object({
+  archivo: z.instanceof(File, { error: 'Elija una imagen JPEG, PNG o WebP, o un PDF.' }),
+  vinculo: z.enum(VINCULOS_DE_CARGA, { error: 'Falta el registro del documento.' }),
+  vinculoId: z.uuid('Falta el registro del documento.'),
+  tipoDocumentalId: z.uuid('Elija el tipo de documento.'),
+  origen: z.enum(ORIGENES_DE_CARGA, { error: 'El origen del archivo no es válido.' }),
+});
+
+export type CargaDeDocumento = z.output<typeof esquemaDeCarga>;

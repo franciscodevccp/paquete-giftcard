@@ -40,9 +40,25 @@ export function codigoDelEnlaceDeRecuperacion(correo: string): string {
   return preparar(['enlace', correo]).trim();
 }
 
-/** Asigna a la cuenta un rol de sistema, con alcance nacional. */
-export function asignarRolDePrueba(correo: string, rol: string): void {
-  preparar(['rol', correo, rol]);
+/** Asigna a la cuenta un rol de sistema, con alcance nacional o sobre la unidad de ese código. */
+export function asignarRolDePrueba(correo: string, rol: string, codigoDeUnidad?: string): void {
+  preparar(['rol', correo, rol, ...(codigoDeUnidad ? [codigoDeUnidad] : [])]);
+}
+
+/**
+ * La tarjeta `E2D-<sufijo>`, Disponible en el Biobío, propia de la prueba del almacén de documentos
+ * (T4.1). Devuelve su id y los de los tipos documentales «Boleta» y «Factura».
+ */
+export function prepararDocumentosDePrueba(sufijo: string): {
+  tarjetaId: string;
+  boleta: string;
+  factura: string;
+} {
+  return JSON.parse(preparar(['documentos', sufijo])) as {
+    tarjetaId: string;
+    boleta: string;
+    factura: string;
+  };
 }
 
 /**

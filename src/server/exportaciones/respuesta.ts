@@ -1,7 +1,10 @@
-import type { ErrorDeRespuesta, TipoDeError } from '@/server/errores';
 import { horaDeChileComoUtc } from '@/lib/fechas';
+import type { ErrorDeRespuesta, ResultadoDeAccion, TipoDeError } from '@/server/errores';
 
-/** Respuestas de las rutas de descarga: exportaciones, plantillas y documentos (src/app/api/). */
+/**
+ * Respuestas de las rutas de src/app/api/: exportaciones, plantillas y documentos, que se
+ * descargan, se ven en la página o se cargan.
+ */
 
 const ESTADO_DEL_ERROR: Record<TipoDeError, number> = {
   NO_AUTENTICADO: 401,
@@ -60,7 +63,24 @@ export function descargaDeExcel(archivo: Uint8Array<ArrayBuffer>, nombre: string
   return descargaDeArchivo(archivo, nombre, MIME_DE_EXCEL);
 }
 
-/** Un archivo como descarga, con su tipo. El nombre va solo en ASCII, sin comillas. */
+/**
+ * `Content-Disposition` con el nombre del archivo (RFC 6266): en ASCII y entre comillas, para los
+ * navegadores antiguos, y completo en UTF-8, para un nombre con tildes o eñes.
+ */
+export function disposicion(tipo: 'attachment' | 'inline', nombre: string): string {
+  // Las tildes se quitan; lo demás fuera de ASCII, las comillas y la barra invertida pasan a «_».
+  const ascii = nombre
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const utf8 = encodeURIComponent(nombre).replace(
+    /['()*]/g,
+    (caracter) => `%${caracter.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${tipo}; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+}
+
+/** Un archivo como descarga, con su tipo. */
 export function descargaDeArchivo(
   archivo: Uint8Array<ArrayBuffer>,
   nombre: string,
@@ -69,8 +89,42 @@ export function descargaDeArchivo(
   return new Response(archivo, {
     headers: {
       'Content-Type': mime,
-      'Content-Disposition': `attachment; filename="${nombre}"`,
+      'Content-Disposition': disposicion('attachment', nombre),
       ...SIN_CACHE,
     },
+  });
+}
+
+/**
+ * Vista previa de un documento (RN-103): el archivo se muestra en el navegador en lugar de
+ * descargarse. Solo una página de la plataforma puede mostrarlo dentro de la suya
+ * (`frame-ancestors 'self'`).
+ */
+export function vistaPreviaDeArchivo(
+  archivo: Uint8Array<ArrayBuffer>,
+  nombre: string,
+  mime: string,
+): Response {
+  return new Response(archivo, {
+    headers: {
+      'Content-Type': mime,
+      'Content-Disposition': disposicion('inline', nombre),
+      'Content-Security-Policy': "frame-ancestors 'self'",
+      ...SIN_CACHE,
+    },
+  });
+}
+
+/**
+ * El resultado de una acción en JSON, para una ruta que llama una pantalla, como la carga de
+ * documentos: con el estado HTTP de su error, su mensaje y su código de referencia.
+ */
+export function resultadoEnJson<S>(
+  resultado: ResultadoDeAccion<S>,
+  { exito = 200, error }: { exito?: number; error?: number } = {},
+): Response {
+  return Response.json(resultado, {
+    status: resultado.ok ? exito : (error ?? ESTADO_DEL_ERROR[resultado.error.tipo]),
+    headers: SIN_CACHE,
   });
 }

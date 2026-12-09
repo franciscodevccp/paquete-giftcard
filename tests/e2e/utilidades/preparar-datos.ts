@@ -4,7 +4,7 @@
  *
  *   tsx tests/e2e/utilidades/preparar-datos.ts usuario <correo> <clave> [debe-cambiar]
  *   tsx tests/e2e/utilidades/preparar-datos.ts enlace <correo>
- *   tsx tests/e2e/utilidades/preparar-datos.ts rol <correo> <nombre del rol>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts rol <correo> <nombre del rol> [código de la unidad]
  *   tsx tests/e2e/utilidades/preparar-datos.ts catalogos <sufijo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts adquisicion <sufijo> <rut>
  *   tsx tests/e2e/utilidades/preparar-datos.ts asignacion <identificador> <correo>
@@ -13,11 +13,12 @@
  *   tsx tests/e2e/utilidades/preparar-datos.ts asistente <sufijo> <clave>
  *   tsx tests/e2e/utilidades/preparar-datos.ts entrega <sufijo> <clave> <correo>
  *   tsx tests/e2e/utilidades/preparar-datos.ts reportes <sufijo> <correo>
+ *   tsx tests/e2e/utilidades/preparar-datos.ts documentos <sufijo>
  *
  * `usuario` crea una cuenta propia de la prueba, para no tocar la cuenta compartida. `enlace`
  * escribe el código del último enlace de recuperación de esa cuenta: hace las veces de abrir el
  * correo, que en el equipo solo se escribe en la consola. `rol` le asigna a la cuenta un rol de
- * sistema con alcance nacional. `catalogos` crea una imputación presupuestaria y una cuenta
+ * sistema con alcance nacional, o sobre la unidad de ese código. `catalogos` crea una imputación presupuestaria y una cuenta
  * contable activas, propias de la prueba, para registrar tarjetas. `adquisicion` crea un proveedor
  * con ese RUT y una orden de compra suya, para registrar tarjetas sin crearlos en el formulario.
  * `asignacion` asigna una tarjeta Disponible con el servicio real (T3.2), a nombre de la cuenta.
@@ -35,6 +36,9 @@
  * Biobío, una unidad propia de la prueba con un centro de responsabilidad, una encargada y cuatro
  * tarjetas, dos de ellas asignadas con el servicio real, y le da a la cuenta el rol «Auditor» solo
  * sobre esa unidad, para que los reportes (T9.2) cuenten solo lo de la prueba. Escribe el folio.
+ * `documentos` registra la tarjeta `E2D-<sufijo>`, Disponible en la Dirección Regional del Biobío,
+ * para cargarle documentos (T4.1), y escribe en JSON su id y los de los tipos documentales «Boleta»
+ * y «Factura».
  */
 import { esquemaDeAsignacion } from '../../../src/lib/asignaciones';
 import { rutaHija } from '../../../src/lib/unidades';
@@ -504,6 +508,55 @@ async function prepararReportes(sufijo: string, correo: string): Promise<string>
   });
 }
 
+/**
+ * La tarjeta `E2D-<sufijo>`, Disponible en el Biobío, propia de la prueba del almacén de documentos
+ * (T4.1). Devuelve, en JSON, su id y los de los tipos documentales «Boleta» y «Factura».
+ */
+async function prepararDocumentos(sufijo: string): Promise<string> {
+  const adquisicion = await adquisicionDemo();
+  const tarjetaId = await db.$transaction(async (tx) => {
+    const biobio = await tx.unidadOrganizacional.findUniqueOrThrow({
+      where: { codigo: 'R08' },
+      select: { id: true },
+    });
+    const tarjeta = await tx.tarjeta.create({
+      data: {
+        identificador: `E2D-${sufijo}`,
+        ...adquisicion,
+        montoInicial: 50_000,
+        fechaAdquisicion: new Date('2026-11-02T00:00:00.000Z'),
+        fechaVencimiento: new Date('2028-12-31T00:00:00.000Z'),
+        estado: 'DISPONIBLE',
+        unidadCustodiaId: biobio.id,
+      },
+      select: { id: true },
+    });
+    await tx.movimientoTarjeta.create({
+      data: {
+        tarjetaId: tarjeta.id,
+        tipo: 'REGISTRO',
+        estadoNuevo: 'DISPONIBLE',
+        unidadDestinoId: biobio.id,
+        monto: 50_000,
+        fecha: new Date(),
+      },
+    });
+    return tarjeta.id;
+  });
+  const tipoDocumental = async (codigo: string) => {
+    const valor = await db.itemCatalogo.findFirstOrThrow({
+      where: { catalogo: { clave: 'TIPO_DOCUMENTAL' }, codigo },
+      select: { id: true },
+    });
+    return valor.id;
+  };
+  return JSON.stringify({
+    tarjetaId,
+    boleta: await tipoDocumental('BOLETA'),
+    factura: await tipoDocumental('FACTURA'),
+  });
+}
+
 async function principal([comando, correo, ...resto]: string[]) {
   if (comando === 'carga-demo') {
     await prepararCargaDemo();
@@ -529,6 +582,11 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [clave, cuenta] = resto;
     if (!clave || !cuenta) throw new Error('Falta la contraseña o el correo');
     process.stdout.write(await prepararEntrega(correo, clave, cuenta));
+    return;
+  }
+
+  if (comando === 'documentos') {
+    process.stdout.write(await prepararDocumentos(correo));
     return;
   }
 
@@ -576,18 +634,18 @@ async function principal([comando, correo, ...resto]: string[]) {
   }
 
   if (comando === 'rol') {
-    const [nombreDeRol] = resto;
+    const [nombreDeRol, codigoDeUnidad] = resto;
     if (!nombreDeRol) throw new Error('Falta el rol');
     await db.$transaction(async (tx) => {
       const usuario = await tx.user.findUniqueOrThrow({
         where: { email: correo },
         select: { id: true },
       });
-      const nacional = await tx.unidadOrganizacional.findFirstOrThrow({
-        where: { tipo: 'NACIONAL' },
+      const unidad = await tx.unidadOrganizacional.findFirstOrThrow({
+        where: codigoDeUnidad ? { codigo: codigoDeUnidad } : { tipo: 'NACIONAL' },
         select: { id: true },
       });
-      await asignarRolDeSistema(tx, { usuarioId: usuario.id, nombreDeRol, unidadId: nacional.id });
+      await asignarRolDeSistema(tx, { usuarioId: usuario.id, nombreDeRol, unidadId: unidad.id });
     });
     return;
   }

@@ -18,7 +18,7 @@ paths:
 
 ## Migraciones
 
-- Siempre con `pnpm db:migrar`. Una migración por tarea, con nombre descriptivo. En el equipo no hay `.env`: se corre con `pnpm entorno`, como dice `trabajo-en-paralelo.md`.
+- Siempre con `pnpm db:migrar`. Una migración por tarea, con nombre descriptivo. En el equipo no hay `.env`: se corre con `pnpm entorno`, como dice `trabajo-en-paralelo.md`. Si `migrate dev` falla por no tener terminal interactiva, o se cuelga en la base sombra, se sigue el camino de `docs/07-arquitectura-y-stack.md` («Trampas conocidas», Prisma 7): migración escrita a mano, `migrate deploy` y `migrate diff` sin diferencias.
 - Nunca se edita una migración ya aplicada en la DEMO. Se crea otra.
 - Una migración que borra una columna, una tabla o datos se consulta antes de crearla.
 - El SQL manual va dentro de la migración: extensiones, índices parciales, disparadores, columna `tsvector` y restricciones `CHECK`.

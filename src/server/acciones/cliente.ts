@@ -38,6 +38,10 @@ import { obtenerContextoDeUsuario } from '@/server/sesion';
  * Una acción puede declarar además `despues`: un trabajo que corre cuando la transacción ya se
  * confirmó, como generar sus documentos (O.4). Si falla, se registra y la respuesta sigue siendo la
  * de la operación, que ya quedó hecha.
+ *
+ * Un servicio que hace algo fuera de la base, como guardar un archivo en el almacén, anota con
+ * `alDeshacer` cómo deshacerlo. Si la transacción no se confirma, el cliente lo deshace antes de
+ * responder (docs/08-seguridad.md, «Archivos sueltos»).
  */
 
 // Mensajes de validación de Zod en español para los esquemas sin mensaje propio.
@@ -88,6 +92,12 @@ export type ContextoDeServicio = {
   tx: ClienteDeTransaccion;
   /** Anota el evento que la bitácora guardará si la operación se confirma. */
   anotarEvento(detalle: DetalleDeEvento): void;
+  /**
+   * Anota cómo deshacer algo que el servicio hizo fuera de la base, como guardar un archivo en el
+   * almacén, por si la transacción no se confirma. Se anota antes de hacerlo. Fuera del cliente de
+   * acciones (pruebas, preparación de datos) puede faltar.
+   */
+  alDeshacer?(trabajo: () => Promise<void>): void;
 };
 
 export type DefinicionDeAccion<E, S> = {
@@ -146,6 +156,8 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
     return async function ejecutarAccion(entrada: unknown): Promise<ResultadoDeAccion<S>> {
       const origen = await dependencias.obtenerOrigen();
       let usuario: ContextoDeUsuario | null = null;
+      // Lo que hay que deshacer si la transacción no se confirma.
+      const pendientesDeDeshacer: (() => Promise<void>)[] = [];
 
       const evento = (
         resultado: ResultadoDeEvento,
@@ -187,6 +199,7 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
               usuario: conSesion,
               tx,
               anotarEvento: (detalle) => anotados.push(detalle),
+              alDeshacer: (trabajo) => pendientesDeDeshacer.push(trabajo),
             });
             const detalles =
               anotados.length > 0 ? anotados : [{ descripcion: definicion.descripcion }];
@@ -198,6 +211,8 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
           },
           { tiempoMaximo: definicion.tiempoMaximo },
         );
+        // Confirmada: lo que el servicio hizo fuera de la base se conserva.
+        pendientesDeDeshacer.length = 0;
 
         // Lo que sigue a la operación confirmada: un fallo aquí no la deshace.
         if (definicion.despues) {
@@ -220,6 +235,19 @@ export function crearClienteDeAcciones(dependencias: DependenciasDelCliente) {
         // 6. Respuesta
         return { ok: true, datos };
       } catch (error) {
+        // La transacción no se confirmó: se deshace, en orden inverso, lo que el servicio hizo fuera
+        // de la base. Un fallo aquí se registra y no cambia la respuesta.
+        for (const deshacer of pendientesDeDeshacer.splice(0).reverse()) {
+          try {
+            await deshacer();
+          } catch (errorAlDeshacer) {
+            dependencias.registro.error(
+              { modulo, accion, usuarioId: usuario?.id ?? null, err: errorAlDeshacer },
+              'No se pudo deshacer lo que hizo una acción que no se confirmó',
+            );
+          }
+        }
+
         // redirect() y notFound() de Next.js siguen su curso.
         unstable_rethrow(error);
 
