@@ -61,6 +61,28 @@ services:
     cap_drop: [ALL]
     mem_limit: 768m
 
+  # Entrega de información al término del contrato (K.23 a K.27), a mano y sin usuarios conectados:
+  # docker compose --profile entrega run --rm entrega (docs/operacion/entrega-de-informacion.md).
+  # Usa la imagen de la semilla, que trae el código fuente, lee el almacén sin poder cambiarlo y
+  # escribe el paquete en /srv/giftcard/entrega, que se crea antes con dueño 1000 (el usuario `node`).
+  entrega:
+    image: giftcard-demo-semilla:${VERSION:?falta VERSION en .env}
+    profiles: ['entrega']
+    command: ['pnpm', 'exportar-todo', '--destino', '/entrega']
+    env_file: [aplicacion.env]
+    environment:
+      ENTORNO: demo
+    volumes:
+      - almacen:/datos/almacen:ro
+      - /srv/giftcard/entrega:/entrega
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 1g
+
   app:
     image: giftcard-demo:${VERSION:?falta VERSION en .env}
     restart: unless-stopped
