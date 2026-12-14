@@ -28,11 +28,11 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 7 | 1 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
-| I. Notificaciones, alertas y gestión documental | 9 | 7 | 2 | 0 |
+| I. Notificaciones, alertas y gestión documental | 9 | 4 | 5 | 0 |
 | J. Crecimiento y escalabilidad | 13 | 10 | 3 | 0 |
-| K. Soporte técnico y niveles de servicio (SLA) | 27 | 4 | 23 | 0 |
+| K. Soporte técnico y niveles de servicio (SLA) | 27 | 3 | 24 | 0 |
 | L. Implementación y capacitación | 18 | 13 | 5 | 0 |
-| **Obligatorios** | **130** | **57** | **73** | **0** |
+| **Obligatorios** | **130** | **53** | **77** | **0** |
 | Opcionales ofrecidas | 15 | 13 | 2 | 0 |
 
 ## A. Requisitos generales
