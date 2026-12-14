@@ -1,10 +1,13 @@
 import Link from 'next/link';
 
-import { BotonExportar } from '@/components/comunes/boton-exportar';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
-import { VistaPreviaDeRespaldo } from '@/components/rendiciones/vista-previa-de-respaldo';
+import {
+  AccionesDeDocumento,
+  type DocumentoParaVer,
+} from '@/components/documentos/acciones-de-documento';
 import { formatearFechaHora, formatearMonto } from '@/lib/formato';
 import type { ParametrosDeBusqueda } from '@/lib/listados';
+import { formatearTamanoDeArchivo } from '@/lib/repositorio-de-documentos';
 import type {
   OrdenDeRespaldos,
   ParametrosDeRespaldos,
@@ -13,6 +16,21 @@ import type {
 
 /* Un dato largo sin espacios, como el nombre de un archivo, se parte antes de desbordar la página. */
 const PARTIR = 'block whitespace-normal [overflow-wrap:anywhere]';
+
+/** El respaldo en la vista previa común del repositorio (T8.1), con quién lo cargó y cómo. */
+function paraVer(respaldo: RespaldoListado): DocumentoParaVer {
+  return {
+    id: respaldo.id,
+    nombre: respaldo.nombre,
+    tipo: respaldo.tipoDocumental,
+    formato: respaldo.formato,
+    vista: respaldo.vista,
+    tamano: formatearTamanoDeArchivo(respaldo.tamanoBytes),
+    sha256: respaldo.sha256,
+    origen: `Cargado por ${respaldo.subidoPor} el ${formatearFechaHora(respaldo.subidoEn)} · ${respaldo.origen}`,
+    puedeDescargar: respaldo.puedeDescargar,
+  };
+}
 
 function columnas(
   rendicionId: string,
@@ -82,20 +100,7 @@ function columnas(
     {
       clave: 'acciones',
       titulo: 'Acciones',
-      celda: (respaldo) => (
-        <span className="flex flex-wrap items-start gap-2">
-          <VistaPreviaDeRespaldo respaldo={respaldo} />
-          {respaldo.puedeDescargar && (
-            <BotonExportar
-              href={`/api/documentos/${respaldo.id}`}
-              motivoDeshabilitado={null}
-              texto="Descargar"
-              textoEnCurso="Descargando…"
-              mensajeDeExito={`Se descargó el respaldo «${respaldo.nombre}».`}
-            />
-          )}
-        </span>
-      ),
+      celda: (respaldo) => <AccionesDeDocumento documento={paraVer(respaldo)} />,
     },
   ];
 }
@@ -103,7 +108,8 @@ function columnas(
 /**
  * Respaldos de una rendición o de uno de sus gastos (E.6): archivo, tipo de documento, origen (la
  * cámara del teléfono o un archivo del equipo), quién lo cargó y cuándo, con «Vista previa» y, con
- * `documentos.descargar`, «Descargar». En la pestaña «Documentos» dice además de qué es respaldo.
+ * `documentos.descargar`, «Descargar», las mismas del repositorio (T8.1). En la pestaña
+ * «Documentos» dice además de qué es respaldo.
  */
 export function TablaDeRespaldos({
   rendicionId,

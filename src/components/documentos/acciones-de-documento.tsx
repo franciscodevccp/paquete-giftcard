@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import type { VistaDeDocumento } from '@/lib/repositorio-de-documentos';
 
-/** Lo que muestran la vista previa y la descarga de un documento del repositorio. */
+/** Lo que muestran la vista previa y la descarga de un documento. */
 export type DocumentoParaVer = {
   id: string;
   nombre: string;
@@ -115,7 +115,15 @@ function VistaPrevia({
           Vista previa
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[95dvh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent
+        className="max-h-[95dvh] overflow-y-auto outline-none sm:max-w-3xl"
+        // El foco va al diálogo y no al PDF: el visor del navegador se quedaría con el teclado, y
+        // «Escape» ya no cerraría el diálogo (T4.3).
+        onOpenAutoFocus={(evento) => {
+          evento.preventDefault();
+          if (evento.currentTarget instanceof HTMLElement) evento.currentTarget.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="pr-6 [overflow-wrap:anywhere]">{documento.nombre}</DialogTitle>
           <DialogDescription>
@@ -126,19 +134,24 @@ function VistaPrevia({
         {abierto &&
           (vista === 'IMAGEN' ? (
             // La imagen sale de la ruta del documento, con la sesión y su evento: el optimizador de
-            // imágenes de Next.js la pediría sin la sesión de la persona.
+            // imágenes de Next.js la pediría sin la sesión de la persona y la guardaría en su caché.
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={direccion}
               alt={`Vista previa de ${documento.nombre}`}
-              className="mx-auto max-h-[60dvh] w-auto max-w-full rounded-md border object-contain"
+              className="mx-auto max-h-[60dvh] w-auto max-w-full rounded-md border bg-muted object-contain"
             />
           ) : (
-            <iframe
-              src={direccion}
-              title={`Vista previa de ${documento.nombre}`}
-              className="h-[60dvh] w-full rounded-md border"
-            />
+            <div className="space-y-2">
+              <iframe
+                src={direccion}
+                title={`Vista previa de ${documento.nombre}`}
+                className="h-[60dvh] w-full rounded-md border"
+              />
+              <p className="text-sm text-muted-foreground">
+                Si el PDF no se ve en el teléfono, use «Abrir en otra pestaña».
+              </p>
+            </div>
           ))}
         <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
           <dt className="text-muted-foreground">Origen</dt>
@@ -161,8 +174,10 @@ function VistaPrevia({
 }
 
 /**
- * «Vista previa» y «Descargar» de un documento del repositorio (T8.1: I.5, I.6). Un archivo de carga
- * no se muestra en la página: se descarga. «Descargar» se ofrece solo a quien puede descargarlo.
+ * «Vista previa» y «Descargar» de un documento (T8.1: I.5, I.6; E.6). Es la pieza común del
+ * repositorio, de las pestañas «Documentos» y de los respaldos de la rendición y de cada gasto
+ * (T4.3). Un archivo de carga no se muestra en la página: se descarga. «Descargar» se ofrece solo a
+ * quien puede descargarlo.
  */
 export function AccionesDeDocumento({ documento }: { documento: DocumentoParaVer }) {
   if (documento.vista === null && !documento.puedeDescargar) {

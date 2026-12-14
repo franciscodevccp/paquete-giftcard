@@ -63,7 +63,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T7.2 Centro de alertas y notificaciones · F.6, F.7, I.1, I.2, I.3, I.4
 - [~] T7.3 Alertas por correo · O.14, K.2
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
-- [~] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
+- [x] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
 - [ ] T8.2 Trazabilidad documental · I.8
 - [~] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
 ### Fase 9. Reportes (sáb 12/12)
@@ -750,6 +750,18 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.3: medir la pestaña «Gastos» con el volumen de la prueba (usa el índice (`tarjeta_id`, `estado`) de `gasto`).
   - Las pruebas de extremo a extremo de los gastos de la tarjeta crean en la base local, por corrida y perfil, una unidad bajo el Biobío con su centro, dos personas, una tarjeta entregada, una rendición anulada y otra en borrador, cada una con un gasto.
 - 14/12 · **En proceso:** a pedido de la persona, T4.5 se subió a GitHub antes de cerrarla. El código, la documentación y sus pruebas nuevas están listos (las 3 de integración y la de extremo a extremo pasan en tres perfiles y a 360 píxeles), y faltan `pnpm verificar` completo y el commit que la cierra.
+- 09/12 · Carril 5 · Repositorio con la rendición (T8.1, se cierra). Decisiones y supuestos, ya pasados a `docs/03`, `docs/05` (sección 7) y `docs/06`:
+  - Todo documento de una rendición (sus respaldos y los de sus gastos) se lista con la unidad de la rendición, como lo entrega `exigirDocumentoParaEntregar`, sin mirar si es generado. La prueba «I.7 RN-103 el listado trae justo los documentos que cada usuario puede abrir» compara, para seis usuarios, el listado con lo que cada uno abre y descarga, ahora con una rendición en el expediente: la boleta de un gasto, un respaldo general y el acta de su entrega.
+  - El filtro «Rendición» recibe el folio escrito como sea (sin espacios y en mayúsculas) y trae los respaldos generales y los de los gastos. El expediente de la tarjeta (el filtro «Tarjeta» y su pestaña) suma los respaldos de sus rendiciones.
+  - El registro de un respaldo es «Rendición <folio>» o «Gasto de $<monto> de la rendición <folio>», con el enlace a la rendición o a la página del gasto para quien tiene `rendiciones.ver` sobre su unidad.
+  - Vista previa común: `AccionesDeDocumento` (`src/components/documentos/acciones-de-documento.tsx`) sirve al repositorio, a las pestañas «Documentos» y a los respaldos de la rendición y del gasto, con quién lo cargó, la huella SHA-256 y «Descargar», y conserva el arreglo de T4.3: el foco va al diálogo, para que «Escape» lo cierre sobre un PDF. Se borró `src/components/rendiciones/vista-previa-de-respaldo.tsx`, y `RespaldoListado` suma el tamaño y la huella. La prueba de extremo a extremo de los respaldos busca ahora «Vista previa de …» y «Abrir en otra pestaña».
+  - La pestaña «Documentos» de la rendición enlaza al repositorio filtrado por su folio («Buscar en el repositorio»).
+  - I.5, I.6 e I.7 pasan a «Construido».
+- 09/12 · Carril 5 · Avisos derivados de T8.1:
+  - Carril 1, T4.4: el comprobante de envío de la rendición ya se lista con la unidad de la rendición (`documentosVisibles`), pero `exigirDocumentoParaEntregar` (`src/server/servicios/documentos.ts`) pasa todo documento generado por `exigirDocumento`, que hoy busca solo asignaciones y traspasos. Sumar ahí el caso de la rendición; si no, la prueba «I.7 RN-103 el listado trae justo los documentos que cada usuario puede abrir» fallará con el primer comprobante. `registroDe` ya lo nombra «Rendición <folio>».
+  - Carril 2 (K.4): los adjuntos de un ticket no aparecen en el repositorio ni en las pestañas, porque `documentosVisibles` no tiene su caso, igual que `exigirDocumentoParaEntregar`. Si se quieren en el repositorio, sumar el caso a las dos, con el mismo alcance.
+  - Pruebas de extremo a extremo: después de «Guardar respaldo», la página del gasto vuelve a leerse, y una navegación pedida antes de que el respaldo aparezca en la lista se interrumpe (le pasó a la prueba nueva en iPhone). Esperar el respaldo en la lista antes de navegar.
+  - Las pruebas de extremo a extremo del repositorio crean además, por corrida y perfil, lo de `respaldos` (una unidad bajo el Biobío, dos personas, una tarjeta entregada y una rendición en borrador con un gasto) y una boleta en el almacén local.
 
 ## Bitácora de sesiones
 
