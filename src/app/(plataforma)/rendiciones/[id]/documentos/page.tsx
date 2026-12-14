@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { forbidden, notFound } from 'next/navigation';
 
 import { FiltrosDeListado } from '@/components/comunes/filtros-de-listado';
@@ -17,7 +18,8 @@ export const metadata: Metadata = { title: 'Documentos de la rendición' };
  * Pestaña «Documentos» de la rendición (E.4, E.6, O.5): todos sus respaldos, los generales y los de
  * cada gasto, con vista previa, búsqueda por nombre, orden y paginación. Mientras está en borrador,
  * quien rinde adjunta aquí los respaldos generales; los de un gasto, en la página del gasto. Exige
- * `rendiciones.ver` y `documentos.ver`.
+ * `rendiciones.ver` y `documentos.ver`. «Buscar en el repositorio» abre `/documentos` filtrado por su
+ * folio (T8.1).
  */
 export default async function DocumentosDeLaRendicion({
   params,
@@ -39,10 +41,20 @@ export default async function DocumentosDeLaRendicion({
   return (
     <div className="space-y-6">
       <EncabezadoDeRendicion rendicion={rendicion} actual={ruta} conDocumentos />
-      <p className="max-w-2xl text-muted-foreground">
-        Respaldos de la rendición y de sus gastos. Los de cada gasto se adjuntan en su página, desde
-        la pestaña «Gastos».
-      </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <p className="max-w-2xl text-muted-foreground">
+          Respaldos de la rendición y de sus gastos. Los de cada gasto se adjuntan en su página,
+          desde la pestaña «Gastos».
+        </p>
+        {respaldos && (
+          <Link
+            href={`/documentos?rendicion=${encodeURIComponent(rendicion.folio)}`}
+            className="text-sm whitespace-nowrap hover:underline"
+          >
+            Buscar en el repositorio
+          </Link>
+        )}
+      </div>
 
       {carga && (
         <section aria-labelledby="adjuntar-respaldos" className="max-w-3xl space-y-3">

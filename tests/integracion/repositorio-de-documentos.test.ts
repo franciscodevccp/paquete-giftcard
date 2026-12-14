@@ -18,6 +18,7 @@ import { accionesDeAsignaciones } from '@/server/acciones/definiciones/asignacio
 import { accionesDeCargaDeDocumentos } from '@/server/acciones/definiciones/carga-de-documentos';
 import { accionesDeCatalogosDeAdquisicion } from '@/server/acciones/definiciones/catalogos-de-adquisicion';
 import { accionesDeDocumentos } from '@/server/acciones/definiciones/documentos';
+import { accionesDeRendiciones } from '@/server/acciones/definiciones/rendiciones';
 import { accionesDeTarjetas } from '@/server/acciones/definiciones/tarjetas';
 import { almacen } from '@/server/almacenamiento';
 import { bitacoraDeLaAplicacion } from '@/server/auditoria/bitacora';
@@ -42,15 +43,19 @@ import { crearUsuarioDePrueba } from './utilidades/usuarios';
 /**
  * Repositorio de documentos (T8.1: I.5, I.6, I.7; docs/05-reglas-de-negocio.md, sección 7): el
  * listado `/documentos` y las pestañas «Documentos» de la tarjeta y de la asignación, con el cliente
- * de acciones, la bitácora y el almacén reales. Cada prueba arma el mismo expediente en tres fechas:
- * en marzo de 2025, una boleta en la tarjeta GC-2025-0001 del Biobío y su asignación, con su
- * comprobante; en junio de 2026, una factura en la GC-2025-0002 y su traspaso a Ñuble, con su
- * comprobante, y en diciembre de 2026, una carga masiva en el Biobío, con su archivo original, y un
- * acta que Ñuble carga en la GC-2025-0002. Cada paso ocurre un minuto después del anterior.
+ * de acciones, la bitácora y el almacén reales. Cada prueba arma el mismo expediente en cuatro
+ * fechas: en marzo de 2025, una boleta en la tarjeta GC-2025-0001 del Biobío, su asignación y su
+ * entrega, con su comprobante y su acta; en abril de 2025, su rendición, con la boleta de un gasto y
+ * un respaldo general (T4.3); en junio de 2026, una factura en la GC-2025-0002 y su traspaso a
+ * Ñuble, con su comprobante, y en diciembre de 2026, una carga masiva en el Biobío, con su archivo
+ * original, y un acta que Ñuble carga en la GC-2025-0002. Cada paso ocurre un minuto después del
+ * anterior.
  */
 
 /** 12-03-2025 a mediodía en Chile (UTC-3). */
 const MARZO_2025 = new Date('2025-03-12T15:00:00.000Z');
+/** 02-04-2025 a mediodía en Chile (UTC-3, antes del cambio de hora del 06-04). */
+const ABRIL_2025 = new Date('2025-04-02T15:00:00.000Z');
 /** 17-06-2026 a mediodía en Chile (UTC-4). */
 const JUNIO_2026 = new Date('2026-06-17T16:00:00.000Z');
 /** 09-12-2026 a mediodía en Chile (UTC-3). */
@@ -82,6 +87,12 @@ const BOLETA = 'boleta de marzo.jpg';
 const FACTURA = 'factura 0981.pdf';
 const ARCHIVO_DEL_LOTE = 'tarjetas de diciembre.csv';
 const ACTA = 'acta de recepción.pdf';
+/** La boleta del gasto de la rendición, fotografiada con el teléfono. */
+const BOLETA_DEL_GASTO = 'boleta de abril.jpg';
+/** El respaldo general de la rendición. */
+const RESUMEN = 'resumen de la rendición.pdf';
+/** Lo que necesita quien rinde la GC-2025-0001: crear la rendición, sus gastos y sus respaldos. */
+const QUE_RINDE: ClaveDePermiso[] = ['rendiciones.ver', 'rendiciones.crear', ...DOCUMENTOS];
 
 type Persona = { id: string; nombre: string };
 type Unidad = { id: string; codigo: string };
@@ -168,9 +179,15 @@ function contexto(
   };
 }
 
-/** Ve y descarga los documentos de todo el país, y ve las tarjetas y las asignaciones. */
+/** Ve y descarga los documentos de todo el país, y ve las tarjetas, las asignaciones y las rendiciones. */
 const nacional = () =>
-  contexto(gestion, ['documentos.ver', 'documentos.descargar', 'tarjetas.ver', 'asignaciones.ver']);
+  contexto(gestion, [
+    'documentos.ver',
+    'documentos.descargar',
+    'tarjetas.ver',
+    'asignaciones.ver',
+    'rendiciones.ver',
+  ]);
 const delBiobio = (permisos: readonly ClaveDePermiso[] = DOCUMENTOS) =>
   contexto(encargado, permisos, BIOBIO);
 const deNuble = (permisos: readonly ClaveDePermiso[] = DOCUMENTOS) =>
@@ -195,6 +212,9 @@ function accionesComo(usuario: ContextoDeUsuario) {
     registrarTarjeta: definirAccion(accionesDeTarjetas.registrarTarjeta),
     cargarTarjetas: definirAccion(accionesDeTarjetas.cargarTarjetas),
     traspasar: definirAccion(accionesDeAsignaciones.registrarTraspaso),
+    registrarEntrega: definirAccion(accionesDeAsignaciones.registrarEntrega),
+    crearRendicion: definirAccion(accionesDeRendiciones.crearRendicion),
+    agregarGasto: definirAccion(accionesDeRendiciones.agregarGasto),
     crearProveedor: definirAccion(adquisicion.crearProveedor),
     crearOrigen: definirAccion(adquisicion.crearOrigen),
     crearImputacion: definirAccion(adquisicion.crearImputacion),
@@ -335,9 +355,32 @@ function archivoDeCarga(identificadores: readonly string[]): File {
 }
 
 async function documentoDe(
-  registro: { asignacionId: string } | { traspasoId: string },
+  registro:
+    | { asignacionId: string; plantilla: 'COMPROBANTE_ASIGNACION' | 'ACTA_ENTREGA' }
+    | { traspasoId: string; plantilla: 'COMPROBANTE_TRASPASO' },
 ): Promise<string> {
   const { id } = await db.documento.findFirstOrThrow({ where: registro, select: { id: true } });
+  return id;
+}
+
+/** Carga un respaldo de la rendición o de uno de sus gastos, como quien rinde (T4.3). */
+async function cargarRespaldo(
+  vinculo: 'RENDICION' | 'GASTO',
+  vinculoId: string,
+  nombre: string,
+  contenido: Uint8Array<ArrayBuffer>,
+  tipoDocumentalId: string,
+  origen: 'CARGA' | 'CAMARA',
+): Promise<string> {
+  const { id } = datos(
+    await accionesComo(contexto(gestion, QUE_RINDE)).cargarDocumento({
+      archivo: new File([contenido], nombre),
+      vinculo,
+      vinculoId,
+      tipoDocumentalId,
+      origen,
+    }),
+  );
   return id;
 }
 
@@ -346,16 +389,22 @@ type Expediente = {
   tarjetaB: Tarjeta;
   tarjetaDelLote: Tarjeta;
   asignacion: Registro;
+  rendicion: Registro;
+  gastoId: string;
   traspaso: Registro;
   loteId: string;
   boleta: string;
   comprobanteDeAsignacion: string;
+  actaDeEntrega: string;
+  boletaDelGasto: string;
+  resumen: string;
   factura: string;
   comprobanteDeTraspaso: string;
   archivoDelLote: string;
   acta: string;
-  /** Nombres de los comprobantes generados. */
+  /** Nombres de los comprobantes y del acta que genera la plataforma. */
   asignacionPdf: string;
+  entregaPdf: string;
   traspasoPdf: string;
 };
 
@@ -372,7 +421,57 @@ async function prepararExpediente(): Promise<Expediente> {
   const { id: asignacionId, folio: folioDeAsignacion } = await asignarDePrueba(gestion, [
     tarjetaA.id,
   ]);
-  const comprobanteDeAsignacion = await documentoDe({ asignacionId });
+  const comprobanteDeAsignacion = await documentoDe({
+    asignacionId,
+    plantilla: 'COMPROBANTE_ASIGNACION',
+  });
+  // El Biobío se la entrega a Gestión, la responsable, que queda a cargo de rendirla (T3.3).
+  alMinuto(MARZO_2025, 3);
+  datos(
+    await accionesComo(
+      contexto(encargado, ['asignaciones.registrar_entrega'], BIOBIO),
+    ).registrarEntrega({
+      asignacionId,
+      version: 0,
+      fechaEntrega: '2025-03-12',
+      entregadoPorId: encargado.id,
+    }),
+  );
+  const actaDeEntrega = await documentoDe({ asignacionId, plantilla: 'ACTA_ENTREGA' });
+
+  // Abril de 2025: Gestión rinde la A, con la boleta de un gasto y un respaldo general (T4.3).
+  alMinuto(ABRIL_2025, 0);
+  const queRinde = accionesComo(contexto(gestion, QUE_RINDE));
+  const rendicion = datos(await queRinde.crearRendicion({ tarjetaId: tarjetaA.id }));
+  const { id: gastoId } = datos(
+    await queRinde.agregarGasto({
+      rendicionId: rendicion.id,
+      fechaUtilizacion: '2025-03-28',
+      descripcion: 'Colaciones para la salida al parque',
+      categoriaId: await valor('CATEGORIA_GASTO', 'ALIMENTACION'),
+      monto: '18.990',
+      tipoDocumento: 'BOLETA',
+      numeroDocumento: '004512',
+    }),
+  );
+  alMinuto(ABRIL_2025, 1);
+  const boletaDelGasto = await cargarRespaldo(
+    'GASTO',
+    gastoId,
+    BOLETA_DEL_GASTO,
+    await foto(),
+    tipos.boleta,
+    'CAMARA',
+  );
+  alMinuto(ABRIL_2025, 2);
+  const resumen = await cargarRespaldo(
+    'RENDICION',
+    rendicion.id,
+    RESUMEN,
+    pdf(2_200),
+    tipos.otro,
+    'CARGA',
+  );
 
   // Junio de 2026: la B recibe una factura y se traspasa a Ñuble.
   alMinuto(JUNIO_2026, 0);
@@ -391,7 +490,10 @@ async function prepararExpediente(): Promise<Expediente> {
     where: { id: traspasoId },
     select: { folio: true },
   });
-  const comprobanteDeTraspaso = await documentoDe({ traspasoId });
+  const comprobanteDeTraspaso = await documentoDe({
+    traspasoId,
+    plantilla: 'COMPROBANTE_TRASPASO',
+  });
 
   // Diciembre de 2026: una carga masiva en el Biobío, y Ñuble carga un acta en la B.
   alMinuto(DICIEMBRE_2026, 0);
@@ -416,15 +518,21 @@ async function prepararExpediente(): Promise<Expediente> {
     tarjetaB,
     tarjetaDelLote,
     asignacion: { id: asignacionId, folio: folioDeAsignacion },
+    rendicion: { id: rendicion.id, folio: rendicion.folio },
+    gastoId,
     traspaso: { id: traspasoId, folio: folioDeTraspaso },
     loteId: String(delLote.loteCargaId),
     boleta,
     comprobanteDeAsignacion,
+    actaDeEntrega,
+    boletaDelGasto,
+    resumen,
     factura,
     comprobanteDeTraspaso,
     archivoDelLote: delLote.id,
     acta,
     asignacionPdf: nombreDelDocumento('COMPROBANTE_ASIGNACION', folioDeAsignacion),
+    entregaPdf: nombreDelDocumento('ACTA_ENTREGA', folioDeAsignacion),
     traspasoPdf: nombreDelDocumento('COMPROBANTE_TRASPASO', folioDeTraspaso),
   };
 }
@@ -459,19 +567,27 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
   test('I.6 encuentra documentos de cualquier fecha, del más reciente al más antiguo y por período en días de Chile', async () => {
     const e = await prepararExpediente();
     const usuario = delBiobio(PARA_VER);
-    const { asignacionPdf, traspasoPdf } = e;
+    const { asignacionPdf, entregaPdf, traspasoPdf } = e;
 
     expect(nombres(await listar(usuario))).toEqual([
       ACTA,
       ARCHIVO_DEL_LOTE,
       traspasoPdf,
       FACTURA,
+      RESUMEN,
+      BOLETA_DEL_GASTO,
+      entregaPdf,
       asignacionPdf,
       BOLETA,
     ]);
     expect(nombres(await listar(usuario, { desde: '2025-03-01', hasta: '2025-03-31' }))).toEqual([
+      entregaPdf,
       asignacionPdf,
       BOLETA,
+    ]);
+    expect(nombres(await listar(usuario, { desde: '2025-04-01', hasta: '2025-04-30' }))).toEqual([
+      RESUMEN,
+      BOLETA_DEL_GASTO,
     ]);
     expect(nombres(await listar(usuario, { desde: '2026-06-17', hasta: '2026-06-17' }))).toEqual([
       traspasoPdf,
@@ -482,10 +598,13 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
       ARCHIVO_DEL_LOTE,
     ]);
     expect(nombres(await listar(usuario, { hasta: '2025-12-31' }))).toEqual([
+      RESUMEN,
+      BOLETA_DEL_GASTO,
+      entregaPdf,
       asignacionPdf,
       BOLETA,
     ]);
-    expect((await listar(usuario, { desde: '2025-04-01', hasta: '2026-06-16' })).total).toBe(0);
+    expect((await listar(usuario, { desde: '2025-04-03', hasta: '2026-06-16' })).total).toBe(0);
 
     // A las 23:30 del 09-12-2026 en Chile ya es 10-12 en UTC: el documento es del 09-12.
     alMinuto(new Date('2026-12-10T02:30:00.000Z'), 0);
@@ -522,17 +641,23 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
     expect(nombres(await listar(usuario, { unidad: r08.id }))).toEqual([
       ARCHIVO_DEL_LOTE,
       FACTURA,
+      RESUMEN,
+      BOLETA_DEL_GASTO,
+      e.entregaPdf,
       asignacionPdf,
       BOLETA,
     ]);
-    // Una tarjeta trae sus documentos, los de sus asignaciones y traspasos y el archivo de su lote,
-    // con el identificador escrito como sea.
+    // Una tarjeta trae sus documentos, los de sus asignaciones y traspasos, los de sus rendiciones y
+    // el archivo de su lote, con el identificador escrito como sea.
     expect(nombres(await listar(usuario, { tarjeta: ' gc-2025-0002 ' }))).toEqual([
       ACTA,
       traspasoPdf,
       FACTURA,
     ]);
     expect(nombres(await listar(usuario, { tarjeta: 'GC-2025-0001' }))).toEqual([
+      RESUMEN,
+      BOLETA_DEL_GASTO,
+      e.entregaPdf,
       asignacionPdf,
       BOLETA,
     ]);
@@ -550,7 +675,7 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
     // Un filtro que no es válido se ignora, como en todo listado.
     expect(
       (await listar(usuario, { tipo: 'BOLETA', unidad: 'R08', desde: '31-31-2026' })).total,
-    ).toBe(6);
+    ).toBe(9);
   });
 
   test('I.6 busca por el nombre del archivo, sin distinguir mayúsculas, y por el código de verificación', async () => {
@@ -588,11 +713,11 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
     const usuario = delBiobio(PARA_VER);
 
     const todos = await listar(usuario, { tamano: '25' });
-    expect(todos.total).toBe(13);
+    expect(todos.total).toBe(16);
     const primera = await listar(usuario, { tamano: '10' });
     const segunda = await listar(usuario, { tamano: '10', pagina: '2' });
-    expect([primera.total, segunda.total]).toEqual([13, 13]);
-    expect([primera.filas.length, segunda.filas.length]).toEqual([10, 3]);
+    expect([primera.total, segunda.total]).toEqual([16, 16]);
+    expect([primera.filas.length, segunda.filas.length]).toEqual([10, 6]);
     expect([...ids(primera), ...ids(segunda)]).toEqual(ids(todos));
 
     const fechas = todos.filas.map((fila) => fila.subidoEn.getTime());
@@ -600,13 +725,17 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
     expect(ids(await listar(usuario, { tamano: '25', dir: 'asc' }))).toEqual(
       [...ids(todos)].reverse(),
     );
+    // El orden alfabético de la base no distingue mayúsculas y no mira los espacios ni los guiones.
     expect(nombres(await listar(usuario, { tamano: '25', orden: 'nombre', dir: 'asc' }))).toEqual([
+      e.entregaPdf,
       ACTA,
+      BOLETA_DEL_GASTO,
       BOLETA,
       e.asignacionPdf,
       e.traspasoPdf,
       FACTURA,
       ...[1, 2, 3, 4, 5, 6, 7].map((numero) => `respaldo ${numero}.pdf`),
+      RESUMEN,
       ARCHIVO_DEL_LOTE,
     ]);
     const tamanos = (
@@ -620,7 +749,7 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
   test('I.5 cada documento trae su tipo, su registro, su unidad, su fecha, su tamaño y la huella SHA-256 del archivo guardado', async () => {
     const e = await prepararExpediente();
     const { filas } = await listar(nacional());
-    expect(filas).toHaveLength(6);
+    expect(filas).toHaveLength(9);
 
     for (const fila of filas) {
       const { claveAlmacen } = await db.documento.findUniqueOrThrow({
@@ -678,6 +807,49 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
         enlace: `/asignaciones/${e.asignacion.id}`,
       },
     });
+    expect(fila(e.actaDeEntrega)).toMatchObject({
+      nombre: e.entregaPdf,
+      tipo: 'Acta',
+      unidad: DEL_BIOBIO,
+      codigoVerificacion: expect.stringMatching(CODIGO) as string,
+      registro: {
+        etiqueta: `Asignación ${e.asignacion.folio}`,
+        enlace: `/asignaciones/${e.asignacion.id}`,
+      },
+    });
+    // I.7: el respaldo de un gasto dice a qué gasto y a qué rendición pertenece; uno general, a qué
+    // rendición. Su unidad es la de la rendición.
+    expect(fila(e.boletaDelGasto)).toEqual({
+      id: e.boletaDelGasto,
+      nombre: BOLETA_DEL_GASTO,
+      tipo: 'Boleta',
+      formato: 'JPEG',
+      vista: 'IMAGEN',
+      tamanoBytes: expect.any(Number) as number,
+      sha256: expect.stringMatching(HUELLA) as string,
+      subidoEn: new Date(ABRIL_2025.getTime() + MINUTO),
+      subidoPor: 'Gestión nacional de prueba',
+      unidad: DEL_BIOBIO,
+      estado: VIGENTE,
+      codigoVerificacion: null,
+      registro: {
+        etiqueta: `Gasto de $18.990 de la rendición ${e.rendicion.folio}`,
+        enlace: `/rendiciones/${e.rendicion.id}/gastos/${e.gastoId}`,
+      },
+      puedeDescargar: true,
+    });
+    expect(fila(e.resumen)).toMatchObject({
+      nombre: RESUMEN,
+      tipo: 'Otro antecedente',
+      formato: 'PDF',
+      vista: 'PDF',
+      subidoEn: new Date(ABRIL_2025.getTime() + 2 * MINUTO),
+      unidad: DEL_BIOBIO,
+      registro: {
+        etiqueta: `Rendición ${e.rendicion.folio}`,
+        enlace: `/rendiciones/${e.rendicion.id}`,
+      },
+    });
     expect(fila(e.archivoDelLote)).toEqual({
       id: e.archivoDelLote,
       nombre: ARCHIVO_DEL_LOTE,
@@ -695,8 +867,8 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
       puedeDescargar: true,
     });
 
-    // Sin permiso para ver la tarjeta, la asignación o el traspaso, el registro se nombra sin
-    // enlace, y sin permiso para descargar, «Descargar» no se ofrece.
+    // Sin permiso para ver la tarjeta, la asignación, el traspaso o la rendición, el registro se
+    // nombra sin enlace, y sin permiso para descargar, «Descargar» no se ofrece.
     const soloVer = await listar(contexto(gestion, PARA_VER));
     expect(soloVer.filas.map((otra) => otra.registro)).toEqual(
       filas.map((otra) => ({ etiqueta: otra.registro.etiqueta, enlace: null })),
@@ -704,9 +876,9 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
     expect(soloVer.filas.map((otra) => otra.puedeDescargar)).toEqual(filas.map(() => false));
   });
 
-  test('I.7 RN-103 cada usuario ve los documentos de las tarjetas que custodia o custodió, los de los registros de su unidad y el archivo de los lotes de su unidad', async () => {
+  test('I.7 RN-103 cada usuario ve los documentos de las tarjetas que custodia o custodió, los de los registros y las rendiciones de su unidad y el archivo de los lotes de su unidad', async () => {
     const e = await prepararExpediente();
-    const { asignacionPdf, traspasoPdf } = e;
+    const { asignacionPdf, entregaPdf, traspasoPdf } = e;
 
     // El Biobío custodió la GC-2025-0002 antes del traspaso: también ve el acta que cargó Ñuble.
     expect(nombres(await listar(delBiobio(PARA_VER)))).toEqual([
@@ -714,17 +886,28 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
       ARCHIVO_DEL_LOTE,
       traspasoPdf,
       FACTURA,
+      RESUMEN,
+      BOLETA_DEL_GASTO,
+      entregaPdf,
       asignacionPdf,
       BOLETA,
     ]);
     // Ñuble ve la tarjeta que hoy custodia, con su factura anterior al traspaso, y el comprobante
-    // del traspaso que recibió; no ve la asignación ni el lote del Biobío.
+    // del traspaso que recibió; no ve la asignación, la rendición ni el lote del Biobío.
     expect(nombres(await listar(deNuble(PARA_VER)))).toEqual([ACTA, traspasoPdf, FACTURA]);
     expect((await listar(deNuble(PARA_VER), { tarjeta: 'GC-2025-0001' })).total).toBe(0);
+    expect((await listar(deNuble(PARA_VER), { rendicion: e.rendicion.folio })).total).toBe(0);
     expect((await listar(deNuble(PARA_VER), { tipo: tipos.archivoDeCarga })).total).toBe(0);
-    // Otra región no ve nada, aunque filtre por una tarjeta, una unidad o un nombre del Biobío.
+    // Otra región no ve nada, aunque filtre por una tarjeta, una rendición, una unidad o un nombre
+    // del Biobío.
     const deArica = contexto(encargado, PARA_VER, ARICA);
-    for (const busqueda of [{}, { tarjeta: 'GC-2025-0001' }, { unidad: r08.id }, { q: 'boleta' }]) {
+    for (const busqueda of [
+      {},
+      { tarjeta: 'GC-2025-0001' },
+      { rendicion: e.rendicion.folio },
+      { unidad: r08.id },
+      { q: 'boleta' },
+    ]) {
       expect((await listar(deArica, busqueda)).total, JSON.stringify(busqueda)).toBe(0);
     }
   });
@@ -740,12 +923,12 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
       ]),
     };
     const casos: [string, ContextoDeUsuario, number, number][] = [
-      ['todo el país', nacional(), 6, 6],
-      ['Biobío', delBiobio(), 6, 6],
+      ['todo el país', nacional(), 9, 9],
+      ['Biobío', delBiobio(), 9, 9],
       ['Ñuble', deNuble(), 3, 3],
       ['Arica', contexto(encargado, DOCUMENTOS, ARICA), 0, 0],
-      ['solo ver', contexto(gestion, PARA_VER), 6, 0],
-      ['ve todo el país y descarga en Ñuble', veTodoYDescargaEnNuble, 6, 3],
+      ['solo ver', contexto(gestion, PARA_VER), 9, 0],
+      ['ve todo el país y descarga en Ñuble', veTodoYDescargaEnNuble, 9, 3],
     ];
 
     for (const [quien, usuario, cuantosVe, cuantosDescarga] of casos) {
@@ -765,7 +948,7 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
     }
   });
 
-  test('I.7 la pestaña «Documentos» de la tarjeta trae su expediente, y la de la asignación sus documentos, con el alcance de cada uno', async () => {
+  test('I.7 la pestaña «Documentos» de la tarjeta trae su expediente, con los respaldos de sus rendiciones, y la de la asignación sus documentos, con el alcance de cada uno', async () => {
     const e = await prepararExpediente();
     const usuario = nacional();
 
@@ -775,6 +958,9 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
       FACTURA,
     ]);
     expect(nombres(await listarDelRegistro(usuario, { tarjetaId: e.tarjetaA.id }))).toEqual([
+      RESUMEN,
+      BOLETA_DEL_GASTO,
+      e.entregaPdf,
       e.asignacionPdf,
       BOLETA,
     ]);
@@ -782,6 +968,7 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
       ARCHIVO_DEL_LOTE,
     ]);
     expect(nombres(await listarDelRegistro(usuario, { asignacionId: e.asignacion.id }))).toEqual([
+      e.entregaPdf,
       e.asignacionPdf,
     ]);
     // La pestaña busca por nombre; los filtros del repositorio no le corresponden.
@@ -795,6 +982,50 @@ describe('I.5 I.6 I.7 repositorio de documentos', { timeout: 60_000 }, () => {
     expect(
       (await listarDelRegistro(deNuble(PARA_VER), { asignacionId: e.asignacion.id })).total,
     ).toBe(0);
+  });
+
+  test('I.6 I.7 filtra por rendición, con el folio escrito como sea: trae sus respaldos y los de sus gastos, cada uno con su registro', async () => {
+    const e = await prepararExpediente();
+    const usuario = nacional();
+    const { rendicion, gastoId } = e;
+
+    expect(
+      nombres(await listar(usuario, { rendicion: ` ${rendicion.folio.toLowerCase()} ` })),
+    ).toEqual([RESUMEN, BOLETA_DEL_GASTO]);
+    // Los filtros se combinan, y un folio que no existe no trae nada.
+    expect(
+      nombres(await listar(usuario, { rendicion: rendicion.folio, tipo: tipos.boleta })),
+    ).toEqual([BOLETA_DEL_GASTO]);
+    expect(
+      nombres(await listar(usuario, { rendicion: rendicion.folio, tarjeta: 'GC-2025-0001' })),
+    ).toEqual([RESUMEN, BOLETA_DEL_GASTO]);
+    expect(
+      (await listar(usuario, { rendicion: rendicion.folio, tarjeta: 'GC-2025-0002' })).total,
+    ).toBe(0);
+    expect((await listar(usuario, { rendicion: 'REN-2025-999999' })).total).toBe(0);
+
+    // Cada respaldo dice a qué rendición y a qué gasto pertenece, con su enlace.
+    const { filas } = await listar(usuario, { rendicion: rendicion.folio });
+    expect(filas.map((fila) => fila.registro)).toEqual([
+      { etiqueta: `Rendición ${rendicion.folio}`, enlace: `/rendiciones/${rendicion.id}` },
+      {
+        etiqueta: `Gasto de $18.990 de la rendición ${rendicion.folio}`,
+        enlace: `/rendiciones/${rendicion.id}/gastos/${gastoId}`,
+      },
+    ]);
+    // El enlace se ofrece solo a quien ve la rendición: con `rendiciones.ver` en otra región, el
+    // registro se nombra sin enlace.
+    const veLasRendicionesDeNuble: ContextoDeUsuario = {
+      ...contexto(gestion, ['documentos.ver', 'rendiciones.ver']),
+      alcances: new Map<ClaveDePermiso, readonly string[]>([
+        ['documentos.ver', TODO_EL_PAIS],
+        ['rendiciones.ver', NUBLE],
+      ]),
+    };
+    const sinEnlace = await listar(veLasRendicionesDeNuble, { rendicion: rendicion.folio });
+    expect(sinEnlace.filas.map((fila) => fila.registro)).toEqual(
+      filas.map((fila) => ({ etiqueta: fila.registro.etiqueta, enlace: null })),
+    );
   });
 
   test('I.6 los filtros ofrecen todos los tipos de documento, también los desactivados, y las unidades del alcance', async () => {

@@ -11,6 +11,7 @@ import {
   hayBaseLocal,
   MOTIVO_SIN_BASE_LOCAL,
   prepararRepositorioDePrueba,
+  prepararRespaldosDePrueba,
 } from './utilidades/datos';
 import {
   ingresar,
@@ -22,11 +23,13 @@ import { SIN_SESION } from './utilidades/sesion';
 
 /**
  * Repositorio de documentos (T8.1: I.5, I.6, I.7): `/documentos` y las pestañas «Documentos» de la
- * tarjeta y de la asignación. Una cuenta propia de la prueba, con el rol «Gestión nacional», carga
- * una foto de boleta en una tarjeta que asignó, con el comprobante de su asignación ya generado (los
- * prepara `repositorio` en cada corrida y cada perfil). La encuentra en el repositorio, la ve, la
- * descarga con la huella que muestra la plataforma y la sigue hasta su tarjeta y su asignación. Con
- * `E2E_URL` se omite.
+ * tarjeta, de la asignación y de la rendición. Una cuenta propia de la prueba, con el rol «Gestión
+ * nacional», carga una foto de boleta en una tarjeta que asignó, con el comprobante de su asignación
+ * ya generado (los prepara `repositorio` en cada corrida y cada perfil). La encuentra en el
+ * repositorio, la ve, la descarga con la huella que muestra la plataforma y la sigue hasta su
+ * tarjeta y su asignación. La responsable de una rendición en borrador (la prepara `respaldos`)
+ * adjunta la boleta de un gasto y la encuentra en el repositorio por el folio de la rendición. Con
+ * `E2E_URL` se omiten.
  */
 
 const CLAVE = 'clave-de-prueba-larga-e2e';
@@ -185,5 +188,73 @@ test.describe('I.5 I.6 I.7 repositorio de documentos', () => {
       delComprobante.getByRole('link', { name: 'Abrir en otra pestaña' }),
     ).toHaveAttribute('href', /^\/api\/documentos\/[0-9a-f-]+\?vista$/);
     await sinDesbordeHorizontal(page);
+  });
+  test('I.6 I.7 la boleta de un gasto se encuentra en el repositorio por el folio de su rendición, con la misma vista previa, y lleva a su gasto', async ({
+    page,
+  }, testInfo) => {
+    test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
+    // Recorre cuatro pantallas: con el equipo cargado, el servidor de desarrollo compila cada una.
+    test.slow();
+    const sufijo = sufijoDePrueba(testInfo.project.name);
+    const datos = prepararRespaldosDePrueba(sufijo, CLAVE);
+    const nombre = `boleta del gasto ${sufijo.toLowerCase()}.jpg`;
+    const principal = page.getByRole('main');
+
+    // La responsable adjunta la boleta en la página del gasto (T4.3).
+    await ingresar(page, datos.correoDeLaResponsable, CLAVE);
+    await page.goto(`/rendiciones/${datos.rendicionId}/gastos/${datos.gastoId}`);
+    const selector = page.waitForEvent('filechooser');
+    await principal.getByRole('button', { name: 'Adjuntar archivo' }).click();
+    await (
+      await selector
+    ).setFiles([
+      { name: nombre, mimeType: 'image/jpeg', buffer: Buffer.from(await fotoDeBoleta()) },
+    ]);
+    await principal
+      .getByRole('region', { name: 'Archivos por adjuntar' })
+      .getByRole('button', { name: 'Guardar respaldo' })
+      .click();
+    await expect(page.getByText(`Se adjuntó el respaldo «${nombre}».`)).toBeVisible();
+    // La página vuelve a leerse con el respaldo guardado: se espera antes de seguir, para que esa
+    // lectura no interrumpa la navegación siguiente.
+    const respaldos = principal.getByRole('table', { name: 'Respaldos' });
+    await expect(respaldos).toContainText(nombre);
+    await expect(principal.getByRole('region', { name: 'Archivos por adjuntar' })).toHaveCount(0);
+
+    // La pestaña «Documentos» de la rendición la muestra con la vista previa del repositorio.
+    await page.goto(`/rendiciones/${datos.rendicionId}/documentos`);
+    await page.waitForURL((url) => url.pathname === `/rendiciones/${datos.rendicionId}/documentos`);
+    await respaldos.getByRole('button', { name: `Vista previa de ${nombre}` }).click();
+    const dialogo = page.getByRole('dialog', { name: nombre });
+    await expect(dialogo.getByRole('img', { name: `Vista previa de ${nombre}` })).toBeVisible();
+    await expect(dialogo).toContainText(`Cargado por ${datos.nombreDeLaResponsable}`);
+    await expect(dialogo).toContainText('Huella SHA-256');
+    await expect(dialogo.getByRole('button', { name: `Descargar ${nombre}` })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialogo).toBeHidden();
+
+    // «Buscar en el repositorio» filtra por el folio de la rendición, y el registro lleva al gasto.
+    await principal.getByRole('link', { name: 'Buscar en el repositorio' }).click();
+    await page.waitForURL(
+      (url) => url.pathname === '/documentos' && url.searchParams.get('rendicion') === datos.folio,
+    );
+    await expect(page.getByLabel('Rendición (folio)')).toHaveValue(datos.folio);
+    const filas = page.getByRole('table', { name: 'Documentos' }).getByRole('row');
+    await expect(filas).toHaveCount(2);
+    await expect(filas.nth(1)).toContainText(nombre);
+    await expect(filas.nth(1)).toContainText('Boleta');
+    const registro = filas
+      .nth(1)
+      .getByRole('link', { name: `Gasto de $18.990 de la rendición ${datos.folio}` });
+    await expect(registro).toHaveAttribute(
+      'href',
+      `/rendiciones/${datos.rendicionId}/gastos/${datos.gastoId}`,
+    );
+    await sinDesbordeHorizontal(page);
+    await registro.click();
+    await page.waitForURL((url) => url.pathname.endsWith(`/gastos/${datos.gastoId}`));
+    await expect(
+      principal.getByRole('heading', { level: 1, name: 'Respaldos del gasto' }),
+    ).toBeVisible();
   });
 });

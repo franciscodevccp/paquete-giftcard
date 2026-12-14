@@ -17,9 +17,9 @@ export const metadata: Metadata = { title: 'Documentos' };
 const RUTA = '/documentos';
 
 /**
- * Repositorio de documentos (I.5, I.6): la consulta histórica de los documentos del alcance del
- * usuario, de cualquier fecha, con búsqueda, filtros en la URL, orden y paginación en el servidor,
- * y la vista previa y la descarga de cada uno. El filtro por rendición llega con T4.3.
+ * Repositorio de documentos (I.5, I.6, I.7): la consulta histórica de los documentos del alcance
+ * del usuario, de cualquier fecha, con búsqueda, filtros en la URL (también por tarjeta y por
+ * rendición), orden y paginación en el servidor, y la vista previa y la descarga de cada uno.
  */
 export default async function RepositorioDeDocumentos({
   searchParams,
@@ -41,9 +41,10 @@ export default async function RepositorioDeDocumentos({
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">Documentos</h1>
           <p className="max-w-2xl text-muted-foreground">
-            Consulta histórica de los documentos de las unidades a su cargo: respaldos,
-            comprobantes, actas y archivos de carga, cada uno con su huella SHA-256. Filtre por
-            período, tipo, unidad o tarjeta para encontrar documentos de cualquier fecha.
+            Consulta histórica de los documentos de las unidades a su cargo: respaldos de las
+            rendiciones y de las tarjetas, comprobantes, actas y archivos de carga, cada uno con su
+            huella SHA-256. Filtre por período, tipo, unidad, tarjeta o rendición para encontrar
+            documentos de cualquier fecha.
           </p>
         </div>
         <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
@@ -57,6 +58,7 @@ export default async function RepositorioDeDocumentos({
           { clave: 'tipo', etiqueta: 'Tipo de documento', opciones: opciones.tipos },
           { clave: 'unidad', etiqueta: 'Unidad', opciones: opciones.unidades },
           { clave: 'tarjeta', etiqueta: 'Tarjeta (identificador)', tipo: 'texto' },
+          { clave: 'rendicion', etiqueta: 'Rendición (folio)', tipo: 'texto' },
           { clave: 'desde', etiqueta: 'Desde', tipo: 'dia' },
           { clave: 'hasta', etiqueta: 'Hasta', tipo: 'dia' },
         ]}
@@ -78,7 +80,7 @@ export default async function RepositorioDeDocumentos({
             : {
                 titulo: 'No hay documentos',
                 descripcion:
-                  'Las unidades a su cargo todavía no tienen documentos. Aparecen aquí los respaldos cargados en las tarjetas, los comprobantes y actas que genera la plataforma y los archivos de las cargas masivas.',
+                  'Las unidades a su cargo todavía no tienen documentos. Aparecen aquí los respaldos de las rendiciones y de las tarjetas, los comprobantes y actas que genera la plataforma y los archivos de las cargas masivas.',
               }
         }
       />
