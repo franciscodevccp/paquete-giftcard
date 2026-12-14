@@ -118,6 +118,10 @@ export const esquemaEntorno = z
     DEMO_TOPE_CORREOS_DIA: opcional(
       z.coerce.number(mensaje('debe ser un número entero mayor que cero')).int().positive(),
     ),
+    // Tope diario de subidas de la DEMO, en MB (T14.2). Si falta, rige TOPE_DE_SUBIDAS_INICIAL_MB.
+    DEMO_TOPE_SUBIDAS_MB_DIA: opcional(
+      z.coerce.number(mensaje('debe ser un número entero mayor que cero')).int().positive(),
+    ),
 
     // `ninguno` desactiva la firma: la DEMO lo usa hasta que T13.3 configure FirmaGob.
     FIRMA_PROVEEDOR: obligatoria(

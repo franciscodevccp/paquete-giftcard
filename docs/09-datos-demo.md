@@ -60,6 +60,8 @@ Una cuenta por perfil, más las cuentas especiales. Son las que se entregan a la
 - Desde T1.1, `pnpm db:sembrar` crea la cuenta `administrador` con `SEMILLA_ADMINISTRADOR_CORREO` y `SEMILLA_ADMINISTRADOR_CLAVE`. Desde T1.4 crea además los ocho roles de sistema con la matriz de `docs/03-roles-y-permisos.md` y le asigna a esa cuenta «Administrador de plataforma» con alcance nacional. Desde T1.5 la cuenta tiene la Dirección Nacional como unidad principal y queda marcada como cuenta de demostración. Desde T1.7 copia además los catálogos con sus valores iniciales, las etiquetas y los colores de los estados, las transiciones de la tarjeta y los parámetros con sus valores iniciales (`docs/04-modelo-de-datos.md`, sección 10, y `docs/05-reglas-de-negocio.md`, sección 11), lo mismo que hace el servidor al iniciar. En el equipo usa los valores de `.env.example`; fuera de desarrollo no acepta la contraseña de ejemplo. En la DEMO la ejecuta cada despliegue, después de las migraciones. El correo y la contraseña del administrador los genera el servidor la primera vez y quedan solo allí (`docs/operacion/despliegue.md`, «Semilla»).
 - El documento de credenciales que va en la oferta se arma en la tarea T16.4.
 - Las cuentas de demostración llevan `esCuentaDemo = verdadero`: no se les puede cambiar la contraseña, el correo ni los roles, y no se pueden bloquear ni desactivar.
+- Tampoco se bloquean por intentos fallidos (T14.2): sus contraseñas se publican con la oferta, así que el bloqueo no protege nada, y bastaría escribir mal la contraseña cinco veces para dejar una cuenta inutilizable durante 15 minutos para toda la comisión. Sus intentos fallidos cuentan igual para el límite por IP y quedan en el registro de accesos. El bloqueo automático (B.8) se comprueba con los usuarios ficticios comunes.
+- Cada contraseña de una cuenta de demostración llega a la semilla en un par de variables `SEMILLA_<CUENTA>_CORREO` y `SEMILLA_<CUENTA>_CLAVE`, como las del administrador: el reinicio diario usa los mismos pares para comprobar que cada cuenta ingresa.
 
 Además, la semilla crea unos 60 usuarios ficticios comunes, repartidos por regiones y roles. Sirven para que la comisión pruebe sin restricciones la edición, el bloqueo, el desbloqueo y la asignación de roles (B.1, B.8).
 
@@ -174,19 +176,24 @@ Los RUT de los comercios ficticios tienen dígito verificador válido, para que 
 
 | Tema | Regla |
 |---|---|
-| Cuándo | Todos los días a las 03:00, hora de Chile, solo si `ENTORNO=demo` |
-| Qué hace | Restaura la base desde la instantánea de la semilla, limpia los archivos subidos durante el día y restaura las cuentas y los roles de demostración |
-| Cuánto demora | Menos de dos minutos. Durante ese lapso se muestra la página de mantención |
-| Fechas | Tras restaurar, las fechas relativas se recalculan respecto del día actual |
-| Evidencia | Queda un registro del reinicio, y el monitor avisa si falla |
+| Cuándo | Todos los días a las 03:00, hora de Chile, solo en la DEMO (`ENTORNO=demo`). Lo dispara un temporizador del servidor; si a esa hora el servidor estaba apagado, no corre al encenderlo, para no reiniciar en medio de una evaluación |
+| Qué hace | Arma una base nueva con las migraciones y la semilla mientras la DEMO sigue atendiendo, comprueba que cada cuenta de demostración puede ingresar y la cambia por la del día: detiene la aplicación, copia lo que se conserva, cambia los nombres de las bases y la vuelve a levantar. Después borra los archivos subidos que la base nueva no usa |
+| Qué se conserva | La medición de disponibilidad (`chequeo_monitor`) y los informes mensuales de disponibilidad: son la operación real de la DEMO (K.14, K.15), no datos de demostración. Todo lo demás vuelve a la semilla: usuarios, roles y sus permisos, parámetros, catálogos, tarjetas, tickets, avisos de mantención, alertas, la bitácora y el registro de accesos del día |
+| Cuánto demora | Armar la base nueva toma lo que tarde la semilla, sin cortar el servicio. El cambio deja la plataforma sin atender menos de un minuto, y durante ese lapso nginx muestra la página de mantención |
+| Fechas | La semilla calcula las fechas respecto del día en que corre (principio 6). Como se vuelve a correr cada noche en una base nueva, los plazos, los vencimientos y las alertas quedan al día sin recalcular nada |
+| Si falla | Si algo falla antes del cambio, la DEMO sigue con la base del día y el reinicio termina con error. Si la base nueva no queda sana, vuelve sola a la del día, y la nueva queda como `giftcard_fallida_aaaammdd_hhmm` durante 7 días para revisarla |
+| Evidencia | La base nueva registra el evento «Reiniciar la DEMO» en la bitácora, a nombre de la plataforma. El servidor anota cada reinicio, con su resultado y su duración, en `/srv/giftcard/reinicios.log` y en el diario de systemd |
+| La base del día | Se conserva como `giftcard_anterior_aaaammdd_hhmm` hasta el reinicio siguiente, sin los archivos que solo ella usaba. Además, el respaldo cifrado de las 02:00 (`docs/operacion/respaldo.md`) la guarda con su retención: la bitácora y los accesos de cada día salen de la base en uso, pero no se pierden |
 | Aviso | La pantalla de ingreso de la DEMO indica: «Los datos de demostración se restablecen cada día a las 03:00» |
+
+El procedimiento, la ejecución a mano y qué hacer si falla están en `docs/operacion/reinicio-diario.md`.
 
 Así, lo que un evaluador haga un día (aprobar la rendición del caso C-08, por ejemplo) no impide que otro evaluador repita la prueba al día siguiente.
 
 ## Señales visibles de que es una DEMO
 
-- Franja permanente: «Ambiente de demostración con datos ficticios».
-- `noindex` para buscadores.
+- Franja permanente: «Ambiente de demostración con datos ficticios», en la plataforma, en las pantallas de acceso y en la de mantención.
+- `noindex` para buscadores: en cada página (`<meta name="robots">` y la cabecera `X-Robots-Tag`) y en `robots.txt`, que no permite nada.
 - En `/ingresar`, texto breve con la hora del reinicio diario y el contacto de soporte.
 - Aviso junto a la firma: «Ambiente de pruebas de FirmaGob: firma sin validez legal».
 
@@ -211,7 +218,7 @@ Con esos datos se miden las metas de rendimiento de `docs/07-arquitectura-y-stac
 | Monitor externo | Consulta `/api/salud` cada minuto desde otro servidor |
 | Prueba funcional diaria | Una prueba automática ingresa con cada cuenta de demostración después del reinicio y confirma que entra |
 | Aviso | Mensaje inmediato al teléfono ante una caída o una prueba fallida |
-| Respaldo | Copia diaria de la configuración y de la instantánea de la semilla |
+| Respaldo | Copia diaria cifrada de la base a las 02:00, antes del reinicio (`docs/operacion/respaldo.md`). La semilla no necesita copia: el reinicio la arma cada noche con el código desplegado |
 | Congelamiento | Desde el 21/12 no se despliegan cambios, salvo correcciones críticas probadas antes en otro ambiente |
 | Plan ante caída | Procedimiento escrito para levantar la DEMO en otro servidor en menos de una hora (`docs/operacion/recuperacion.md`) |
 | Renovaciones | Revisar que el dominio, el servidor y las cuentas externas no venzan antes de marzo de 2027. La adjudicación está prevista para enero y puede atrasarse |

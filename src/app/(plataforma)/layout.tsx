@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 
 import { BarraSuperior } from '@/components/estructura/barra-superior';
-import { FranjaAviso } from '@/components/estructura/franja-aviso';
+import { FranjaDeLaDemo } from '@/components/estructura/franja-de-la-demo';
 import { MenuLateral } from '@/components/estructura/menu-lateral';
 import { rutasVisibles } from '@/components/estructura/menu-principal';
 import { PieDePagina } from '@/components/estructura/pie-de-pagina';
@@ -38,7 +38,7 @@ export default async function EstructuraDeLaPlataforma({
   ]);
   const notificaciones = usuario ? await resumenDeNotificaciones(usuario) : null;
   const menuAbierto = (await cookies()).get(COOKIE_DEL_MENU)?.value !== 'false';
-  const { ENTORNO, NEXT_PUBLIC_NOMBRE_PLATAFORMA, CORREO_SOPORTE } = entorno();
+  const { NEXT_PUBLIC_NOMBRE_PLATAFORMA, CORREO_SOPORTE } = entorno();
 
   return (
     <TooltipProvider>
@@ -46,9 +46,7 @@ export default async function EstructuraDeLaPlataforma({
         <MenuLateral rutasVisibles={rutasVisibles(usuario?.permisos ?? new Set())} />
         {/* min-w-0: la columna se ajusta al ancho disponible y la barra superior recorta sus textos. */}
         <SidebarInset className="min-w-0">
-          {ENTORNO === 'demo' && (
-            <FranjaAviso tipo="demo">Ambiente de demostración con datos ficticios</FranjaAviso>
-          )}
+          <FranjaDeLaDemo />
           <FranjaDeMantenciones conEnlace />
           <BarraSuperior
             nombrePlataforma={NEXT_PUBLIC_NOMBRE_PLATAFORMA}

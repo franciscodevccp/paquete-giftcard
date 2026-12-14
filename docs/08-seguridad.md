@@ -112,12 +112,12 @@
 
 | Regla | Detalle |
 |---|---|
-| HTTPS | Obligatorio de punta a punta. HTTP redirige a HTTPS. Cloudflare en modo completo y estricto. En la DEMO, por ahora, el certificado es de Let's Encrypt en el nginx del servidor y Cloudflare solo resuelve el DNS; el proxy de Cloudflare se activa en T14.2 (ver `docs/07-arquitectura-y-stack.md`, «Despliegue») |
+| HTTPS | Obligatorio de punta a punta. HTTP redirige a HTTPS. Cloudflare en modo completo y estricto. En la DEMO, por ahora, el certificado es de Let's Encrypt en el nginx del servidor y Cloudflare solo resuelve el DNS; el proxy de Cloudflare lo activa la persona: desde T14.2, nginx ya toma la IP real del usuario detrás de él (`docs/operacion/despliegue.md`, «Página de mantención e IP real») |
 | HSTS | `Strict-Transport-Security` con vigencia de un año |
 | Cabeceras | `Content-Security-Policy` restrictiva con `nonce`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `frame-ancestors 'none'` y `Permissions-Policy` que permite la cámara solo al propio sitio. El nonce, nuevo en cada petición, protege los scripts (`strict-dynamic`); los estilos admiten `'unsafe-inline'` porque React, Radix y sonner usan estilos en línea que un nonce no cubre. Por el nonce, todas las páginas se generan en cada petición |
 | Caché | Las páginas con sesión y los documentos llevan `Cache-Control: private, no-store` |
 | Falsificación de peticiones | Las acciones de servidor comprueban el origen. Las rutas API que cambian datos comprueban el origen y la sesión |
-| Buscadores | La DEMO lleva `noindex` |
+| Buscadores | La DEMO lleva `noindex`: `<meta name="robots" content="noindex, nofollow">` en cada página, la cabecera `X-Robots-Tag` en cada pantalla y un `robots.txt` que no permite nada (T14.2) |
 
 ## 9. Límites de uso
 
@@ -128,6 +128,7 @@
 | Subida de archivos | 60 por usuario cada hora |
 | Exportaciones | 30 por usuario cada hora |
 | Verificación de documentos | 60 códigos por usuario cada hora (T3.4) |
+| Subidas en la DEMO | Tope diario de lo que suben todos los usuarios juntos, `DEMO_TOPE_SUBIDAS_MB_DIA` (1.024 MB si no se fija), contado desde el último reinicio de las 03:00 de Chile: los documentos y los archivos originales de los lotes de carga. El reinicio borra lo subido, así que el disco nunca guarda más que un tope (T14.2) |
 | OCR | 200 documentos por día en la DEMO |
 | Correo en la DEMO | Solo a los dominios de `DEMO_DOMINIOS_CORREO_PERMITIDOS`, exactos, y hasta `DEMO_TOPE_CORREOS_DIA` correos por día de Chile. Lo que excede queda «Bloqueado en la DEMO» en la bandeja de salida (T7.3) |
 | Alerta de prueba por correo | 10 por usuario cada hora (T7.3) |
@@ -172,16 +173,17 @@ La DEMO debe seguir operativa desde el 21/12 hasta la adjudicación, aunque algu
 | Riesgo | Medida |
 |---|---|
 | Alguien cambia la contraseña de una cuenta de demostración | Las cuentas marcadas `esCuentaDemo` no pueden cambiar su contraseña ni su correo, activar el segundo factor, ni ser bloqueadas, desactivadas o editadas por otro usuario. Tampoco reciben el enlace de recuperación, y desde la administración nadie les cambia los roles, les fuerza el cambio de contraseña ni les cierra las sesiones |
-| Alguien borra o estropea los datos | No hay borrado físico. Además, los datos ficticios se restauran cada noche |
-| Alguien quita permisos al rol de demostración | Los roles de sistema se restauran en el reinicio nocturno |
+| Alguien escribe mal a propósito la contraseña de una cuenta de demostración para bloquearla | Las cuentas de demostración no se bloquean por intentos fallidos: su contraseña es pública y el bloqueo no protege nada. Los intentos cuentan para el límite por IP y quedan en el registro de accesos (T14.2) |
+| Alguien borra o estropea los datos | No hay borrado físico. Además, el reinicio de las 03:00 vuelve a armar la base con la semilla cada noche (`docs/09-datos-demo.md`, «Reinicio diario») |
+| Alguien quita permisos al rol de demostración | Los roles de sistema vuelven a la semilla con el reinicio nocturno |
 | Alguien cambia la contraseña del usuario de prueba de Entra | El reinicio nocturno la restablece, o un control diario avisa si el ingreso falla |
-| Uso de la DEMO para enviar correo no deseado | Destinatarios limitados a dominios permitidos y tope diario. El intento bloqueado queda registrado en la bandeja de salida (T7.3) |
-| Agotar la cuota de OCR o llenar el almacén | Topes diarios de OCR y de subidas. Limpieza en el reinicio |
+| Uso de la DEMO para enviar correo no deseado | Destinatarios limitados a dominios permitidos y tope diario. Todo correo de la plataforma pasa por la bandeja de salida, también los avisos de los tickets (K.2), y el intento bloqueado queda registrado en ella (T7.3) |
+| Agotar la cuota de OCR o llenar el almacén | Topes diarios de OCR (T11.1) y de subidas (sección 9). El reinicio borra los archivos que la base nueva no usa |
 | Caída del servidor | Monitor externo cada minuto con aviso inmediato al teléfono. Reinicio automático de los contenedores |
-| Ataque de fuerza bruta o de carga | Límites de peticiones y protección de Cloudflare |
+| Ataque de fuerza bruta o de carga | Límites de peticiones y protección de Cloudflare. Con el proxy de Cloudflare activo, nginx toma la IP del usuario de `CF-Connecting-IP` solo si la petición llega desde las direcciones publicadas por Cloudflare, para que el límite por IP siga contando a cada persona |
 | Carga de datos reales por error | Franja permanente «Ambiente de demostración con datos ficticios» |
 
-Las acciones de administración de la DEMO que no deben ser públicas (reinicio manual, cambios de configuración externa) se hacen desde el servidor, no desde la interfaz.
+Las acciones de administración de la DEMO que no deben ser públicas (reinicio manual, cambios de configuración externa) se hacen desde el servidor, no desde la interfaz. Por lo mismo, los topes de la DEMO son variables de entorno del servidor y no parámetros: la cuenta de administración de la DEMO es pública y podría subirlos.
 
 ## 13. Lista de control por tarea
 

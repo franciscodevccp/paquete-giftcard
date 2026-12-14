@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Mantención · Plataforma de gestión de tarjetas Gift Card</title>
+    <!--
+      Página de mantención de la DEMO (T14.2; docs/operacion/reinicio-diario.md). La entrega nginx
+      mientras la aplicación no responde. Es estática y no carga nada: el despliegue pone el correo
+      de soporte en la línea «Soporte» y la copia a /var/www/giftcard/mantencion-giftcard.html.
+    -->
+    <style>
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        color: #18181b;
+        background: #fafafa;
+      }
+      .franja {
+        padding: 0.5rem 1rem;
+        text-align: center;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: #451a03;
+        background: #fef3c7;
+      }
+      main {
+        display: flex;
+        min-height: calc(100svh - 2.25rem);
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+      }
+      section {
+        max-width: 28rem;
+        text-align: center;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 1.5rem;
+        font-weight: 600;
+      }
+      p {
+        color: #52525b;
+      }
+      a {
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="franja">Ambiente de demostración con datos ficticios</div>
+    <main>
+      <section>
+        <h1>La plataforma está en mantención</h1>
+        <p>
+          Estamos restableciendo los datos de demostración o actualizando la plataforma. Vuelva a
+          ingresar en unos minutos.
+        </p>
+        <p>Los datos de demostración se restablecen cada día a las 03:00, hora de Chile.</p>
+        <p>Soporte: <a href="mailto:__CORREO_SOPORTE__">__CORREO_SOPORTE__</a></p>
+      </section>
+    </main>
+  </body>
+</html>

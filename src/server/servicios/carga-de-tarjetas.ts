@@ -26,6 +26,7 @@ import { aFechaSinHora, identificadorDeTarjeta, montoEnPesos } from '@/lib/tarje
 import type { ContextoDeServicio } from '@/server/acciones/cliente';
 import { almacen, nuevaClaveDeAlmacen } from '@/server/almacenamiento';
 import { etiquetaInicial } from '@/server/configuracion/estados';
+import { exigirTopeDiarioDeSubidas } from '@/server/demo/topes';
 import { ErrorDeConflicto, ErrorDeNegocio, ErrorNoEncontrado } from '@/server/errores';
 import type { LectorDeParametros } from '@/server/parametros';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
@@ -463,6 +464,8 @@ export async function cargarTarjetas(
     select: { id: true },
   });
   if (!tipoDocumental) throw new Error('Falta el tipo documental «Archivo de carga»');
+  // El archivo original se guarda en el almacén: en la DEMO cuenta para el tope diario (T14.2).
+  await exigirTopeDiarioDeSubidas(ctx.tx, archivo.contenido.byteLength, ahora);
 
   const nombre = archivo.nombre.slice(0, LARGO_MAXIMO_DEL_NOMBRE);
   const lote = await ctx.tx.loteCarga.create({

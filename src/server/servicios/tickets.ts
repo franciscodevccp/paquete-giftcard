@@ -5,6 +5,7 @@ import {
   ESTADOS_QUE_ADMITEN,
   NOMBRES_DE_ACCIONES,
   admite,
+  admiteAdjuntos,
   nombreDelNivel,
   rutasQueContienen,
   type AccionDeTicket,
@@ -272,7 +273,7 @@ function enumerar(elementos: string[]): string {
  */
 async function guardar(
   tx: ClienteDeTransaccion,
-  ticket: TicketLeido,
+  ticket: Pick<TicketLeido, 'id' | 'version'>,
   datos: Prisma.TicketUncheckedUpdateManyInput,
 ): Promise<void> {
   const { count } = await tx.ticket.updateMany({
@@ -637,4 +638,43 @@ export async function reabrirTicket(
     datosDespues: { ...estado.despues, motivo: entrada.motivo },
   });
   return { id: ticket.id, folio: ticket.folio, cambio: 'Quien registró el ticket lo reabrió.' };
+}
+
+/**
+ * El ticket que recibe un adjunto (K.4; supuestos de K.4 en docs/05-reglas-de-negocio.md, sección
+ * 9). Quien no ve el ticket recibe «no encontrado»; adjuntan solo quien lo registró y soporte con
+ * `soporte.gestionar` sobre su unidad, mientras el ticket no está cerrado. Aumenta la versión del
+ * ticket, como un comentario, en la transacción de la carga: si la carga falla, no cambia nada.
+ */
+export async function tomarTicketParaAdjuntar(
+  ctx: ContextoDeServicio,
+  ticketId: string,
+): Promise<{ id: string; folio: string; unidadId: string }> {
+  const ticket = await ctx.tx.ticket.findUnique({
+    where: { id: ticketId },
+    select: {
+      id: true,
+      folio: true,
+      estado: true,
+      version: true,
+      creadoPorId: true,
+      unidadId: true,
+      unidad: { select: { ruta: true } },
+    },
+  });
+  if (!ticket || !puedeVerElTicket(ctx.usuario, ticket)) {
+    throw new ErrorNoEncontrado(`Ticket ${ticketId} inexistente o fuera del alcance`);
+  }
+  if (
+    ticket.creadoPorId !== ctx.usuario.id &&
+    !estaEnAlcance(ctx.usuario, PERMISO_PARA_GESTIONAR, ticket.unidad.ruta)
+  ) {
+    throw new ErrorDeNegocio('Solo quien registró el ticket y soporte adjuntan archivos.');
+  }
+  if (!admiteAdjuntos(ticket.estado)) {
+    const actual = await etiquetaDelEstadoDeTicket(ctx.tx, ticket.estado);
+    throw new ErrorDeNegocio(`El ticket está «${actual}»: ya no admite adjuntos.`);
+  }
+  await guardar(ctx.tx, ticket, {});
+  return { id: ticket.id, folio: ticket.folio, unidadId: ticket.unidadId };
 }

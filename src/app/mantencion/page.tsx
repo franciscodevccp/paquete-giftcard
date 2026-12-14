@@ -1,6 +1,7 @@
 import { Wrench } from 'lucide-react';
 import type { Metadata } from 'next';
 
+import { FranjaDeLaDemo } from '@/components/estructura/franja-de-la-demo';
 import { PaginaDeEstado } from '@/components/estructura/pagina-de-estado';
 import { formatearFechaHora } from '@/lib/formato';
 import { mantencionEnCurso } from '@/server/consultas/mantenciones';
@@ -26,20 +27,23 @@ async function leerMantencion(): Promise<{ titulo: string; fin: Date } | null> {
 export default async function Mantencion() {
   const mantencion = await leerMantencion();
   return (
-    <main className="flex min-h-svh items-center justify-center">
-      <PaginaDeEstado icono={Wrench} titulo="La plataforma está en mantención">
-        {mantencion ? (
-          <>
-            <p className="[overflow-wrap:anywhere]">{mantencion.titulo}.</p>
-            <p>
-              Término estimado: <strong>{formatearFechaHora(mantencion.fin)}</strong>, hora de
-              Chile. Vuelva a ingresar después de esa hora.
-            </p>
-          </>
-        ) : (
-          <p>Estamos realizando una mantención programada. Vuelva a ingresar más tarde.</p>
-        )}
-      </PaginaDeEstado>
-    </main>
+    <>
+      <FranjaDeLaDemo />
+      <main className="flex min-h-svh items-center justify-center">
+        <PaginaDeEstado icono={Wrench} titulo="La plataforma está en mantención">
+          {mantencion ? (
+            <>
+              <p className="[overflow-wrap:anywhere]">{mantencion.titulo}.</p>
+              <p>
+                Término estimado: <strong>{formatearFechaHora(mantencion.fin)}</strong>, hora de
+                Chile. Vuelva a ingresar después de esa hora.
+              </p>
+            </>
+          ) : (
+            <p>Estamos realizando una mantención programada. Vuelva a ingresar más tarde.</p>
+          )}
+        </PaginaDeEstado>
+      </main>
+    </>
   );
 }

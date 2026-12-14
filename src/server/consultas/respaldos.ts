@@ -153,7 +153,8 @@ async function datosDeLaCarga(
       where: {
         catalogo: { clave: 'TIPO_DOCUMENTAL' },
         activo: true,
-        codigo: { not: 'ARCHIVO_DE_CARGA' },
+        // Los tipos que pone la plataforma no se eligen: los de los lotes y los de los tickets (K.4).
+        codigo: { notIn: ['ARCHIVO_DE_CARGA', 'ADJUNTO_DE_TICKET'] },
       },
       orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
       select: { id: true, nombre: true, codigo: true },
