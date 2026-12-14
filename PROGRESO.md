@@ -4,9 +4,10 @@ Claude Code actualiza este archivo al cerrar cada tarea y al terminar cada sesi�
 
 ## Estado
 
-- **Fase en curso:** 4. Rendición de gastos. Las fases 2 y 3 están cerradas en el equipo y falta desplegarlas; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
-- **Próxima tarea:** T4.5
+- **Fase en curso:** 5. Revisión y aprobación. Las fases 2 a 4 están cerradas en el equipo y falta desplegarlas; la DEMO tiene la fase 1. De la fase 0 quedan el monitor externo (T0.5) y T0.7, de la persona
+- **Próxima tarea:** T5.2
 - **Trabajo en paralelo:** desde el 08/12 avanzan cinco carriles: el 1 en esta copia (fases 4 a 6), el 2 con Soporte (fase 10 y T14.2), el 3 con Reportes y flujos (fase 9 y T5.1), el 4 con Alertas (fase 7 y el reintento de los documentos pendientes) y el 5 con Respaldo, documentos y propuesta (T8.3, T8.1 y el borrador de T16.2). El 09/12 se integraron en `main`, en dos veces y con la autorización de la persona, las tareas cerradas de los cuatro carriles: T10.1 a T10.4; T9.1 a T9.3 y la configuración de flujos de T5.1; T7.1 a T7.3 y el reintento de los documentos pendientes; T8.3 con el bucket, T8.1 y el borrador de T16.2. Siguen: el carril 2 con T14.2 y los adjuntos de los tickets (K.4), y el 5 con la rendición en T8.1 y con T8.2. Desde el cierre de T4.4, el 3 sigue con los reportes H.5, H.8, H.9 y H.10, y el 4 con lo que falta de T7.1 con la rendición enviada y con T6.1. Ver `.claude/rules/trabajo-en-paralelo.md`
+- **GitHub:** desde el 14/12, `main` está al día en https://github.com/franciscodevccp/paquete-giftcard (público, por decisión de la persona). Las ramas `en-proceso` y `en-proceso-carril-5` son fotos sin verificar del trabajo de los carriles, subidas a pedido de la persona (`EN-PROCESO.md`): no se integran ni se despliegan
 - **Último despliegue en la DEMO:** 07/12/2026 15:56 (hora de Chile), commit «T0.5: la semilla corre en cada despliegue de la DEMO» (46df3d7), con la fase 1 completa, en https://demo-giftcard.aeroconce.cl
 - **Bloqueos:** ninguno
 - **Alcance:** 130 requisitos obligatorios y 15 opcionales (93 puntos). La aplicación móvil (O.6) está fuera de alcance.
@@ -47,7 +48,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T4.2 Rendición y gastos · E.1, E.2, E.3
 - [x] T4.3 Respaldos y captura con el teléfono · E.4, E.5, E.6, O.5
 - [x] T4.4 Validación de saldos y envío · E.8, F.1
-- [~] T4.5 Estados, listado e historial de gastos · E.7, E.9
+- [x] T4.5 Estados, listado e historial de gastos · E.7, E.9
 ### Fase 5. Revisión y aprobación (mié 9/12)
 - [~] T5.1 Flujos multinivel · G.1, L.3, J.12
 - [ ] T5.2 Bandeja y decisiones · G.2, G.3, G.4, G.5
@@ -721,7 +722,12 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Carril 4 (T6.1): la pestaña «Saldos» se suma entre «Gastos» y «Documentos» en `seccionesDeLaTarjeta` (`src/components/tarjetas/encabezado-de-tarjeta.tsx`), que ahora recibe `{ conGastos, conDocumentos }`.
   - T14.3: medir la pestaña «Gastos» con el volumen de la prueba (usa el índice (`tarjeta_id`, `estado`) de `gasto`).
   - Las pruebas de extremo a extremo de los gastos de la tarjeta crean en la base local, por corrida y perfil, una unidad bajo el Biobío con su centro, dos personas, una tarjeta entregada, una rendición anulada y otra en borrador, cada una con un gasto.
-- 14/12 · **En proceso:** a pedido de la persona, T4.5 se subió a GitHub antes de cerrarla. El código, la documentación y sus pruebas nuevas están listos (las 3 de integración y la de extremo a extremo pasan en tres perfiles y a 360 píxeles), y faltan `pnpm verificar` completo y el commit que la cierra.
+- 14/12 · A pedido de la persona, T4.5 se subió a GitHub antes de cerrarla («T4.5 (en proceso)», `e650191`) y se cerró después con `pnpm verificar`.
+- 14/12 · Subida a GitHub, a pedido de la persona. El repositorio es público: la persona decidió subirlo así, con el código y el borrador de la propuesta técnica a la vista. Se subieron:
+  - `main`, con los 78 commits que faltaban (desde T0.6) y T4.5.
+  - La rama `en-proceso`, una foto sin verificar: `main` más lo terminado de los carriles 2 (T14.2, los correos de los tickets y K.4) y 5 (T8.1 con las rendiciones), integrado sin correr las pruebas, y lo que dejaron a medias los carriles 3 (H.5, H.8, H.9 y H.10) y 4 (T7.1). Su nota `EN-PROCESO.md` dice qué falta de cada parte.
+  - La rama `en-proceso-carril-5`, con T8.2 tal como estaba en la copia del carril 5, aparte porque choca con los adjuntos de los tickets (K.4).
+  - Las fotos se armaron en una copia temporal, sin tocar las copias de los carriles. No se integran en `main` ni se despliegan: cada carril termina su tarea y el carril 1 la integra como siempre. Las ramas `claude/carril-*` no se subieron.
 
 ## Bitácora de sesiones
 
@@ -736,6 +742,12 @@ Formato:
 - Pendiente: ...
 - Siguiente paso: ...
 ```
+
+### 2026-12-14 · T4.5 y subida a GitHub
+- Hecho: la pestaña «Gastos» de la ficha de la tarjeta (E.7) trae los gastos de todas sus rendiciones, también los quitados o anulados, con su estado y su rendición, búsqueda, filtro por estado, orden, paginación y un total sin los anulados. Los estados «Aceptada», «Observada» y «Rechazada» de la rendición (E.9) quedaron probados en el listado, el filtro y el detalle. Con T4.5 se cierra la fase 4, y la matriz queda con 73 de los 130 obligatorios «Construido». A pedido de la persona se subió todo a GitHub: `main` y las ramas de foto `en-proceso` y `en-proceso-carril-5` (ver «Supuestos»). Se reactivaron los carriles 3 y 4.
+- Verificación: `pnpm verificar` con 950 pruebas, todas aprobadas, con lint y tipos. Hay 3 pruebas nuevas de integración: los estados de la rendición, los gastos de la tarjeta y su alcance por unidad (con una tarjeta que cambia de unidad). La prueba de extremo a extremo nueva (estados del listado y pestaña «Gastos») pasa en tres perfiles y a 360 píxeles. Las demás pruebas de extremo a extremo buscan las pestañas de la ficha por su nombre exacto, así que la pestaña nueva no las afecta.
+- Pendiente: integrar en `main` lo terminado de los carriles 2 y 5 y reactivarlos (el 2 terminó su lista). Docker Desktop se había cerrado el 09/12; la base local se recuperó sola al levantarla. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo, `.env` local, clave de Resend (T0.7), bucket y `RESPALDO_CLAVE`, revisión del borrador de la propuesta y la decisión sobre `fsync`. Las fases 2 a 4 faltan en la DEMO.
+- Siguiente paso: T5.2.
 
 ### 2026-12-09 · T4.4
 - Hecho: validación de saldos y envío a revisión. La tarjeta guarda los totales de sus gastos y los recalcula en cada cambio, y el saldo disponible sale de una sola función (RN-69) en la rendición, el listado, la ficha y la exportación de tarjetas. «Agregar gasto» y «Editar» muestran el saldo y rechazan junto al campo un monto mayor, diciendo el saldo (caso C-05), y «Ajustar monto» no deja el saldo bajo cero. El detalle de la rendición tiene el resumen fijo (monto de la tarjeta, gastos de otras rendiciones, total y saldo disponible) y «Enviar a revisión», parcial o final, que exige un gasto y un respaldo por gasto, elige el flujo de aprobación, copia sus niveles (lo que faltaba de T5.1), deja la rendición «En revisión» en el nivel 1 y genera el comprobante de rendición enviada en PDF. El listado muestra la fecha de envío y el nivel actual. G.1, L.3 y J.12 pasan a «Construido»: la matriz queda con 71 de los 130 obligatorios.
@@ -760,11 +772,3 @@ Formato:
 - Verificación: `pnpm verificar` con 725 pruebas (31 nuevas de integración: crear, gastos del borrador, anulación, permiso y alcance de cada acción, RN-06 y RN-33, consultas y restricciones de la base). La prueba de extremo a extremo de la rendición pasa en tres perfiles y a 360 píxeles. `pnpm build` y `pnpm construir:trabajos` pasan; el primer intento de `pnpm build` falló al copiar la salida autónoma (Windows rechazó un enlace simbólico, EPERM) y pasó al repetirlo. Un `pnpm verificar` anterior, corrido a la vez que Playwright y dos carriles, tuvo 6 pruebas agotadas por tiempo, que pasaron solas.
 - Pendiente: E.4 a E.6 con T4.3, el saldo y el envío con T4.4 (E.8, F.1), y E.7 y E.9 con T4.5. Esperan la autorización de la persona para integrarse: T10.2, la configuración de flujos de T5.1, T7.3 con el reintento de los documentos pendientes, y T8.3 con T8.1. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local; las fases 2 a 4 faltan en la DEMO, y los commits de T0.6 en adelante no están en GitHub.
 - Siguiente paso: T4.3.
-
-### 2026-12-09 · T4.1 e integración de los carriles
-- Hecho: almacén de documentos. La carga de un documento en una tarjeta (`POST /api/documentos`) acepta JPEG, PNG, WebP y PDF según su contenido, rechaza un ejecutable renombrado como imagen, guarda las fotos derechas y sin metadatos, con su huella SHA-256 y una clave aleatoria, y deja su evento. La vista previa y la descarga (`GET /api/documentos/[id]`, con `?vista` para la vista previa) pasan por la plataforma con permiso, alcance y bitácora: un usuario de otra región recibe «no encontrado» aunque conozca la dirección. `Documento` suma las versiones, el estado y el vínculo a la tarjeta, y el almacén, el adaptador de Google Cloud Storage. Si una operación no se confirma, el archivo que alcanzó a guardar se borra.
-- Verificación: `pnpm verificar` con 557 pruebas (32 nuevas: la preparación de los archivos, con el ejecutable, la foto HEIC, los 64 megapíxeles y los metadatos; los dos adaptadores; la carga, la vista previa y la descarga con permiso, alcance, huella y bitácora; las restricciones de las versiones, y el deshacer del cliente de acciones). `pnpm build` y `pnpm construir:trabajos` pasan, y la salida autónoma lleva la biblioteca de Google y `sharp`. Pruebas de extremo a extremo de documentos: 2 nuevas, que pasan en tres perfiles, con una factura de 10 MB que llega entera y una carga de 21 MB que se rechaza antes de leerla.
-- Pendiente: E.4, E.5, I.5 e I.7 siguen «Pendiente» hasta las pantallas de T4.3 y T8.1. La tarea que reintenta los documentos pendientes espera la integración de los carriles 4 y 5. Las ramas de los carriles tienen tareas cerradas (T10.1; T9.1 a T9.3; T7.1 y T7.2; T8.3 y el borrador de T16.2) y esperan la autorización de la persona para integrarlas en `main`. Lo de la persona no cambia: pruebas con sesión contra la DEMO, monitor externo y `.env` local, y al desplegar la fase 4, el límite de nginx para subir documentos. Los commits de T0.6 en adelante no están en GitHub, y las fases 2 y 3 faltan en la DEMO.
-- Integración: con la autorización de la persona, se integraron en `main` las tareas cerradas de los cuatro carriles, solo en el equipo: el 5 (T8.3 y el borrador de T16.2, `77bfa24`), el 3 (T9.1 a T9.3, `90dc4b2`), el 4 (T7.1 y T7.2, `5fbf123`) y el 2 (T10.1, `e6b18c3`). Los conflictos fueron agregados en paralelo en los mismos lugares (notas, esquema, etiquetas de la bitácora y preparación de las pruebas de extremo a extremo), y se conservaron los dos lados. Se aplicaron las migraciones de tickets y de alertas a las dos bases, sin deriva con el esquema. Se precisaron dos reglas comunes que pidió el carril 3 (`docs/03`, «Regla central», y `docs/05`, sección 10) y se sumó `docs/oferta/` a `CLAUDE.md`. Los carriles 3 y 5 recibieron T5.1 y T8.1, y el 4, el reintento periódico de los documentos pendientes, todo sin rendiciones. La matriz pasa de 31 a 46 obligatorios «Construido».
-- Verificación de la integración: `pnpm verificar` con 694 pruebas, 693 aprobadas y 1 fallida por tiempo, mientras los cuatro carriles recién reactivados corrían sus propias pruebas: el volumen de los reportes (H.1 H.2 H.3) tardó 22 s en un caso con plazo de 5 s. Al repetir el archivo solo pasaron sus 17 pruebas en 35 s. El equipo se reinició a media integración; la base local volvió con `pnpm db:levantar` y los cuatro carriles se reactivaron.
-- Siguiente paso: T4.2.
