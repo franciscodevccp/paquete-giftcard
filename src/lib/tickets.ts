@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { esquemaDeCarga } from './documentos';
 import type { TonoDeEstado } from './estados';
 import { motivoEscrito } from './estados-de-tarjeta';
 import { formatearEntero } from './formato';
@@ -247,4 +248,24 @@ export const NOMBRES_DE_ACCIONES: Record<AccionDeTicket, string> = {
 export function rutasQueContienen(ruta: string): string[] {
   const partes = ruta.split('/').filter((parte) => parte !== '');
   return partes.map((_, indice) => `/${partes.slice(0, indice + 1).join('/')}/`);
+}
+
+/**
+ * Un adjunto de un ticket (K.4; supuestos de K.4 en docs/05-reglas-de-negocio.md, sección 9): el
+ * archivo, el ticket y cómo llegó, con las reglas del archivo de un documento. El tipo de documento
+ * lo pone la plataforma: «Adjunto de ticket».
+ */
+export const esquemaDeAdjuntoDeTicket = z.object({
+  archivo: esquemaDeCarga.shape.archivo,
+  vinculo: z.literal('TICKET', { error: 'Falta el ticket.' }),
+  vinculoId: z.uuid('Falta el ticket.'),
+  origen: esquemaDeCarga.shape.origen,
+  giro: esquemaDeCarga.shape.giro,
+});
+
+export type AdjuntoDeTicket = z.output<typeof esquemaDeAdjuntoDeTicket>;
+
+/** Un ticket admite adjuntos mientras no está cerrado (K.4). */
+export function admiteAdjuntos(estado: string): boolean {
+  return estado !== 'CERRADO';
 }

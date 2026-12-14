@@ -1,0 +1,14 @@
+# Reinicio diario de los datos de la DEMO (docs/operacion/reinicio-diario.md). Lo activa cada día
+# giftcard-reinicio.timer. El despliegue lo instala en /etc/systemd/system, junto con el temporizador.
+[Unit]
+Description=Reinicio diario de los datos de la DEMO de la plataforma Gift Card
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /srv/giftcard/reiniciar-demo.sh
+# Armar la base nueva toma lo que tarde la semilla. Si pasa de una hora, systemd lo detiene, y el
+# script tiene hasta 5 minutos para dejar la DEMO atendiendo y anotar el resultado.
+TimeoutStartSec=1h
+TimeoutStopSec=5min

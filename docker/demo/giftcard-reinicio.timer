@@ -1,0 +1,13 @@
+# Reinicio diario de los datos de la DEMO a las 03:00 de Chile (docs/09-datos-demo.md, «Reinicio
+# diario»). Si a esa hora el servidor estaba apagado, no corre al encenderlo: un reinicio a otra hora
+# podría caer en medio de una evaluación. El despliegue lo instala en /etc/systemd/system, junto con
+# giftcard-reinicio.service.
+[Unit]
+Description=Reinicio diario de los datos de la DEMO, a las 03:00 de Chile
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 America/Santiago
+Persistent=false
+
+[Install]
+WantedBy=timers.target

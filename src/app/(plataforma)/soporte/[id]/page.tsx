@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { AccionesDelTicket } from '@/components/soporte/acciones-del-ticket';
+import { AdjuntosDelTicket } from '@/components/soporte/adjuntos-del-ticket';
 import { EncabezadoDeTicket } from '@/components/soporte/encabezado-de-ticket';
 import { HistorialDeAtencion } from '@/components/soporte/historial-de-atencion';
 import { PlazosDelTicket } from '@/components/soporte/plazos-del-ticket';
@@ -15,9 +16,9 @@ export const metadata: Metadata = { title: 'Ticket' };
 const DATO = 'min-w-0 [overflow-wrap:anywhere]';
 
 /**
- * Detalle de un ticket (K.3 a K.7, K.9 a K.13; RN-115 a RN-121): título, estado, nivel, categoría,
- * quién lo registró y desde qué unidad, su responsable, los vencimientos de respuesta y de solución
- * con su cumplimiento, la descripción y el historial de atención y cierre.
+ * Detalle de un ticket (K.3 a K.13; RN-115 a RN-121): título, estado, nivel, categoría, quién lo
+ * registró y desde qué unidad, su responsable, los vencimientos de respuesta y de solución con su
+ * cumplimiento, la descripción, los adjuntos (K.4) y el historial de atención y cierre.
  * Quien lo registró lo comenta y lo reabre; soporte lo responde, lo asigna, lo reclasifica, lo
  * resuelve y lo cierra. Lo ve quien lo registró y soporte con su alcance; para los demás no existe.
  */
@@ -128,6 +129,16 @@ export default async function DetalleDelTicket({ params }: { params: Promise<{ i
         </h2>
         <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{ticket.descripcion}</p>
       </section>
+
+      <AdjuntosDelTicket
+        // La versión en la clave rehace la sección después de cada adjunto.
+        key={ticket.version}
+        ticketId={ticket.id}
+        adjuntos={ticket.adjuntos}
+        puedeAdjuntar={ticket.puedeAdjuntar}
+        puedeAbrirAdjuntos={ticket.puedeAbrirAdjuntos}
+        tamanoMaximoMb={ticket.tamanoMaximoMb}
+      />
 
       <div className="max-w-4xl">
         <HistorialDeAtencion eventos={ticket.historial} />

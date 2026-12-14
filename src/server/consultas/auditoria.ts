@@ -621,7 +621,18 @@ export async function historialDeTicket(
 ) {
   const ticket = await buscarTicketVisible(usuario, id);
   if (!ticket) return null;
-  const eventos = await historialDe([{ tipo: 'Ticket', ids: [ticket.id] }], parametros);
+  // Con los eventos de sus adjuntos (K.4): quién los adjuntó, los vio y los descargó.
+  const adjuntos = await db.documento.findMany({
+    where: { ticketId: ticket.id },
+    select: { id: true },
+  });
+  const eventos = await historialDe(
+    [
+      { tipo: 'Ticket', ids: [ticket.id] },
+      { tipo: 'Documento', ids: adjuntos.map((adjunto) => adjunto.id) },
+    ],
+    parametros,
+  );
   return { registro: ticket, ...eventos };
 }
 

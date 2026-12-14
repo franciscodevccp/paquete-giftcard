@@ -22,12 +22,15 @@ import {
   opcionesDeLosListadosDeTickets,
 } from '@/server/consultas/tickets';
 import { reemplazarCorreo } from '@/server/correo';
+import { enviarCorreosPendientes } from '@/server/correo/bandeja';
+import { reemplazarLimitesDeCorreo } from '@/server/correo/limites';
 import { crearCorreoEnMemoria } from '@/server/correo/memoria';
 import { db } from '@/server/db';
 import { ErrorSinPermiso, type ResultadoDeAccion } from '@/server/errores';
 import type { ClaveDePermiso } from '@/server/permisos/catalogo';
 import { cargarContexto } from '@/server/permisos/contexto';
 import { crearRegistro } from '@/server/registro';
+import { encolarCorreosDelCambio } from '@/server/servicios/correos-de-tickets';
 import { asignarRolDeSistema, crearRolesDeSistema } from '@/server/servicios/roles';
 import { registrarTicket } from '@/server/servicios/tickets';
 import { crearEstructuraBase } from '@/server/servicios/unidades';
@@ -120,6 +123,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   reemplazarCorreo(undefined);
+  reemplazarLimitesDeCorreo(undefined);
   vi.useRealTimers();
 });
 
@@ -212,6 +216,11 @@ function accionesComo(quien: Persona | ContextoDeUsuario) {
   };
 }
 
+/** Los correos que una acción dejó en cola para enviarlos al confirmar (K.2), uno por destinatario. */
+function correosEnCola(cantidad: number): unknown[] {
+  return Array.from({ length: cantidad }, () => expect.any(String));
+}
+
 function datos<T>(resultado: ResultadoDeAccion<T>): T {
   if (!resultado.ok) {
     throw new Error(`Acción rechazada: ${resultado.error.tipo} ${JSON.stringify(resultado.error)}`);
@@ -280,6 +289,7 @@ describe('K.4 registro de incidencias', () => {
       id: expect.any(String),
       folio: 'TKT-2026-000001',
       cambio: 'Se registró el ticket.',
+      correos: correosEnCola(1),
     });
 
     expect(await db.ticket.findUniqueOrThrow({ where: { id: registrado.id } })).toMatchObject({
@@ -379,6 +389,10 @@ describe('K.4 registro de incidencias', () => {
           cambios: [],
         },
       ],
+      adjuntos: [],
+      puedeAdjuntar: true,
+      puedeAbrirAdjuntos: true,
+      tamanoMaximoMb: 10,
     });
   });
 
@@ -474,8 +488,11 @@ describe('K.4 registro de incidencias', () => {
   test('K.4 un caso preparado de la DEMO conserva su folio fijo, y la numeración sigue igual', async () => {
     const conFolioFijo = clienteComo(ana)({
       ...accionesDeSoporte.registrarTicket,
-      servicio: (entrada, ctx) =>
-        registrarTicket(entrada, ctx, new Date(), { folio: 'TKT-DEMO-0001' }),
+      servicio: async (entrada, ctx) =>
+        encolarCorreosDelCambio(
+          await registrarTicket(entrada, ctx, new Date(), { folio: 'TKT-DEMO-0001' }),
+          ctx,
+        ),
     });
     const preparado = datos(
       await conFolioFijo({
@@ -648,6 +665,7 @@ describe('K.6 asignación del responsable', () => {
       id: ticket.id,
       folio: 'TKT-2026-000001',
       cambio: 'Técnica del Biobío quedó como responsable del ticket.',
+      correos: correosEnCola(2),
     });
     // La responsable actual ya no se ofrece.
     const conResponsable = await detalle(mesa, ticket.id);
@@ -824,7 +842,12 @@ describe('K.5 respuestas y comentarios', () => {
           estado: 'EN_ESPERA_USUARIO',
         }),
       ),
-    ).toEqual({ id: ticket.id, folio: ticket.folio, cambio: 'Soporte respondió el ticket.' });
+    ).toEqual({
+      id: ticket.id,
+      folio: ticket.folio,
+      cambio: 'Soporte respondió el ticket.',
+      correos: correosEnCola(2),
+    });
     // Quien responde un ticket sin responsable queda a cargo.
     expect(await detalle(ana, ticket.id)).toMatchObject({
       estado: EN_ESPERA,
@@ -845,6 +868,7 @@ describe('K.5 respuestas y comentarios', () => {
       id: ticket.id,
       folio: ticket.folio,
       cambio: 'Quien registró el ticket agregó un comentario.',
+      correos: correosEnCola(2),
     });
 
     avanzar(3);
@@ -969,6 +993,7 @@ describe('K.9 reclasificación del nivel', () => {
       id: ticket.id,
       folio: ticket.folio,
       cambio: 'Soporte reclasificó el ticket de nivel Alto a Crítico.',
+      correos: correosEnCola(1),
     });
 
     const final = await detalle(ana, ticket.id);
@@ -1061,7 +1086,12 @@ describe('K.7 resolución, reapertura y cierre', () => {
           solucion: SOLUCION,
         }),
       ),
-    ).toEqual({ id: ticket.id, folio: ticket.folio, cambio: 'Soporte resolvió el ticket.' });
+    ).toEqual({
+      id: ticket.id,
+      folio: ticket.folio,
+      cambio: 'Soporte resolvió el ticket.',
+      correos: correosEnCola(2),
+    });
     expect(await detalle(ana, ticket.id)).toMatchObject({
       estado: RESUELTO,
       responsable: 'Técnica del Biobío',
@@ -1084,6 +1114,7 @@ describe('K.7 resolución, reapertura y cierre', () => {
       id: ticket.id,
       folio: ticket.folio,
       cambio: 'Quien registró el ticket lo reabrió.',
+      correos: correosEnCola(2),
     });
     expect(await detalle(ana, ticket.id)).toMatchObject({
       estado: EN_ATENCION,
@@ -1106,6 +1137,7 @@ describe('K.7 resolución, reapertura y cierre', () => {
       id: ticket.id,
       folio: ticket.folio,
       cambio: 'Soporte cerró el ticket.',
+      correos: correosEnCola(2),
     });
 
     const final = await detalle(ana, ticket.id);
@@ -1335,6 +1367,28 @@ describe('K.2 avisos por correo', () => {
     expect(alRegistrar?.texto).toContain('Responsable: Sin asignar');
     expect(alRegistrar?.texto).toContain(`/soporte/${ticket.id}`);
     expect(alRegistrar?.texto).toContain('soporte@ejemplo.cl');
+    // Pasa por la bandeja de salida (O.14): queda «Enviado», con su plantilla y la cuenta destinataria,
+    // y viaja con su identificador como clave de idempotencia.
+    const [enLaBandeja] = await db.correoEnviado.findMany({
+      select: {
+        id: true,
+        destinatario: true,
+        usuarioId: true,
+        plantilla: true,
+        estado: true,
+        alertaId: true,
+        intentos: true,
+      },
+    });
+    expect(enLaBandeja).toEqual({
+      id: alRegistrar?.claveDeIdempotencia,
+      destinatario: 'ana@ejemplo.cl',
+      usuarioId: ana.id,
+      plantilla: 'CAMBIO_DE_TICKET',
+      estado: 'ENVIADO',
+      alertaId: null,
+      intentos: 1,
+    });
 
     buzon.enviados.length = 0;
     avanzar(1);
@@ -1395,6 +1449,15 @@ describe('K.2 avisos por correo', () => {
       await accionesComo(tecnica).resolver({ ticketId: ticket.id, version: 2, solucion: SOLUCION }),
     );
     expect(buzon.enviados.map(({ para }) => para)).toEqual(['tecnica@ejemplo.cl']);
+
+    // Los ocho correos quedaron en la bandeja, enviados: tres a Ana, antes de desactivar su cuenta.
+    expect(
+      await db.correoEnviado.groupBy({
+        by: ['plantilla', 'estado'],
+        _count: { _all: true },
+      }),
+    ).toEqual([{ plantilla: 'CAMBIO_DE_TICKET', estado: 'ENVIADO', _count: { _all: 8 } }]);
+    expect(await db.correoEnviado.count({ where: { usuarioId: ana.id } })).toBe(3);
   });
 
   test('K.2 si el correo falla, el cambio del ticket igual queda registrado', async () => {
@@ -1410,6 +1473,104 @@ describe('K.2 avisos por correo', () => {
       estado: 'EN_ATENCION',
       responsableId: mesa.id,
     });
+
+    // Los correos quedan en la bandeja, en cola con su error, y la tarea `correo.enviar` los envía
+    // cuando el proveedor vuelve a responder (O.14).
+    const enCola = await db.correoEnviado.findMany({
+      select: { destinatario: true, estado: true, error: true, intentos: true },
+    });
+    expect(enCola.map(({ destinatario }) => destinatario).sort()).toEqual([
+      'ana@ejemplo.cl',
+      'ana@ejemplo.cl',
+      'mesa@ejemplo.cl',
+    ]);
+    for (const correo of enCola) {
+      expect(correo).toMatchObject({
+        estado: 'EN_COLA',
+        error: 'Error inesperado al enviar el correo.',
+        intentos: 1,
+      });
+    }
+    reemplazarCorreo(buzon);
+    expect(await enviarCorreosPendientes(avanzar(2))).toEqual({
+      enviados: 3,
+      errores: 0,
+      enCola: 0,
+    });
+    expect(buzon.enviados).toHaveLength(3);
+    expect(await db.correoEnviado.count({ where: { estado: 'ENVIADO', intentos: 2 } })).toBe(3);
+  });
+
+  test('K.2 O.14 en la DEMO, los correos de los tickets respetan los dominios permitidos y el tope diario, y el ticket cambia igual', async () => {
+    reemplazarLimitesDeCorreo({ dominiosPermitidos: ['ejemplo.cl'], topeDiario: 2 });
+    const carla = await persona(
+      'Carla Soto',
+      'carla@otra-institucion.cl',
+      r08,
+      'Responsable de rendición',
+    );
+    const ticket = await registrar(carla);
+    avanzar(1);
+    datos(
+      await accionesComo(mesa).asignar({
+        ticketId: ticket.id,
+        version: 0,
+        responsableId: tecnica.id,
+      }),
+    );
+    avanzar(2);
+    datos(
+      await accionesComo(tecnica).responder({
+        ticketId: ticket.id,
+        contenido: '¿Desde qué navegador intenta descargar?',
+        estado: 'EN_ESPERA_USUARIO',
+      }),
+    );
+    avanzar(3);
+    datos(await accionesComo(carla).comentar({ ticketId: ticket.id, contenido: 'Desde Firefox.' }));
+
+    // El ticket cambió en cada paso, aunque varios correos no salieron.
+    expect(await db.ticket.findUniqueOrThrow({ where: { id: ticket.id } })).toMatchObject({
+      estado: 'EN_ATENCION',
+      responsableId: tecnica.id,
+    });
+    // Solo los dos primeros correos a la técnica salieron: Carla no es de un dominio permitido, y el
+    // tercero de la técnica pasaba el tope del día.
+    expect(buzon.enviados.map(({ para }) => para)).toEqual([
+      'tecnica@ejemplo.cl',
+      'tecnica@ejemplo.cl',
+    ]);
+    const bandeja = await db.correoEnviado.findMany({
+      orderBy: [{ creadoEn: 'asc' }, { destinatario: 'asc' }],
+      select: { destinatario: true, plantilla: true, estado: true, error: true, intentos: true },
+    });
+    const dominio = 'En la DEMO solo se envían correos a los dominios permitidos: ejemplo.cl.';
+    const bloqueado = (destinatario: string, error: string) => ({
+      destinatario,
+      plantilla: 'CAMBIO_DE_TICKET',
+      estado: 'BLOQUEADO_DEMO',
+      error,
+      intentos: 0,
+    });
+    const enviado = (destinatario: string) => ({
+      destinatario,
+      plantilla: 'CAMBIO_DE_TICKET',
+      estado: 'ENVIADO',
+      error: null,
+      intentos: 1,
+    });
+    expect(bandeja).toEqual([
+      bloqueado('carla@otra-institucion.cl', dominio),
+      bloqueado('carla@otra-institucion.cl', dominio),
+      enviado('tecnica@ejemplo.cl'),
+      bloqueado('carla@otra-institucion.cl', dominio),
+      enviado('tecnica@ejemplo.cl'),
+      bloqueado('carla@otra-institucion.cl', dominio),
+      bloqueado(
+        'tecnica@ejemplo.cl',
+        'En la DEMO se envían hasta 2 correos por día, y hoy ya se alcanzó el tope.',
+      ),
+    ]);
   });
 
   test('K.2 K.8 «Mis tickets» muestra el horario de atención de la mesa de ayuda, que sale de los parámetros', async () => {

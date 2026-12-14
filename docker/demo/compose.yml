@@ -6,6 +6,9 @@
 #   de la base.
 # - RESPALDO_CLAVE: clave con que se cifran los respaldos de la base (docs/operacion/respaldo.md). La
 #   genera el despliegue y la recibe solo el servicio `respaldo`.
+# - BASE_DE_DATOS: base en que trabajan `migraciones`, `semilla` y `reinicio`. No va en .env: el
+#   reinicio diario la fija en giftcard_siguiente para armar la base nueva
+#   (docs/operacion/reinicio-diario.md). Si falta, es giftcard.
 # La configuración de la aplicación está en /srv/giftcard/aplicacion.env. El proceso de trabajos usa
 # la misma, más su propia conexión a las colas. La semilla usa además /srv/giftcard/semilla.env.
 #
@@ -37,7 +40,7 @@ services:
     image: giftcard-demo-migraciones:${VERSION:?falta VERSION en .env}
     profiles: ['migraciones']
     environment:
-      DATABASE_URL_MIGRACIONES: postgresql://giftcard_migraciones:${GIFTCARD_MIGRACIONES_CLAVE}@db:5432/giftcard
+      DATABASE_URL_MIGRACIONES: postgresql://giftcard_migraciones:${GIFTCARD_MIGRACIONES_CLAVE}@db:5432/${BASE_DE_DATOS:-giftcard}
     depends_on:
       db:
         condition: service_healthy
@@ -52,7 +55,7 @@ services:
     env_file: [aplicacion.env, semilla.env]
     environment:
       ENTORNO: demo
-      DATABASE_URL_MIGRACIONES: postgresql://giftcard_migraciones:${GIFTCARD_MIGRACIONES_CLAVE}@db:5432/giftcard
+      DATABASE_URL_MIGRACIONES: postgresql://giftcard_migraciones:${GIFTCARD_MIGRACIONES_CLAVE}@db:5432/${BASE_DE_DATOS:-giftcard}
     depends_on:
       db:
         condition: service_healthy
@@ -82,6 +85,30 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     mem_limit: 1g
+
+  # Reinicio diario de la DEMO (T14.2; docs/operacion/reinicio-diario.md). No queda corriendo: lo
+  # ejecuta reiniciar-demo.sh, primero con BASE_DE_DATOS=giftcard_siguiente para comprobar que las
+  # cuentas de demostración de la base nueva ingresan (`comprobar`), y después del cambio para borrar
+  # del almacén los archivos que la base nueva no usa y registrar el reinicio (`cerrar`). Usa la
+  # imagen de la semilla, que trae el código fuente, y el usuario de la aplicación. semilla.env trae
+  # las contraseñas de las cuentas de demostración, para comprobarlas.
+  reinicio:
+    image: giftcard-demo-semilla:${VERSION:?falta VERSION en .env}
+    profiles: ['reinicio']
+    entrypoint: ['pnpm', 'reinicio-demo']
+    env_file: [aplicacion.env, semilla.env]
+    environment:
+      ENTORNO: demo
+      DATABASE_URL: postgresql://giftcard_app:${GIFTCARD_APP_CLAVE:?falta GIFTCARD_APP_CLAVE en .env}@db:5432/${BASE_DE_DATOS:-giftcard}
+    volumes:
+      - almacen:/datos/almacen
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 512m
 
   app:
     image: giftcard-demo:${VERSION:?falta VERSION en .env}

@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { ErrorDeIngresoRechazado, ErrorDeValidacion, ErrorLimiteExcedido } from '@/server/errores';
 import { crearLimitadorDeFallos, LIMITES } from '@/server/limites';
 import { cerrarSesionesVencidas } from '@/server/servicios/sesiones';
+import { marcarComoCuentaDemo } from '@/server/servicios/usuarios';
 
 import { clienteDueno, desconectarDueno, limpiarBase } from './utilidades/base';
 import { crearUsuarioDePrueba } from './utilidades/usuarios';
@@ -190,6 +191,38 @@ describe('B.3 registro y control de accesos', () => {
     const desbloqueado = await db.user.findUniqueOrThrow({ where: { id: usuarioId } });
     expect(desbloqueado).toMatchObject({ intentosFallidos: 0, bloqueadoHasta: null });
     expect(desbloqueado.ultimoAccesoEn).toEqual(minutos(15));
+  });
+
+  test('B.3 B.8 una cuenta de demostración no se bloquea por intentos fallidos, pero sus fallos quedan registrados y cuentan para el límite por IP', async () => {
+    await db.$transaction((tx) => marcarComoCuentaDemo(tx, usuarioId));
+    // Un mismo límite por IP para todos los intentos de la prueba.
+    const contexto = contextoDeIngreso();
+    const fallarConLaIp = async (veces: number) => {
+      for (let i = 0; i < veces; i++) {
+        await expect(
+          ingresar({ correo: CORREO, clave: 'clave-incorrecta-larga' }, contexto),
+        ).rejects.toThrow(ErrorDeIngresoRechazado);
+      }
+    };
+
+    await fallarConLaIp(6);
+    expect(await db.user.findUniqueOrThrow({ where: { id: usuarioId } })).toMatchObject({
+      intentosFallidos: 0,
+      bloqueadoHasta: null,
+    });
+    expect((await registros()).map((fila) => [fila.evento, fila.usuarioId, fila.detalle])).toEqual(
+      Array.from({ length: 6 }, () => ['INGRESO_FALLIDO', usuarioId, { motivo: 'CREDENCIALES' }]),
+    );
+    // Con la contraseña correcta entra en el acto: nadie la dejó bloqueada.
+    await expect(ingresar({ correo: CORREO, clave: CLAVE }, contexto)).resolves.toMatchObject({
+      usuarioId,
+    });
+
+    // Al décimo fallo desde la misma IP, la IP queda limitada, aunque la contraseña sea correcta.
+    await fallarConLaIp(4);
+    await expect(ingresar({ correo: CORREO, clave: CLAVE }, contexto)).rejects.toThrow(
+      ErrorLimiteExcedido,
+    );
   });
 
   test('B.3 RN-112 un ingreso correcto vuelve a cero los intentos fallidos', async () => {
