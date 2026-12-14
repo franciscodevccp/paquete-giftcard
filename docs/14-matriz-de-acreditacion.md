@@ -24,7 +24,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | B. Administración de usuarios y seguridad | 8 | 0 | 8 | 0 |
 | C. Administración de tarjetas Gift Card | 9 | 0 | 9 | 0 |
 | D. Asignación y entrega | 6 | 0 | 6 | 0 |
-| E. Rendición electrónica de gastos | 9 | 2 | 7 | 0 |
+| E. Rendición electrónica de gastos | 9 | 0 | 9 | 0 |
 | F. Gestión de saldos y reintegros | 7 | 7 | 0 | 0 |
 | G. Flujo de revisión y aprobación | 8 | 7 | 1 | 0 |
 | H. Reportabilidad y gestión ejecutiva | 13 | 8 | 5 | 0 |
@@ -32,7 +32,7 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | J. Crecimiento y escalabilidad | 13 | 10 | 3 | 0 |
 | K. Soporte técnico y niveles de servicio (SLA) | 27 | 4 | 23 | 0 |
 | L. Implementación y capacitación | 18 | 13 | 5 | 0 |
-| **Obligatorios** | **130** | **59** | **71** | **0** |
+| **Obligatorios** | **130** | **57** | **73** | **0** |
 | Opcionales ofrecidas | 15 | 13 | 2 | 0 |
 
 ## A. Requisitos generales
@@ -91,9 +91,9 @@ Una fila por requisito. Dice qué tarea lo construye, en qué bloque del video a
 | E.4 | Incorporación de documentos de respaldo | Funcional | T4.1, T4.3 | 8 | Construido | «Adjuntar respaldos» en la página de cada gasto, `/rendiciones/[id]/gastos/[gastoId]`, y los respaldos generales en la pestaña «Documentos», `/rendiciones/[id]/documentos` (llegan a la DEMO al cerrar la fase 4) | |
 | E.5 | Incorporación de boletas, facturas, comprobantes u otros antecedentes | Funcional | T4.1, T4.3 | 8 | Construido | «Tipo de documento» de cada respaldo (boleta, factura, comprobante u otro antecedente), con fotos JPEG, PNG o WebP o archivos PDF, en `/rendiciones/[id]/gastos/[gastoId]` (llega a la DEMO al cerrar la fase 4) | |
 | E.6 | Asociación de múltiples respaldos a una misma rendición | Funcional | T4.3 | 8 | Construido | La lista «Respaldos» de cada gasto y de la pestaña «Documentos» de `/rendiciones/[id]`, con «Vista previa» de cada uno (llega a la DEMO al cerrar la fase 4) | |
-| E.7 | Consulta del historial completo de gastos asociados a una tarjeta | Funcional | T4.5 | 6 | Pendiente | | |
+| E.7 | Consulta del historial completo de gastos asociados a una tarjeta | Funcional | T4.5 | 6 | Construido | `/tarjetas/[id]/gastos`: pestaña «Gastos» de la ficha, con los gastos de todas las rendiciones de la tarjeta, su estado y su rendición (llega a la DEMO al cerrar la fase 4) | |
 | E.8 | Validación automática de saldos disponibles y montos rendidos | Funcional | T4.4 | 9 | Construido | El resumen fijo de `/rendiciones/[id]` (monto de la tarjeta, total de gastos y saldo disponible), el saldo en «Agregar gasto» y «Editar», que rechaza junto al campo un monto mayor que el saldo y lo informa, y «Enviar a revisión», parcial o final, con el comprobante de rendición enviada; el saldo disponible también en el listado y la ficha de la tarjeta (llegan a la DEMO al cerrar la fase 4) | |
-| E.9 | Administración de estados de rendición: aceptada, observada y rechazada | Funcional | T4.5 | 6 | Pendiente | | |
+| E.9 | Administración de estados de rendición: aceptada, observada y rechazada | Funcional | T4.5 | 6 | Construido | `/rendiciones`: filtro «Estado» con «Aceptada», «Observada» y «Rechazada», y el estado en el listado y en `/rendiciones/[id]`; las decisiones que llevan a esos estados llegan con T5.2 y T5.3 (llega a la DEMO al cerrar la fase 4) | |
 
 ## F. Gestión de saldos y reintegros
 

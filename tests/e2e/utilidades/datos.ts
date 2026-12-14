@@ -274,6 +274,24 @@ export function prepararRespaldosDePrueba(sufijo: string, clave: string) {
 }
 
 /**
+ * Prepara la prueba de los gastos de la tarjeta (T4.5): lo de la rendición de gastos y, a nombre de
+ * la responsable, una rendición anulada con un gasto de $12.500 («Almuerzo de la salida al museo») y
+ * otra en borrador con uno de $18.990 («Colaciones para la salida al parque»).
+ */
+export function prepararGastosDeTarjetaDePrueba(sufijo: string, clave: string) {
+  const creados = JSON.parse(preparar(['gastos-de-tarjeta', sufijo, clave])) as {
+    tarjetaId: string;
+    tarjeta: string;
+    anulada: string;
+    borrador: string;
+  };
+  return {
+    ...creados,
+    correoDeLaResponsable: `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`,
+  };
+}
+
+/**
  * La tarjeta `E2Y-<sufijo>` de una unidad propia de la prueba bajo el Biobío, asignada por la cuenta
  * con el servicio real y con el comprobante de su asignación ya generado, para el repositorio de
  * documentos (T8.1). Devuelve los datos de la tarjeta y de la asignación y el id del tipo «Boleta».

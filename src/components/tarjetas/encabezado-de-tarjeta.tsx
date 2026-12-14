@@ -9,15 +9,19 @@ import { obtenerContextoDeUsuario } from '@/server/sesion';
 import { AccionesDeTarjeta } from './acciones-de-tarjeta';
 
 /**
- * Pestañas de la ficha de la tarjeta (docs/06-modulos-y-pantallas.md, `/tarjetas/[id]`). «Documentos»
- * (T8.1), a quien tiene `documentos.ver`.
+ * Pestañas de la ficha de la tarjeta (docs/06-modulos-y-pantallas.md, `/tarjetas/[id]`). «Gastos»
+ * (E.7, T4.5), a quien tiene `rendiciones.ver`, y «Documentos» (T8.1), a quien tiene `documentos.ver`.
  */
-function seccionesDeLaTarjeta(id: string, conDocumentos: boolean): Seccion[] {
+function seccionesDeLaTarjeta(
+  id: string,
+  { conGastos, conDocumentos }: { conGastos: boolean; conDocumentos: boolean },
+): Seccion[] {
   return [
     { titulo: 'Resumen', href: `/tarjetas/${id}` },
     { titulo: 'Trazabilidad', href: `/tarjetas/${id}/trazabilidad` },
     { titulo: 'Historial de movimientos', href: `/tarjetas/${id}/movimientos` },
     { titulo: 'Cadena de custodia', href: `/tarjetas/${id}/custodia` },
+    ...(conGastos ? [{ titulo: 'Gastos', href: `/tarjetas/${id}/gastos` }] : []),
     ...(conDocumentos ? [{ titulo: 'Documentos', href: `/tarjetas/${id}/documentos` }] : []),
     { titulo: 'Historial', href: `/tarjetas/${id}/historial` },
   ];
@@ -37,6 +41,7 @@ export async function EncabezadoDeTarjeta({
   actual: string;
 }) {
   const usuario = await obtenerContextoDeUsuario();
+  const conGastos = usuario !== null && tienePermiso(usuario, 'rendiciones.ver');
   const conDocumentos = usuario !== null && tienePermiso(usuario, 'documentos.ver');
   return (
     <div className="space-y-6">
@@ -83,7 +88,7 @@ export async function EncabezadoDeTarjeta({
 
       <NavegacionDeSecciones
         etiqueta="Secciones de la ficha"
-        secciones={seccionesDeLaTarjeta(ficha.id, conDocumentos)}
+        secciones={seccionesDeLaTarjeta(ficha.id, { conGastos, conDocumentos })}
         actual={actual}
       />
     </div>

@@ -79,7 +79,11 @@ import { randomBytes } from 'node:crypto';
 
 import { esquemaDeAsignacion, esquemaDeEntrega } from '../../../src/lib/asignaciones';
 import { diaEnChileComoFecha } from '../../../src/lib/fechas';
-import { esquemaDeGastoNuevo, esquemaDeRendicionNueva } from '../../../src/lib/rendiciones';
+import {
+  esquemaDeAnulacionDeRendicion,
+  esquemaDeGastoNuevo,
+  esquemaDeRendicionNueva,
+} from '../../../src/lib/rendiciones';
 import { esquemaDeTicket, NIVELES_DE_TICKET, type NivelDeTicket } from '../../../src/lib/tickets';
 import { rutaHija } from '../../../src/lib/unidades';
 import type { ContextoDeServicio, DetalleDeEvento } from '../../../src/server/acciones/cliente';
@@ -91,7 +95,11 @@ import { crearAsignacion } from '../../../src/server/servicios/asignaciones';
 import { emitirDocumentosDe } from '../../../src/server/servicios/documentos-generados';
 import { registrarEntrega } from '../../../src/server/servicios/entregas';
 import { cancelarAviso, finalizarMantencion } from '../../../src/server/servicios/mantenciones';
-import { agregarGasto, crearRendicion } from '../../../src/server/servicios/rendiciones';
+import {
+  agregarGasto,
+  anularRendicion,
+  crearRendicion,
+} from '../../../src/server/servicios/rendiciones';
 import { asignarRolDeSistema } from '../../../src/server/servicios/roles';
 import {
   asignarTicket,
@@ -1173,6 +1181,71 @@ async function prepararRespaldos(sufijo: string, clave: string): Promise<string>
 }
 
 /**
+ * Lo de `rendicion` y, a nombre de la responsable, dos rendiciones de su tarjeta, como las registraría
+ * ella en la pantalla (T4.5): la primera con un gasto de $12.500, anulada con motivo, y la segunda en
+ * borrador, con un gasto de $18.990. Devuelve, en JSON, el id y el identificador de la tarjeta y el
+ * folio de cada rendición.
+ */
+async function prepararGastosDeTarjeta(sufijo: string, clave: string): Promise<string> {
+  const identificador = await prepararRendicion(sufijo, clave);
+  const correo = `responsable-rendiciones-${sufijo.toLowerCase()}@ejemplo.cl`;
+  const tarjeta = await db.tarjeta.findUniqueOrThrow({
+    where: { identificador },
+    select: { id: true },
+  });
+  const alimentacion = await db.itemCatalogo.findFirstOrThrow({
+    where: { catalogo: { clave: 'CATEGORIA_GASTO' }, codigo: 'ALIMENTACION' },
+    select: { id: true },
+  });
+  const crear = () =>
+    comoLaCuenta(correo, { modulo: 'rendiciones', accion: 'CREAR' }, (ctx, ahora) =>
+      crearRendicion(esquemaDeRendicionNueva.parse({ tarjetaId: tarjeta.id }), ctx, ahora),
+    );
+  const agregar = (rendicionId: string, descripcion: string, monto: string, numero: string) =>
+    comoLaCuenta(correo, { modulo: 'rendiciones', accion: 'AGREGAR_GASTO' }, (ctx, ahora) =>
+      agregarGasto(
+        esquemaDeGastoNuevo.parse({
+          rendicionId,
+          fechaUtilizacion: diaEnChileComoFecha(ahora).toISOString().slice(0, 10),
+          descripcion,
+          categoriaId: alimentacion.id,
+          monto,
+          tipoDocumento: 'BOLETA',
+          numeroDocumento: numero,
+        }),
+        ctx,
+        ahora,
+      ),
+    );
+
+  const anulada = await crear();
+  await agregar(anulada.id, 'Almuerzo de la salida al museo', '12.500', '000871');
+  const { version } = await db.rendicion.findUniqueOrThrow({
+    where: { id: anulada.id },
+    select: { version: true },
+  });
+  await comoLaCuenta(correo, { modulo: 'rendiciones', accion: 'ANULAR' }, (ctx, ahora) =>
+    anularRendicion(
+      esquemaDeAnulacionDeRendicion.parse({
+        rendicionId: anulada.id,
+        version,
+        motivo: 'Se creó por error antes de la salida.',
+      }),
+      ctx,
+      ahora,
+    ),
+  );
+  const borrador = await crear();
+  await agregar(borrador.id, 'Colaciones para la salida al parque', '18.990', '004512');
+  return JSON.stringify({
+    tarjetaId: tarjeta.id,
+    tarjeta: identificador,
+    anulada: anulada.folio,
+    borrador: borrador.folio,
+  });
+}
+
+/**
  * Unidad, centro de responsabilidad, persona y tarjeta propias de la prueba del repositorio de
  * documentos (T8.1): `RY-<sufijo>` bajo el Biobío, con el centro `CY-<sufijo>`, la «Responsable
  * repositorio <sufijo>» y la tarjeta `E2Y-<sufijo>`, que la cuenta `correo` le asigna con el servicio
@@ -1491,6 +1564,13 @@ async function principal([comando, correo, ...resto]: string[]) {
     const [clave] = resto;
     if (!clave) throw new Error('Falta la contraseña');
     process.stdout.write(await prepararRespaldos(correo, clave));
+    return;
+  }
+
+  if (comando === 'gastos-de-tarjeta') {
+    const [clave] = resto;
+    if (!clave) throw new Error('Falta la contraseña');
+    process.stdout.write(await prepararGastosDeTarjeta(correo, clave));
     return;
   }
 

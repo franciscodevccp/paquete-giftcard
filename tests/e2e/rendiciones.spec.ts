@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { hayBaseLocal, MOTIVO_SIN_BASE_LOCAL, prepararRendicionDePrueba } from './utilidades/datos';
+import {
+  hayBaseLocal,
+  MOTIVO_SIN_BASE_LOCAL,
+  prepararGastosDeTarjetaDePrueba,
+  prepararRendicionDePrueba,
+} from './utilidades/datos';
 import {
   elegir,
   ingresar,
@@ -11,12 +16,13 @@ import {
 import { SIN_SESION } from './utilidades/sesion';
 
 /**
- * Rendición de gastos (T4.2: E.1, E.2, E.3; T4.4: E.8). La responsable de una tarjeta entregada hoy
- * crea su rendición en borrador, agrega un gasto (una fecha futura se rechaza junto al campo), lo
- * edita, lo quita con motivo y anula el borrador, y lo ve en el historial y en el listado. En otra
- * rendición ve el saldo disponible, un gasto mayor se rechaza, adjunta la boleta y la envía a
- * revisión como final, con su comprobante. Los datos son propios de cada corrida y cada perfil, en
- * la base del equipo. Con `E2E_URL` se omiten.
+ * Rendición de gastos (T4.2: E.1, E.2, E.3; T4.4: E.8; T4.5: E.7, E.9). La responsable de una
+ * tarjeta entregada hoy crea su rendición en borrador, agrega un gasto (una fecha futura se rechaza
+ * junto al campo), lo edita, lo quita con motivo y anula el borrador, y lo ve en el historial y en el
+ * listado. En otra rendición ve el saldo disponible, un gasto mayor se rechaza, adjunta la boleta y
+ * la envía a revisión como final, con su comprobante. Con una rendición anulada y otra en borrador,
+ * filtra el listado por estado y ve en la ficha de la tarjeta los gastos de las dos. Los datos son
+ * propios de cada corrida y cada perfil, en la base del equipo. Con `E2E_URL` se omiten.
  */
 
 const CLAVE = 'clave-de-prueba-larga-e2e';
@@ -292,5 +298,82 @@ test.describe('E.1 rendición de gastos', () => {
     await expect(fila).toContainText('$41.480');
     await expect(fila).toContainText('1 · Revisión regional');
     await sinDesbordeHorizontal(page);
+  });
+
+  test('E.7 E.9 el listado filtra las rendiciones por estado, y la ficha de la tarjeta muestra los gastos de todas sus rendiciones', async ({
+    page,
+  }, informacion) => {
+    test.skip(!hayBaseLocal, MOTIVO_SIN_BASE_LOCAL);
+    // Recorrido largo: el listado con sus filtros, la rendición, la ficha de la tarjeta y sus gastos.
+    test.slow();
+    const datos = prepararGastosDeTarjetaDePrueba(sufijoDePrueba(informacion.project.name), CLAVE);
+    const principal = page.getByRole('main');
+
+    await ingresar(page, datos.correoDeLaResponsable, CLAVE);
+    await page.goto('/rendiciones');
+    const rendiciones = principal.getByRole('table', { name: 'Rendiciones' });
+    await expect(rendiciones).toContainText(datos.anulada);
+    await expect(rendiciones).toContainText(datos.borrador);
+
+    // E.9: el filtro «Estado» ofrece «Aceptada», «Observada» y «Rechazada», además de los demás.
+    await page.getByLabel('Estado', { exact: true }).click();
+    for (const estado of ['Borrador', 'En revisión', 'Observada', 'Aceptada', 'Rechazada']) {
+      await expect(page.getByRole('option', { name: estado, exact: true })).toBeVisible();
+    }
+    await page.getByRole('option', { name: 'Aceptada', exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get('estado') === 'ACEPTADA');
+    await expect(principal.getByText('No hay rendiciones con estos filtros')).toBeVisible();
+    await elegir(page, 'Estado', 'Anulada');
+    await page.waitForURL((url) => url.searchParams.get('estado') === 'ANULADA');
+    await expect(rendiciones).toContainText(datos.anulada);
+    await expect(rendiciones).not.toContainText(datos.borrador);
+    await expect(rendiciones).toContainText('Anulada');
+    await elegir(page, 'Estado', 'Borrador');
+    await page.waitForURL((url) => url.searchParams.get('estado') === 'BORRADOR');
+    await expect(rendiciones).toContainText(datos.borrador);
+    await expect(rendiciones).not.toContainText(datos.anulada);
+    await sinDesbordeHorizontal(page);
+
+    // Desde la rendición, la ficha de su tarjeta y su pestaña «Gastos» (E.7).
+    await rendiciones.getByRole('link', { name: datos.borrador }).click();
+    await page.waitForURL(/\/rendiciones\/[0-9a-f-]+$/);
+    await principal.getByRole('link', { name: datos.tarjeta, exact: true }).click();
+    await page.waitForURL((url) => url.pathname === `/tarjetas/${datos.tarjetaId}`);
+    await principal
+      .getByRole('navigation', { name: 'Secciones de la ficha' })
+      .getByRole('link', { name: 'Gastos' })
+      .click();
+    await page.waitForURL((url) => url.pathname === `/tarjetas/${datos.tarjetaId}/gastos`);
+
+    // Los gastos de las dos rendiciones, con su estado y su rendición; el anulado no suma.
+    const gastos = principal.getByRole('table', { name: `Gastos de la tarjeta ${datos.tarjeta}` });
+    const vigente = gastos.getByRole('row').nth(1);
+    await expect(vigente).toContainText('Colaciones para la salida al parque');
+    await expect(vigente).toContainText('Boleta N.º 004512');
+    await expect(vigente).toContainText('$18.990');
+    await expect(vigente).toContainText('Registrado');
+    await expect(vigente).toContainText(datos.borrador);
+    await expect(vigente).toContainText('Borrador');
+    const anulado = gastos.getByRole('row').nth(2);
+    await expect(anulado).toContainText('Almuerzo de la salida al museo');
+    await expect(anulado).toContainText(
+      'Motivo de la anulación: Se creó por error antes de la salida.',
+    );
+    await expect(anulado).toContainText('$12.500');
+    await expect(anulado).toContainText('Anulado');
+    await expect(anulado).toContainText(datos.anulada);
+    await expect(anulado).toContainText('Anulada');
+    await expect(gastos).toContainText('Total, sin los gastos anulados');
+    await expect(gastos.getByRole('row').last()).toContainText('$18.990');
+    await sinDesbordeHorizontal(page);
+
+    // El filtro por estado del gasto, y el folio lleva a su rendición.
+    await elegir(page, 'Estado', 'Anulado');
+    await page.waitForURL((url) => url.searchParams.get('estado') === 'ANULADO');
+    await expect(gastos).toContainText('Almuerzo de la salida al museo');
+    await expect(gastos).not.toContainText('Colaciones para la salida al parque');
+    await gastos.getByRole('link', { name: datos.anulada }).click();
+    await page.waitForURL(/\/rendiciones\/[0-9a-f-]+$/);
+    await expect(principal.getByRole('heading', { level: 1 })).toHaveText(datos.anulada);
   });
 });

@@ -47,7 +47,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [x] T4.2 Rendición y gastos · E.1, E.2, E.3
 - [x] T4.3 Respaldos y captura con el teléfono · E.4, E.5, E.6, O.5
 - [x] T4.4 Validación de saldos y envío · E.8, F.1
-- [ ] T4.5 Estados, listado e historial de gastos · E.7, E.9
+- [~] T4.5 Estados, listado e historial de gastos · E.7, E.9
 ### Fase 5. Revisión y aprobación (mié 9/12)
 - [~] T5.1 Flujos multinivel · G.1, L.3, J.12
 - [ ] T5.2 Bandeja y decisiones · G.2, G.3, G.4, G.5
@@ -710,6 +710,18 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - T14.3: el envío cuenta en su transacción los respaldos de cada gasto, y el listado lee el nivel actual de las rendiciones de la página: medirlos con el volumen de la prueba.
   - Pruebas: los rechazos «sin permiso», «no encontrado» y de cambio simultáneo traen un `codigo` además del mensaje, y se comparan con `toMatchObject`.
   - Las pruebas de extremo a extremo de la rendición crean ahora, por corrida y perfil, una segunda rendición enviada como final, con una boleta en PDF y su comprobante, en la base local.
+
+- 14/12 · Estados, listado e historial de gastos (T4.5). Decisiones y supuestos, ya pasados a `docs/03` y `docs/06`:
+  - La pestaña «Gastos» de la ficha de la tarjeta (`/tarjetas/[id]/gastos`, E.7) va entre «Cadena de custodia» y «Documentos» y exige `tarjetas.ver` y `rendiciones.ver`. Trae todos los gastos de la tarjeta, de todas sus rendiciones, también los quitados o anulados con su rendición, con su motivo, su estado y la rendición a la que pertenecen (folio con su enlace y estado), con búsqueda por descripción, número de documento o folio, filtro por estado del gasto, orden por fecha de utilización (la más reciente primero) y por monto, paginación y la fila «Total», que no suma los anulados.
+  - Supuesto de alcance: trae solo los gastos de las rendiciones de las unidades del alcance de `rendiciones.ver`, en una tarjeta que el usuario ve. Una unidad que custodió antes la tarjeta la sigue viendo, pero no los gastos que rindió otra unidad: la prueba lo comprueba con una tarjeta que pasa de la RF-041 a la RF-042 al anularse su asignación.
+  - E.9: el listado y el detalle de las rendiciones ya mostraban y filtraban los seis estados desde T4.2. T4.5 lo prueba con rendiciones enviadas con el servicio real y resueltas en la base con el usuario dueño, porque las decisiones que llevan a «Aceptada», «Observada» y «Rechazada» llegan con T5.2 y T5.3. El detalle de la rendición ya tenía las pestañas «Gastos», «Documentos» e «Historial».
+  - `ESTADOS_DE_GASTO` se suma a las listas de estados de `src/server/configuracion/estados.ts`.
+- 14/12 · Avisos para tareas siguientes, derivados de T4.5:
+  - T5.2 y T5.3: con las decisiones construidas, la prueba E.9 deja de simular los estados en la base (`resolver`, en `tests/integracion/estados-e-historial-de-gastos.test.ts`) y los alcanza con el servicio real.
+  - Carril 4 (T6.1): la pestaña «Saldos» se suma entre «Gastos» y «Documentos» en `seccionesDeLaTarjeta` (`src/components/tarjetas/encabezado-de-tarjeta.tsx`), que ahora recibe `{ conGastos, conDocumentos }`.
+  - T14.3: medir la pestaña «Gastos» con el volumen de la prueba (usa el índice (`tarjeta_id`, `estado`) de `gasto`).
+  - Las pruebas de extremo a extremo de los gastos de la tarjeta crean en la base local, por corrida y perfil, una unidad bajo el Biobío con su centro, dos personas, una tarjeta entregada, una rendición anulada y otra en borrador, cada una con un gasto.
+- 14/12 · **En proceso:** a pedido de la persona, T4.5 se subió a GitHub antes de cerrarla. El código, la documentación y sus pruebas nuevas están listos (las 3 de integración y la de extremo a extremo pasan en tres perfiles y a 360 píxeles), y faltan `pnpm verificar` completo y el commit que la cierra.
 
 ## Bitácora de sesiones
 
