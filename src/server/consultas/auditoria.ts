@@ -43,6 +43,7 @@ import { buscarTicketVisible } from './tickets';
 import { buscarTraspasoVisible } from './traspasos';
 import { obtenerCentro, obtenerUnidad } from './unidades';
 import { obtenerUsuario } from './usuarios';
+import { documentosVisibles } from './visibilidad-de-documentos';
 
 /**
  * Lecturas de la bitácora de auditoría (B.4, J.13) y del registro de accesos (B.3). No tienen
@@ -703,4 +704,74 @@ export async function historialDeFlujo(
   if (!flujo) return null;
   const eventos = await historialDe([{ tipo: 'FlujoAprobacion', ids: [flujo.id] }], parametros);
   return { registro: flujo, ...eventos };
+}
+
+/**
+ * Un documento que el usuario ve con `documentos.ver` y el alcance de su registro (RN-103), con la
+ * raíz de sus versiones, o null.
+ */
+async function documentoVisible(
+  usuario: ContextoDeUsuario,
+  id: string,
+): Promise<{ id: string; raizId: string; nombreOriginal: string } | null> {
+  if (!tienePermiso(usuario, 'documentos.ver') || !z.uuid().safeParse(id).success) return null;
+  return db.documento.findFirst({
+    where: { AND: [{ id }, documentosVisibles(usuario, 'documentos.ver')] },
+    select: { id: true, raizId: true, nombreOriginal: true },
+  });
+}
+
+/**
+ * Historial de un documento (I.8, T8.2), o null si el usuario no lo ve: los eventos de todas sus
+ * versiones, desde la carga de la primera.
+ */
+export async function historialDeDocumento(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+) {
+  const documento = await documentoVisible(usuario, id);
+  if (!documento) return null;
+  const versiones = await db.documento.findMany({
+    where: { raizId: documento.raizId },
+    select: { id: true },
+  });
+  const eventos = await historialDe(
+    [{ tipo: 'Documento', ids: versiones.map((version) => version.id) }],
+    parametros,
+  );
+  return { registro: documento, ...eventos };
+}
+
+/** Las consultas de un documento en la bitácora: vista previa, descarga y verificación (RN-104). */
+const CONSULTAS_DE_UN_DOCUMENTO = ['VER_DOCUMENTO', 'DESCARGAR', 'VERIFICAR'];
+
+/**
+ * «Consultas y descargas» de una versión de un documento (I.8, RN-104, T8.2), o null si el usuario no
+ * lo ve: sus vistas previas, descargas y verificaciones, con quién, cuándo y su resultado, de a una
+ * página.
+ */
+export async function consultasDelDocumento(
+  usuario: ContextoDeUsuario,
+  id: string,
+  parametros: ParametrosDelHistorial,
+): Promise<{ filas: FilaDeEvento[]; total: number } | null> {
+  const documento = await documentoVisible(usuario, id);
+  if (!documento) return null;
+  const where: Prisma.EventoAuditoriaWhereInput = {
+    entidadTipo: 'Documento',
+    entidadId: documento.id,
+    modulo: 'documentos',
+    accion: { in: CONSULTAS_DE_UN_DOCUMENTO },
+  };
+  const [total, filas] = await Promise.all([
+    db.eventoAuditoria.count({ where }),
+    db.eventoAuditoria.findMany({
+      where,
+      orderBy: ordenDeLaBitacora(parametros.direccion),
+      ...paginaDe(parametros),
+      select: COLUMNAS_DE_LA_FILA,
+    }),
+  ]);
+  return { filas: filas.map(aFilaDeEvento), total };
 }

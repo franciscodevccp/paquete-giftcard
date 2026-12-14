@@ -79,6 +79,7 @@ export const ACCIONES_DE_LA_BITACORA = {
   QUITAR_GASTO: 'Quitar gasto',
   GUARDAR_PREFERENCIAS: 'Guardar preferencias de notificación',
   ENVIAR_ALERTA_DE_PRUEBA: 'Enviar alerta de prueba',
+  NUEVA_VERSION: 'Nueva versión',
 } as const satisfies Record<string, string>;
 
 export const RESULTADOS_DEL_EVENTO = {
@@ -120,7 +121,7 @@ export const REGISTROS_DE_LA_BITACORA: Record<string, { nombre: string; ficha?: 
   Traspaso: { nombre: 'Traspaso de custodia', ficha: '/asignaciones/traspasos' },
   Asignacion: { nombre: 'Asignación', ficha: '/asignaciones' },
   Beneficiario: { nombre: 'Beneficiario' },
-  Documento: { nombre: 'Documento' },
+  Documento: { nombre: 'Documento', ficha: '/documentos' },
   ReglaAlerta: { nombre: 'Regla de alerta', ficha: '/administracion/alertas' },
   Notificacion: { nombre: 'Notificación' },
   Ticket: { nombre: 'Ticket', ficha: '/soporte' },
@@ -341,6 +342,7 @@ const CAMPOS: Record<string, string> = {
   documentos: 'Documentos',
   huella: 'Huella del índice',
   problemas: 'Problemas',
+  version: 'Versión',
 };
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

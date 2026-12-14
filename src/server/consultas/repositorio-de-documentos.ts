@@ -149,7 +149,7 @@ function condicionDelListado(
 
 const RUTA = { select: { ruta: true } } as const;
 
-const SELECCION = {
+export const SELECCION_DE_DOCUMENTO = {
   id: true,
   nombreOriginal: true,
   mime: true,
@@ -169,7 +169,7 @@ const SELECCION = {
   gasto: { select: { id: true, monto: true } },
 } as const satisfies Prisma.DocumentoSelect;
 
-type DocumentoLeido = Prisma.DocumentoGetPayload<{ select: typeof SELECCION }>;
+type DocumentoLeido = Prisma.DocumentoGetPayload<{ select: typeof SELECCION_DE_DOCUMENTO }>;
 
 /**
  * El registro al que pertenece el documento. El enlace se ofrece si el usuario ve esa pantalla: la
@@ -267,9 +267,20 @@ export async function listarDocumentos(
       orderBy: ordenDeDocumentos(parametros.orden, parametros.direccion),
       skip: (parametros.pagina - 1) * parametros.tamano,
       take: parametros.tamano,
-      select: SELECCION,
+      select: SELECCION_DE_DOCUMENTO,
     }),
   ]);
+  return { total, filas: await aFilasDeDocumento(usuario, documentos) };
+}
+
+/**
+ * Las filas de documentos leídos con `SELECCION_DE_DOCUMENTO`, que el usuario ve: su registro con el
+ * enlace a su pantalla, si la ve, y si puede descargarlos. Las usan el listado y la ficha.
+ */
+export async function aFilasDeDocumento(
+  usuario: ContextoDeUsuario,
+  documentos: readonly DocumentoLeido[],
+): Promise<FilaDeDocumento[]> {
   const [paraDescargar, tarjetasQueVe] = await Promise.all([
     descargables(
       usuario,
@@ -280,24 +291,21 @@ export async function listarDocumentos(
       documentos.flatMap((documento) => (documento.tarjeta ? [documento.tarjeta.id] : [])),
     ),
   ]);
-  return {
-    total,
-    filas: documentos.map((documento) => ({
-      id: documento.id,
-      nombre: documento.nombreOriginal,
-      tipo: documento.tipoDocumental.nombre,
-      ...formatoDeDocumento(documento.mime),
-      tamanoBytes: documento.tamanoBytes,
-      sha256: documento.sha256,
-      subidoEn: documento.subidoEn,
-      subidoPor: documento.subidoPor?.name ?? 'Plataforma',
-      unidad: nombreDe(documento.unidad),
-      estado: ESTADOS_DE_DOCUMENTO[documento.estado],
-      codigoVerificacion: documento.codigoVerificacion,
-      registro: registroDe(usuario, documento, tarjetasQueVe),
-      puedeDescargar: paraDescargar.has(documento.id),
-    })),
-  };
+  return documentos.map((documento) => ({
+    id: documento.id,
+    nombre: documento.nombreOriginal,
+    tipo: documento.tipoDocumental.nombre,
+    ...formatoDeDocumento(documento.mime),
+    tamanoBytes: documento.tamanoBytes,
+    sha256: documento.sha256,
+    subidoEn: documento.subidoEn,
+    subidoPor: documento.subidoPor?.name ?? 'Plataforma',
+    unidad: nombreDe(documento.unidad),
+    estado: ESTADOS_DE_DOCUMENTO[documento.estado],
+    codigoVerificacion: documento.codigoVerificacion,
+    registro: registroDe(usuario, documento, tarjetasQueVe),
+    puedeDescargar: paraDescargar.has(documento.id),
+  }));
 }
 
 /**

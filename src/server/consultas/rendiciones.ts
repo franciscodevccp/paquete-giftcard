@@ -52,12 +52,15 @@ function rendicionesVisibles(usuario: ContextoDeUsuario): Prisma.RendicionWhereI
 /** Un gasto suma mientras no esté anulado (RN-40). */
 const GASTO_VIGENTE: Prisma.GastoWhereInput = { estado: { not: 'ANULADO' } };
 
-/** Cantidad de respaldos vigentes de cada gasto pedido (E.4). */
+/**
+ * Cantidad de respaldos vigentes de cada gasto pedido (E.4): la versión vigente de cada uno, sin los
+ * anulados (T8.2).
+ */
 async function respaldosPorGasto(gastoIds: readonly string[]): Promise<Map<string, number>> {
   if (gastoIds.length === 0) return new Map();
   const filas = await db.documento.groupBy({
     by: ['gastoId'],
-    where: { gastoId: { in: [...gastoIds] }, esVersionVigente: true },
+    where: { gastoId: { in: [...gastoIds] }, estado: 'VIGENTE' },
     _count: { _all: true },
   });
   return new Map(

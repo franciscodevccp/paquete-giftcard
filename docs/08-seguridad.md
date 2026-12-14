@@ -69,7 +69,7 @@
 | Regla | Detalle |
 |---|---|
 | Tipos | JPEG, PNG, WebP y PDF. Se comprueba el contenido real con `file-type`, no la extensión |
-| Tamaño | 10 MB por archivo (parámetro). Límite también en el proxy. Desde T4.1, la subida (`POST /api/documentos`) rechaza una petición cuyo `Content-Length` supera el máximo antes de leerla |
+| Tamaño | 10 MB por archivo (parámetro). Límite también en el proxy. Desde T4.1, la subida (`POST /api/documentos`) rechaza una petición cuyo `Content-Length` supera el máximo antes de leerla, y desde T8.2 también la de una versión nueva (`POST /api/documentos/[id]/versiones`), que comparte el límite de uso de las subidas |
 | Imágenes | Se vuelven a codificar con `sharp`, lo que elimina los metadatos y cualquier contenido incrustado. Hasta 64 megapíxeles (supuesto de T4.1), para que una imagen liviana pero enorme en píxeles no agote la memoria |
 | PDF | Se comprueba la cabecera. Se sirven siempre con un tipo de contenido fijo y sin ejecutar nada |
 | Nombre | El nombre original se guarda como dato. La clave en el almacén es aleatoria |

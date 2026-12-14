@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { EtiquetaEstado } from '@/components/comunes/etiqueta-estado';
 import { TablaPaginada, type ColumnaDeTabla } from '@/components/comunes/tabla-paginada';
 import {
   AccionesDeDocumento,
@@ -43,7 +44,9 @@ function columnas(
       orden: 'nombre',
       celda: (respaldo) => (
         <span className={`${PARTIR} max-w-48 min-w-28`}>
-          {respaldo.nombre}
+          <Link href={`/documentos/${respaldo.id}`} className="hover:underline">
+            {respaldo.nombre}
+          </Link>
           <span className="block text-xs font-normal text-muted-foreground">
             {respaldo.formato}
           </span>
@@ -98,6 +101,13 @@ function columnas(
       ),
     },
     {
+      clave: 'estado',
+      titulo: 'Estado',
+      celda: (respaldo) => (
+        <EtiquetaEstado etiqueta={respaldo.estado.etiqueta} tono={respaldo.estado.tono} />
+      ),
+    },
+    {
       clave: 'acciones',
       titulo: 'Acciones',
       celda: (respaldo) => <AccionesDeDocumento documento={paraVer(respaldo)} />,
@@ -109,7 +119,8 @@ function columnas(
  * Respaldos de una rendición o de uno de sus gastos (E.6): archivo, tipo de documento, origen (la
  * cámara del teléfono o un archivo del equipo), quién lo cargó y cuándo, con «Vista previa» y, con
  * `documentos.descargar`, «Descargar», las mismas del repositorio (T8.1). En la pestaña
- * «Documentos» dice además de qué es respaldo.
+ * «Documentos» dice además de qué es respaldo. El nombre abre la ficha del respaldo, con sus
+ * versiones, y un respaldo anulado sigue en la lista con su estado (T8.2).
  */
 export function TablaDeRespaldos({
   rendicionId,

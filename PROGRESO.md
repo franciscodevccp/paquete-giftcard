@@ -64,7 +64,7 @@ Marcar `[x]` solo cuando la tarea cumple todos sus criterios de `docs/10-plan-de
 - [~] T7.3 Alertas por correo · O.14, K.2
 ### Fase 8. Repositorio documental y respaldos (vie 11/12)
 - [x] T8.1 Repositorio y consulta histórica · I.5, I.6, I.7
-- [ ] T8.2 Trazabilidad documental · I.8
+- [x] T8.2 Trazabilidad documental · I.8
 - [~] T8.3 Respaldo y recuperación · I.9, K.18, K.19, K.20, K.21, K.22 · ambos
 ### Fase 9. Reportes (sáb 12/12)
 - [x] T9.1 Motor de reportes · H.8, H.9, H.10
@@ -700,6 +700,23 @@ Anotar aquí cualquier decisión tomada durante el trabajo que no esté en `docs
   - Carril 2 (K.4): los adjuntos de un ticket no aparecen en el repositorio ni en las pestañas, porque `documentosVisibles` no tiene su caso, igual que `exigirDocumentoParaEntregar`. Si se quieren en el repositorio, sumar el caso a las dos, con el mismo alcance.
   - Pruebas de extremo a extremo: después de «Guardar respaldo», la página del gasto vuelve a leerse, y una navegación pedida antes de que el respaldo aparezca en la lista se interrumpe (le pasó a la prueba nueva en iPhone). Esperar el respaldo en la lista antes de navegar.
   - Las pruebas de extremo a extremo del repositorio crean además, por corrida y perfil, lo de `respaldos` (una unidad bajo el Biobío, dos personas, una tarjeta entregada y una rendición en borrador con un gasto) y una boleta en el almacén local.
+- 09/12 · Carril 5 · Trazabilidad documental (T8.2). Decisiones y supuestos, ya pasados a `docs/03`, `docs/04`, `docs/05` (sección 7), `docs/06`, `docs/07` y `docs/08`:
+  - La ficha `/documentos/[id]` la ve quien ve el documento (RN-103): quién lo subió y cuándo, el registro al que pertenece con su enlace, la unidad, la huella SHA-256, el número de versión con su motivo, «Versiones» (cada una abre su ficha) y «Consultas y descargas» de esa versión, tomadas de la bitácora (RN-104). Abrir la ficha no deja un evento. «Historial» reúne los eventos de todas sus versiones. El nombre del documento en el repositorio y en las listas de respaldos abre la ficha.
+  - «Nueva versión» y «Anular» (RN-101), con un motivo de 10 a 500 caracteres. La versión nueva conserva el tipo y el registro, pasa por las reglas de la carga y se sube por `POST /api/documentos/[id]/versiones`, porque las acciones admiten 1 MB; en la misma transacción, la anterior pasa a «Reemplazado» y sigue con su archivo. Un documento de una tarjeta: `documentos.cargar` o `documentos.anular` sobre la unidad que la custodia. Un respaldo: solo quien rinde, en borrador y con el gasto registrado, con `documentos.cargar`, y cada cambio aumenta la versión de la rendición. Supuesto: un respaldo no pide `documentos.anular`, que el rol «Responsable de rendición» no tiene, y se anula como se quita un gasto.
+  - Supuesto: un documento que genera la plataforma y el archivo original de una carga masiva no reciben versiones nuevas ni se anulan. Un adjunto de ticket (K.4) tampoco, por ahora.
+  - Migración `20261209205827_trazabilidad_documental`: `motivo_version`, `motivo_anulacion`, `anulado_en` y `anulado_por_id`, con `CHECK` del motivo de cada versión (vacío solo en la 1), de la anulación completa y de su fecha; un disparador que rechaza cambiar un documento reemplazado o anulado, y `UPDATE` por columna para la aplicación: solo el estado, la vigencia y la anulación. Si otra persona cambió el documento mientras tanto, el cambio exige que la versión siga vigente (`updateMany`) y pide recargar.
+  - Un respaldo anulado sigue en la lista de respaldos del gasto y de la rendición, con la columna nueva «Estado», y no cuenta entre los respaldos de su gasto.
+  - `destinos-de-documentos.ts` separa de `carga-de-documentos.ts` el registro que recibe un documento, para que la anulación no cargue la biblioteca de imágenes.
+- 09/12 · Carril 5 · Avisos para tareas siguientes, derivados de T8.2:
+  - **Para el carril 1:** dos cambios mínimos en sus archivos. `respaldosPorGasto` (`src/server/consultas/rendiciones.ts`) cuenta solo los respaldos «Vigente». La prueba de T4.1 «I.5 RN-102 la base exige un vínculo…» (`tests/integracion/carga-de-documentos.test.ts`) da su motivo a las versiones que no son la 1, y espera que la base rechace una anulación incompleta (`documento_anulacion`) y que la aplicación no cambie el nombre del archivo: desde T8.2 la aplicación puede cambiar el estado de un documento.
+  - **Para el carril 1, T4.4:** RN-43 cuenta los respaldos con `estado: 'VIGENTE'`, no solo con `esVersionVigente`: un respaldo anulado sigue siendo la versión vigente de su raíz.
+  - **Para el carril 1, T5.3:** decidir si la corrección de una rendición «Observada» admite «Nueva versión» y «Anular» de sus respaldos. Hoy solo en borrador (`tomarDestinoDelRespaldo`).
+  - **Para el carril 2 (K.4):** `claseDelDocumento` (`src/lib/documentos.ts`) deja fuera los adjuntos de un ticket: la ficha no les ofrece cambios. La entrega de información suma `anuladoPorId` a `REFERENCIAS_QUE_NO_SON_VINCULO`, como lo exige la prueba K.25; su índice de documentos puede sumar la versión y el estado de cada archivo.
+  - T13.3: el PDF firmado de un documento generado es una versión nueva que emite la plataforma (`docs/05`, sección 7), no una de «Nueva versión».
+  - T11.2 (O.15): «Verificar integridad», el expediente en ZIP, los metadatos y las etiquetas van en la ficha `/documentos/[id]`.
+  - T14.3: la ficha lee las consultas de una versión en la bitácora por `entidad_tipo` y `entidad_id`, que tienen índice, y el historial, las de todas las versiones de su raíz.
+  - T15.4: `POST /api/documentos/[id]/versiones` repite las comprobaciones de `POST /api/documentos` (petición de otro sitio y `Content-Length`): si una cambia, cambiar las dos.
+  - Las pruebas de extremo a extremo de la trazabilidad crean en la base local, por corrida y perfil, lo de `repositorio` y de `respaldos`, una boleta con su versión en PDF y la boleta de un gasto, y con `E2E_URL` se omiten.
 
 ## Bitácora de sesiones
 

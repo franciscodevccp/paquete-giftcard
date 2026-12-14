@@ -7,8 +7,10 @@ import {
   esTipoDeArchivo,
   type VinculoDeCarga,
 } from '@/lib/documentos';
+import type { TonoDeEstado } from '@/lib/estados';
 import type { ConfiguracionDeListado, ParametrosDeListado } from '@/lib/listados';
 import type { TipoDeDocumento } from '@/lib/rendiciones';
+import { ESTADOS_DE_DOCUMENTO } from '@/lib/repositorio-de-documentos';
 import { db } from '@/server/db';
 import { entorno } from '@/server/entorno';
 import { leerParametros } from '@/server/parametros';
@@ -79,6 +81,8 @@ export type RespaldoListado = {
   /** De qué es respaldo: null si es general de la rendición. */
   gasto: { id: string; descripcion: string; monto: number; fechaUtilizacion: Date } | null;
   puedeDescargar: boolean;
+  /** «Vigente» o «Anulado» (T8.2): un respaldo anulado sigue en la lista y no se cuenta. */
+  estado: { etiqueta: string; tono: TonoDeEstado };
 };
 
 /** Lo que necesita el formulario para cargar respaldos, si el usuario puede cargarlos. */
@@ -215,6 +219,7 @@ async function paginaDeRespaldos(
         sha256: true,
         origen: true,
         subidoEn: true,
+        estado: true,
         tipoDocumental: { select: { nombre: true } },
         subidoPor: { select: { name: true } },
         gasto: {
@@ -244,6 +249,7 @@ async function paginaDeRespaldos(
         subidoEn: documento.subidoEn,
         gasto: documento.gasto,
         puedeDescargar,
+        estado: ESTADOS_DE_DOCUMENTO[documento.estado],
       };
     }),
   };

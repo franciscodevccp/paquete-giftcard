@@ -126,6 +126,8 @@ export const REFERENCIAS_QUE_NO_SON_VINCULO = [
   'raizId',
   'unidadId',
   'subidoPorId',
+  // Quién anuló el documento (T8.2).
+  'anuladoPorId',
 ] as const;
 
 const ESTADOS: Readonly<Record<string, string>> = {

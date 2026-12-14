@@ -154,6 +154,8 @@ describe('B.3 B.4 textos de la auditoría', () => {
       ...['prioridad', 'condiciones', 'niveles'],
       ...['preferencias', 'destinatario'],
       ...['archivos', 'documentos', 'huella', 'problemas'],
+      // Versiones de un documento (T8.2).
+      'version',
     ];
     const campos = cambiosDelEvento(Object.fromEntries(claves.map((clave) => [clave, 'x'])), {});
     expect(campos).toHaveLength(claves.length);

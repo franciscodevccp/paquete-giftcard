@@ -18,9 +18,12 @@ const COLUMNAS: ColumnaDeTabla<FilaDeDocumento, OrdenDeDocumentos>[] = [
     titulo: 'Documento',
     orden: 'nombre',
     celda: (fila) => (
-      <span className="block max-w-56 min-w-36 whitespace-normal [overflow-wrap:anywhere]">
+      <Link
+        href={`/documentos/${fila.id}`}
+        className="block max-w-56 min-w-36 whitespace-normal [overflow-wrap:anywhere] hover:underline"
+      >
         {fila.nombre}
-      </span>
+      </Link>
     ),
   },
   { clave: 'tipo', titulo: 'Tipo', celda: (fila) => fila.tipo },

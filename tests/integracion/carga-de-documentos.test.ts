@@ -726,9 +726,16 @@ describe('I.5 RN-101 RN-102 la base sostiene los documentos', () => {
       unidadId: r08.id,
       tarjetaId: tarjeta.id,
     };
+    // Desde T8.2, toda versión que no es la 1 lleva su motivo (`documento_motivo_de_la_version`).
     const insertar = (cambios: Record<string, unknown> = {}) =>
       clienteDueno().documento.create({
-        data: { ...base, claveAlmacen: `2026/12/${randomUUID()}`, ...cambios } as never,
+        data: {
+          ...base,
+          claveAlmacen: `2026/12/${randomUUID()}`,
+          ...(cambios.numeroVersion !== undefined &&
+            cambios.numeroVersion !== 1 && { motivoVersion: 'Versión nueva de la prueba.' }),
+          ...cambios,
+        } as never,
         select: { id: true, raizId: true, numeroVersion: true, estado: true },
       });
 
@@ -775,9 +782,14 @@ describe('I.5 RN-101 RN-102 la base sostiene los documentos', () => {
       }),
     ).rejects.toThrow(/Unique constraint/);
 
-    // La aplicación no modifica un documento (RN-101): la nueva versión y la anulación llegan con T8.2.
+    // Desde T8.2, la aplicación cambia de un documento solo su estado, su vigencia y su anulación
+    // (RN-101), y la base exige la anulación completa, con su motivo, quién y cuándo. El archivo, su
+    // huella y sus vínculos no cambian.
     await expect(
       db.documento.update({ where: { id: primero.id }, data: { estado: 'ANULADO' } }),
+    ).rejects.toThrow(/documento_anulacion/);
+    await expect(
+      db.documento.update({ where: { id: primero.id }, data: { nombreOriginal: 'otro.pdf' } }),
     ).rejects.toThrow(/permission denied|permiso denegado/i);
   });
 });

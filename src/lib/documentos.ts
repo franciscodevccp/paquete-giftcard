@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { motivoEscrito } from './estados-de-tarjeta';
+
 /**
  * Documentos que genera la plataforma (O.4, D.5; docs/05-reglas-de-negocio.md, sección 7): sus
  * plantillas, su contenido y su código de verificación. Lo usan el servidor, que los genera y los
@@ -261,3 +263,46 @@ export const esquemaDeCarga = z.object({
 });
 
 export type CargaDeDocumento = z.output<typeof esquemaDeCarga>;
+
+// Versiones y anulación de un documento (T8.2: I.8, RN-101; docs/05-reglas-de-negocio.md,
+// sección 7).
+
+/**
+ * Cómo cambia una persona un documento: el de una tarjeta, con los permisos sobre la unidad que la
+ * custodia; un respaldo de una rendición o de un gasto, solo quien rinde y en borrador. Un documento
+ * que genera la plataforma, el archivo original de una carga masiva y un adjunto de un ticket no
+ * reciben versiones nuevas ni se anulan así (null).
+ */
+export function claseDelDocumento(documento: {
+  plantilla: string | null;
+  loteCargaId: string | null;
+  ticketId: string | null;
+  rendicionId: string | null;
+  tarjetaId: string | null;
+}): 'TARJETA' | 'RESPALDO' | null {
+  if (documento.plantilla || documento.loteCargaId || documento.ticketId) return null;
+  if (documento.rendicionId) return 'RESPALDO';
+  if (documento.tarjetaId) return 'TARJETA';
+  return null;
+}
+
+const documentoId = z.uuid('Falta el documento.');
+
+/**
+ * «Nueva versión» de un documento que cargó una persona (RN-101): el archivo nuevo, con las reglas
+ * de la carga, y el motivo. Conserva el tipo de documento y el registro de la versión anterior.
+ */
+export const esquemaDeNuevaVersion = z.object({
+  documentoId,
+  archivo: esquemaDeCarga.shape.archivo,
+  motivo: motivoEscrito,
+  origen: esquemaDeCarga.shape.origen.default('CARGA'),
+  giro: esquemaDeCarga.shape.giro,
+});
+
+export type NuevaVersionDeDocumento = z.output<typeof esquemaDeNuevaVersion>;
+
+/** «Anular» un documento (RN-101): con un motivo escrito. Sigue en el repositorio, «Anulado». */
+export const esquemaDeAnulacionDeDocumento = z.object({ documentoId, motivo: motivoEscrito });
+
+export type AnulacionDeDocumento = z.output<typeof esquemaDeAnulacionDeDocumento>;

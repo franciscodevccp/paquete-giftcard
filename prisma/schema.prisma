@@ -64,6 +64,9 @@ model User {
   lotesAnulados     LoteCarga[] @relation("LotesAnulados")
   documentosSubidos Documento[] @relation("DocumentosSubidos")
 
+  /// Documentos que anuló (T8.2).
+  documentosAnulados Documento[] @relation("DocumentosAnulados")
+
   /// Movimientos de tarjetas que hizo este usuario, y de cuya custodia fue parte (T2.2).
   movimientosDeTarjetas             MovimientoTarjeta[] @relation("MovimientosDeTarjetasHechos")
   movimientosComoResponsableOrigen  MovimientoTarjeta[] @relation("ResponsableDeOrigenDelMovimiento")
@@ -985,6 +988,13 @@ model Documento {
   /// La versión que se muestra de su raíz: una sola por raíz (índice único parcial).
   esVersionVigente   Boolean              @default(true) @map("es_version_vigente")
   estado             EstadoDocumento      @default(VIGENTE)
+  /// Motivo de una versión nueva (T8.2): obligatorio desde la versión 2 y vacío en la 1 (`CHECK`).
+  motivoVersion      String?              @map("motivo_version")
+  /// Anulación (RN-101, T8.2): los tres datos van juntos si y solo si está «Anulado» (`CHECK`).
+  motivoAnulacion    String?              @map("motivo_anulacion")
+  anuladoEn          DateTime?            @map("anulado_en") @db.Timestamptz(3)
+  anuladoPorId       String?              @map("anulado_por_id") @db.Uuid
+  anuladoPor         User?                @relation("DocumentosAnulados", fields: [anuladoPorId], references: [id])
   /// Documento generado (O.4): su plantilla, que corresponde a su vínculo (`CHECK`). Vacía en uno
   /// cargado.
   plantilla          PlantillaDocumento?
