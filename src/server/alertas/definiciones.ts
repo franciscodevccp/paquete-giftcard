@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { EstadoTarjeta, Prisma, SeveridadAlerta, TipoAlerta } from '@/generated/prisma/client';
 import { formatearFechaCalendario, formatearFecha } from '@/lib/formato';
+import { saldoDisponible } from '@/lib/saldos';
 import type { ClienteDeTransaccion } from '@/server/acciones/cliente';
 import type { ValoresDe } from '@/server/parametros';
 import { TAREA_DE_VERIFICACION_DE_LA_CADENA } from '@/server/trabajos/verificar-cadena';
@@ -9,9 +10,9 @@ import { TAREA_DE_VERIFICACION_DE_LA_CADENA } from '@/server/trabajos/verificar-
 /**
  * Definición de cada tipo de alerta (F.6, F.7, I.1 a I.4; docs/05-reglas-de-negocio.md, sección 6):
  * cuándo se cumple su condición, con qué severidad y a quién avisa al crearse su regla. El motor
- * (`motor.ts`) evalúa solo los tipos definidos aquí. Los que dependen de las rendiciones, los gastos y
- * los saldos (saldo por recuperar, saldo pendiente de devolución, observación sin subsanar y revisión
- * pendiente) se definen cuando sus modelos existan (fases 4 a 6).
+ * (`motor.ts`) evalúa solo los tipos definidos aquí. Los que dependen de la revisión, de las
+ * observaciones y de los reintegros (revisión pendiente, observación sin subsanar, saldo por recuperar
+ * y saldo pendiente de devolución) se definen con T5.2, T5.3 y T6.2, cuando sus modelos existan.
  */
 
 /** Parámetros que leen las definiciones: los umbrales en días (docs/05, sección 11). */
@@ -88,11 +89,22 @@ type TarjetaEntregada = {
 };
 
 /**
- * Tarjetas entregadas con la rendición pendiente que además cumplen `condicion`.
+ * Una rendición enviada (T4.4): la que tiene fecha de envío, también si después se observa, se acepta
+ * o se rechaza. Un borrador no cuenta.
+ */
+const ENVIADA: Prisma.RendicionWhereInput = { enviadaEn: { not: null } };
+
+/** La rendición final enviada (RN-44, S-06): después, la tarjeta no admite otra rendición. */
+const FINAL_ENVIADA: Prisma.RendicionWhereInput = { tipo: 'FINAL', enviadaEn: { not: null } };
+
+/**
+ * Tarjetas entregadas con la rendición pendiente que además cumplen `condicion`. Cada tipo agrega la
+ * suya sobre las rendiciones: «Rendición pendiente» excluye las tarjetas con una rendición enviada, y
+ * los dos plazos, las que tienen la rendición final enviada.
  *
- * Pendiente para T4.4: hoy ninguna tarjeta tiene rendiciones, así que todas las entregadas están «sin
- * rendición enviada». Cuando exista el envío, «Rendición pendiente» excluye las tarjetas con una
- * rendición enviada, y los dos plazos, las que tienen la rendición final enviada.
+ * Una tarjeta con una rendición enviada no se desasigna (RN-33), así que sus rendiciones son las de
+ * su entrega vigente. Si T6.2 o T6.3 la vuelven a entregar, estas condiciones deben mirar solo las
+ * rendiciones de esa entrega.
  */
 async function tarjetasEntregadas(
   tx: ClienteDeTransaccion,
@@ -146,7 +158,10 @@ function claveDeTarjeta(
   ].join(':');
 }
 
-/** Rendición pendiente (F.6, I.1): entregada hace más de N días sin rendición enviada. */
+/**
+ * Rendición pendiente (F.6, I.1): entregada hace más de N días sin rendición enviada. Se resuelve sola
+ * al enviar una, aunque sea parcial.
+ */
 const rendicionPendiente: DefinicionDeAlerta = {
   tipo: 'RENDICION_PENDIENTE',
   severidad: 'ADVERTENCIA',
@@ -156,7 +171,10 @@ const rendicionPendiente: DefinicionDeAlerta = {
   async evaluar({ tx, hoy, parametros }) {
     const dias = parametros['alerta.rendicion_pendiente_dias'];
     // Más de N días desde la entrega: la entrega es anterior a hoy menos N días.
-    const tarjetas = await tarjetasEntregadas(tx, { fechaEntrega: { lt: sumarDias(hoy, -dias) } });
+    const tarjetas = await tarjetasEntregadas(tx, {
+      fechaEntrega: { lt: sumarDias(hoy, -dias) },
+      rendiciones: { none: ENVIADA },
+    });
     return tarjetas.map((tarjeta) => ({
       clave: claveDeTarjeta('RENDICION_PENDIENTE', tarjeta, tarjeta.fechaEntrega),
       unidadId: tarjeta.unidadCustodiaId,
@@ -168,7 +186,10 @@ const rendicionPendiente: DefinicionDeAlerta = {
   },
 };
 
-/** Plazo por vencer (I.2): faltan N días o menos para la fecha límite de rendición. */
+/**
+ * Plazo por vencer (I.2): faltan N días o menos para la fecha límite de rendición y la rendición final
+ * no se ha enviado. Una parcial no la resuelve.
+ */
 const plazoPorVencer: DefinicionDeAlerta = {
   tipo: 'PLAZO_POR_VENCER',
   severidad: 'ADVERTENCIA',
@@ -180,6 +201,7 @@ const plazoPorVencer: DefinicionDeAlerta = {
     // El día de la fecha límite todavía está por vencer: vence al terminar ese día.
     const tarjetas = await tarjetasEntregadas(tx, {
       fechaLimiteRendicion: { gte: hoy, lte: sumarDias(hoy, dias) },
+      rendiciones: { none: FINAL_ENVIADA },
     });
     return tarjetas.map((tarjeta) => ({
       clave: claveDeTarjeta('PLAZO_POR_VENCER', tarjeta, tarjeta.fechaLimiteRendicion),
@@ -200,7 +222,10 @@ const plazoVencido: DefinicionDeAlerta = {
   umbral: null,
   reglaInicial: { alResponsable: true, roles: [ENCARGADO_REGIONAL] },
   async evaluar({ tx, hoy }) {
-    const tarjetas = await tarjetasEntregadas(tx, { fechaLimiteRendicion: { lt: hoy } });
+    const tarjetas = await tarjetasEntregadas(tx, {
+      fechaLimiteRendicion: { lt: hoy },
+      rendiciones: { none: FINAL_ENVIADA },
+    });
     return tarjetas.map((tarjeta) => ({
       clave: claveDeTarjeta('PLAZO_VENCIDO', tarjeta, tarjeta.fechaLimiteRendicion),
       unidadId: tarjeta.unidadCustodiaId,
@@ -219,11 +244,9 @@ const plazoVencido: DefinicionDeAlerta = {
 const ESTADOS_QUE_PUEDEN_VENCER: EstadoTarjeta[] = ['DISPONIBLE', 'ASIGNADA', 'BLOQUEADA'];
 
 /**
- * Tarjeta por vencer (adicional): faltan N días o menos para su vencimiento y le queda saldo.
- *
- * Pendiente para T4.2 y T6.1: hasta que existan los gastos, el saldo disponible es el monto asignado,
- * que la base exige mayor que cero, así que toda tarjeta que puede vencer tiene saldo. Con RN-69, se
- * excluyen las que tienen el saldo disponible en cero.
+ * Tarjeta por vencer (adicional): faltan N días o menos para su vencimiento y le queda saldo
+ * disponible (RN-69, de `src/lib/saldos.ts`): una tarjeta con todo su monto gastado no avisa, y su
+ * alerta se resuelve sola cuando el saldo llega a cero.
  */
 const tarjetaPorVencer: DefinicionDeAlerta = {
   tipo: 'TARJETA_POR_VENCER',
@@ -237,7 +260,6 @@ const tarjetaPorVencer: DefinicionDeAlerta = {
       where: {
         estado: { in: ESTADOS_QUE_PUEDEN_VENCER },
         fechaVencimiento: { gte: hoy, lte: sumarDias(hoy, dias) },
-        montoInicial: { gt: 0 },
       },
       select: {
         id: true,
@@ -245,11 +267,13 @@ const tarjetaPorVencer: DefinicionDeAlerta = {
         unidadCustodiaId: true,
         responsableCustodiaId: true,
         fechaVencimiento: true,
+        montoInicial: true,
+        totalGastado: true,
       },
       orderBy: { id: 'asc' },
     });
-    return tarjetas.flatMap(({ fechaVencimiento, ...tarjeta }) =>
-      fechaVencimiento
+    return tarjetas.flatMap(({ fechaVencimiento, montoInicial, totalGastado, ...tarjeta }) =>
+      fechaVencimiento && saldoDisponible({ montoInicial, totalGastado }) > 0
         ? [
             {
               clave: claveDeTarjeta('TARJETA_POR_VENCER', tarjeta, fechaVencimiento),

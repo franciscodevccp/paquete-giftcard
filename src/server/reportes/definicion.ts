@@ -51,9 +51,16 @@ export type FiltroDeReporte = { etiqueta: string } & (
 export type PeriodoDeReporte = {
   /** Cómo se nombra en la pantalla, con su artículo: «la fecha de adquisición». */
   referencia: string;
-  /** `dia`: una fecha sin hora (`@db.Date`); `instante`: una fecha y hora. */
-  tipo: 'dia' | 'instante';
+  /**
+   * `dia`: una fecha sin hora (`@db.Date`); `instante`: una fecha y hora; `movimiento`: cada
+   * movimiento con su propia fecha, sin hora o con hora, como en los resúmenes de H.8 a H.10, que
+   * aplican `periodos` en lugar de `periodo`.
+   */
+  tipo: 'dia' | 'instante' | 'movimiento';
 };
+
+/** Los parámetros comunes a todos los reportes, como vienen en la URL. */
+export type ParametroComun = 'desde' | 'hasta' | 'region' | 'unidad';
 
 export type DireccionDeOrden = 'asc' | 'desc';
 
@@ -71,10 +78,27 @@ export type EntradaDeReporte<X extends string = string> = {
    * referencia, por ejemplo `{ unidadCustodia: entrada.unidades }`.
    */
   unidades: Prisma.UnidadOrganizacionalWhereInput;
-  /** El período sobre la fecha de referencia del reporte, o undefined si no se eligió. */
+  /**
+   * El período sobre la fecha de referencia del reporte, o undefined si no se eligió. Un reporte de
+   * `movimiento` no tiene una sola fecha de referencia: usa `periodos`.
+   */
   periodo: Prisma.DateTimeFilter | undefined;
+  /**
+   * El mismo período para cada clase de fecha, para los reportes que suman movimientos con fechas
+   * distintas (H.8 a H.10): `dia` para una fecha sin hora, como la de adquisición, e `instante` para
+   * una fecha y hora, como la de asignación. Undefined si no se eligió.
+   */
+  periodos: {
+    dia: Prisma.DateTimeFilter | undefined;
+    instante: Prisma.DateTimeFilter | undefined;
+  };
   /** Los días elegidos, para los reportes que arman una fila por mes (H.8). */
   dias: { desde: Dia | null; hasta: Dia | null };
+  /**
+   * Los parámetros comunes elegidos, ya validados, como vienen en la URL: para los enlaces que
+   * llevan a otro reporte con los mismos parámetros.
+   */
+  comunes: Readonly<Partial<Record<ParametroComun, string>>>;
   /** Los filtros propios del reporte que se eligieron, ya validados. */
   filtros: Readonly<Partial<Record<X, string>>>;
 };
